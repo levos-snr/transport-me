@@ -19,7 +19,7 @@ function AdminDashboardContent() {
   const stats = {
     totalCalendar: bookings?.length || 0,
     totalRevenue: bookings?.reduce((sum, b) => sum + (b.paymentStatus === "paid" ? b.amount : 0), 0) || 0,
-    totalRoutes: routes?.length || 0,
+    totalRoute: routes?.length || 0,
     totalUsers: allUsers?.length || 0,
     totalStaff: staffUsers?.length || 0,
   };
@@ -61,9 +61,9 @@ function AdminDashboardContent() {
             description="From paid bookings"
           />
           <StatsCard
-            title="Total Routes"
-            value={stats.totalRoutes}
-            icon={Routes}
+            title="Total Route"
+            value={stats.totalRoute}
+            icon={Route}
           />
           <StatsCard
             title="Total Users"
@@ -109,7 +109,7 @@ function AdminDashboardContent() {
               <Link href="/staff/routes">
                 <Button className="w-full justify-start" variant="outline">
                   <Route className="h-4 w-4 mr-2" />
-                  Manage Routes
+                  Manage Route
                 </Button>
               </Link>
             </CardContent>

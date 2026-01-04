@@ -60,7 +60,7 @@ const helpCategories = [
 const faqs = [
   {
     question: "How do I book a ticket?",
-    answer: "Navigate to the Routes page, select your desired route, choose a date and schedule, fill in passenger details, and complete payment.",
+    answer: "Navigate to the Route page, select your desired route, choose a date and schedule, fill in passenger details, and complete payment.",
   },
   {
     question: "Can I cancel my booking?",

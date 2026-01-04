@@ -162,7 +162,7 @@ function BookingPageContent({ routeId }: { routeId: string }) {
         <div className="text-center">
           <p className="text-gray-600">Route not found</p>
           <Link href="/routes">
-            <Button className="mt-4">Back to Routes</Button>
+            <Button className="mt-4">Back to Route</Button>
           </Link>
         </div>
       </div>

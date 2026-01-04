@@ -45,7 +45,7 @@ function RouteDetailsContent() {
         <div className="text-center">
           <p className="text-muted-foreground mb-4">Route not found</p>
           <Link href="/routes">
-            <Button>Back to Routes</Button>
+            <Button>Back to Route</Button>
           </Link>
         </div>
       </div>
@@ -61,7 +61,7 @@ function RouteDetailsContent() {
         <div className="container mx-auto px-4 py-8">
           <Link href="/routes">
             <Button variant="ghost" className="mb-4">
-              ← Back to Routes
+              ← Back to Route
             </Button>
           </Link>
           <div className="flex items-start justify-between">

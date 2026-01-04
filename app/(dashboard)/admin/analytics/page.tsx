@@ -71,7 +71,7 @@ function AnalyticsContent() {
           {/* Route Performance */}
           <Card>
             <CardHeader>
-              <CardTitle>Top Performing Routes</CardTitle>
+              <CardTitle>Top Performing Route</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">

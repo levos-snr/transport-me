@@ -21,7 +21,7 @@ function StaffDashboardContent() {
     totalCalendar: bookings?.length || 0,
     pendingCalendar: bookings?.filter((b) => b.status === "pending").length || 0,
     confirmedCalendar: bookings?.filter((b) => b.status === "confirmed").length || 0,
-    totalRoutes: routes?.length || 0,
+    totalRoute: routes?.length || 0,
   };
 
   return (
@@ -67,9 +67,9 @@ function StaffDashboardContent() {
             description="Active bookings"
           />
           <StatsCard
-            title="Total Routes"
-            value={stats.totalRoutes}
-            icon={Routes}
+            title="Total Route"
+            value={stats.totalRoute}
+            icon={Route}
             description="Active routes"
           />
         </div>
@@ -91,7 +91,7 @@ function StaffDashboardContent() {
                 <Link href="/staff/routes">
                   <Button className="w-full justify-start" variant="outline">
                     <Route className="h-4 w-4 mr-2" />
-                    Manage Routes
+                    Manage Route
                   </Button>
                 </Link>
               </div>

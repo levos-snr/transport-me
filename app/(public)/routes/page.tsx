@@ -10,12 +10,12 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import Link from "next/link";
 
-function RoutesPageContent() {
+function RoutePageContent() {
   const routes = useQuery(api.routes.getAll);
   const [searchOrigin, setSearchOrigin] = useState("");
   const [searchDestination, setSearchDestination] = useState("");
 
-  const filteredRoutes = routes?.filter((route) => {
+  const filteredRoute = routes?.filter((route) => {
     const matchesOrigin = !searchOrigin || 
       route.origin.toLowerCase().includes(searchOrigin.toLowerCase());
     const matchesDestination = !searchDestination || 
@@ -57,7 +57,7 @@ function RoutesPageContent() {
 
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
-          <h1 className="text-3xl sm:text-4xl font-bold mb-4 text-foreground">Available Routes</h1>
+          <h1 className="text-3xl sm:text-4xl font-bold mb-4 text-foreground">Available Route</h1>
           <p className="text-muted-foreground mb-6">
             Select your origin and destination to find available routes
           </p>
@@ -87,10 +87,10 @@ function RoutesPageContent() {
           </div>
         </div>
 
-        {/* Routes Grid */}
-        {filteredRoutes && filteredRoutes.length > 0 ? (
+        {/* Route Grid */}
+        {filteredRoute && filteredRoute.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredRoutes.map((route) => (
+            {filteredRoute.map((route) => (
               <RouteCard key={route._id} route={route} />
             ))}
           </div>
@@ -108,10 +108,10 @@ function RoutesPageContent() {
   );
 }
 
-export default function RoutesPage() {
+export default function RoutePage() {
   return (
     <ConvexProvider client={convex}>
-      <RoutesPageContent />
+      <RoutePageContent />
     </ConvexProvider>
   );
 }

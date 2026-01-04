@@ -14,7 +14,7 @@ import { useState } from "react";
 import type { RouteFormData } from "@/lib/validations";
 import type { Id } from "@/convex/_generated/dataModel";
 
-function ManageRoutesContent() {
+function ManageRouteContent() {
   const routes = useQuery(api.routes.getAll, {});
   const createRoute = useMutation(api.routes.create);
   const updateRoute = useMutation(api.routes.update);
@@ -69,7 +69,7 @@ function ManageRoutesContent() {
                   Back to Dashboard
                 </Button>
               </Link>
-              <h1 className="text-xl font-bold">Manage Routes</h1>
+              <h1 className="text-xl font-bold">Manage Route</h1>
             </div>
             {!showForm && (
               <Button onClick={() => setShowForm(true)}>
@@ -98,7 +98,7 @@ function ManageRoutesContent() {
         )}
 
         <div>
-          <h2 className="text-2xl font-semibold mb-4">All Routes</h2>
+          <h2 className="text-2xl font-semibold mb-4">All Route</h2>
           {routes === undefined ? (
             <div className="text-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
@@ -135,10 +135,10 @@ function ManageRoutesContent() {
   );
 }
 
-export default function ManageRoutesPage() {
+export default function ManageRoutePage() {
   return (
     <ConvexProvider client={convex}>
-      <ManageRoutesContent />
+      <ManageRouteContent />
     </ConvexProvider>
   );
 }

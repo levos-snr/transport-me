@@ -102,7 +102,7 @@ function DashboardContent() {
       color: "text-purple-600 dark:text-purple-400",
     },
     {
-      title: "Available Routes",
+      title: "Available Route",
       value: routes?.length || 0,
       icon: RouteIcon,
       description: "Active routes",
@@ -213,7 +213,7 @@ function DashboardContent() {
               <Link href="/routes">
                 <Button variant="outline" className="w-full justify-start">
                   <RouteIcon className="h-4 w-4 mr-2" />
-                  Browse Routes
+                  Browse Route
                 </Button>
               </Link>
               <Link href="/dashboard/bookings">

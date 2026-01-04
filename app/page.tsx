@@ -16,7 +16,7 @@ export default function Home() {
             </div>
             <div className="flex items-center gap-2 sm:gap-4">
               <Link href="/routes">
-                <Button variant="ghost" className="hidden sm:inline-flex">View Routes</Button>
+                <Button variant="ghost" className="hidden sm:inline-flex">View Route</Button>
               </Link>
               <Link href="/sign-in">
                 <Button variant="outline" size="sm">Sign In</Button>
@@ -44,7 +44,7 @@ export default function Home() {
               <Button size="lg" className="w-full sm:w-auto">Book Now</Button>
             </Link>
             <Link href="/routes">
-              <Button size="lg" variant="outline" className="w-full sm:w-auto">View Routes</Button>
+              <Button size="lg" variant="outline" className="w-full sm:w-auto">View Route</Button>
             </Link>
           </div>
         </div>
