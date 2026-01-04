@@ -7,7 +7,7 @@ import { convex } from "@/lib/convex";
 import { StatsCard } from "@/components/dashboard/StatsCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Bookings, Routes, Users, TrendingUp, Shield } from "lucide-react";
+import { Calendar, Route, Users, TrendingUp, Shield } from "lucide-react";
 import Link from "next/link";
 
 function AdminDashboardContent() {
@@ -17,7 +17,7 @@ function AdminDashboardContent() {
   const allUsers = useQuery(api.users.getByRole, { role: "user" });
 
   const stats = {
-    totalBookings: bookings?.length || 0,
+    totalCalendar: bookings?.length || 0,
     totalRevenue: bookings?.reduce((sum, b) => sum + (b.paymentStatus === "paid" ? b.amount : 0), 0) || 0,
     totalRoutes: routes?.length || 0,
     totalUsers: allUsers?.length || 0,
@@ -50,9 +50,9 @@ function AdminDashboardContent() {
         {/* Stats */}
         <div className="grid md:grid-cols-5 gap-4 mb-8">
           <StatsCard
-            title="Total Bookings"
-            value={stats.totalBookings}
-            icon={Bookings}
+            title="Total Calendar"
+            value={stats.totalCalendar}
+            icon={Calendar}
           />
           <StatsCard
             title="Total Revenue"
@@ -122,8 +122,8 @@ function AdminDashboardContent() {
             <CardContent>
               <Link href="/staff/bookings">
                 <Button className="w-full justify-start" variant="outline">
-                  <Bookings className="h-4 w-4 mr-2" />
-                  View All Bookings
+                  <Calendar className="h-4 w-4 mr-2" />
+                  View All Calendar
                 </Button>
               </Link>
             </CardContent>

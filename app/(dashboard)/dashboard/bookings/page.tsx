@@ -22,9 +22,9 @@ import {
 import { useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { BookingsTable } from "@/components/dashboard/BookingsTable";
+import { CalendarTable } from "@/components/dashboard/CalendarTable";
 
-export default function BookingsPage() {
+export default function CalendarPage() {
   const { user } = useUser();
   const bookings = useQuery(
     api.bookings.getByUser,
@@ -44,7 +44,7 @@ export default function BookingsPage() {
     }
   };
 
-  const filteredBookings = bookings?.filter((booking) => {
+  const filteredCalendar = bookings?.filter((booking) => {
     const matchesSearch = 
       booking.bookingCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
       booking.passengerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -89,7 +89,7 @@ export default function BookingsPage() {
     <div className="min-h-screen bg-background">
       <div className="border-b bg-card">
         <div className="container mx-auto px-6 py-4">
-          <h1 className="text-3xl font-bold">My Bookings</h1>
+          <h1 className="text-3xl font-bold">My Calendar</h1>
           <p className="text-muted-foreground mt-1">
             View and manage all your bookings
           </p>
@@ -141,8 +141,8 @@ export default function BookingsPage() {
           </CardContent>
         </Card>
 
-        {/* Bookings List */}
-        {filteredBookings.length === 0 ? (
+        {/* Calendar List */}
+        {filteredCalendar.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center">
               <Calendar className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
@@ -160,7 +160,7 @@ export default function BookingsPage() {
           </Card>
         ) : (
           <div className="space-y-4">
-            {filteredBookings.map((booking) => (
+            {filteredCalendar.map((booking) => (
               <Card key={booking._id} className="hover:shadow-md transition-shadow">
                 <CardHeader>
                   <div className="flex justify-between items-start">

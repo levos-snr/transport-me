@@ -59,11 +59,11 @@ function DashboardContent() {
     }
   };
 
-  const activeBookings = bookings?.filter(
+  const activeCalendar = bookings?.filter(
     (b) => b.status === "confirmed" || b.status === "pending"
   ) || [];
   
-  const pastBookings = bookings?.filter(
+  const pastCalendar = bookings?.filter(
     (b) => b.status === "completed" || b.status === "cancelled"
   ) || [];
 
@@ -71,14 +71,14 @@ function DashboardContent() {
     sum + (b.paymentStatus === "paid" ? b.amount : 0), 0
   ) || 0;
 
-  const upcomingBookings = activeBookings.filter(b => {
+  const upcomingCalendar = activeCalendar.filter(b => {
     const travelDate = new Date(b.travelDate);
     return travelDate >= new Date();
   });
 
   const stats = [
     {
-      title: "Total Bookings",
+      title: "Total Calendar",
       value: bookings?.length || 0,
       icon: Calendar,
       description: "All time bookings",
@@ -87,7 +87,7 @@ function DashboardContent() {
     },
     {
       title: "Upcoming Trips",
-      value: upcomingBookings.length,
+      value: upcomingCalendar.length,
       icon: Clock,
       description: "Confirmed trips",
       trend: "+5%",
@@ -219,7 +219,7 @@ function DashboardContent() {
               <Link href="/dashboard/bookings">
                 <Button variant="outline" className="w-full justify-start">
                   <Calendar className="h-4 w-4 mr-2" />
-                  View All Bookings
+                  View All Calendar
                 </Button>
               </Link>
               <Link href="/dashboard/profile">
@@ -232,7 +232,7 @@ function DashboardContent() {
           </Card>
         </div>
 
-        {/* Active Bookings */}
+        {/* Active Calendar */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-2xl font-semibold">Upcoming Trips</h2>
@@ -243,7 +243,7 @@ function DashboardContent() {
               </Button>
             </Link>
           </div>
-          {activeBookings.length === 0 ? (
+          {activeCalendar.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center">
                 <Calendar className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
@@ -258,7 +258,7 @@ function DashboardContent() {
             </Card>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {activeBookings.slice(0, 4).map((booking) => (
+              {activeCalendar.slice(0, 4).map((booking) => (
                 <Card key={booking._id} className="hover:shadow-lg transition-shadow">
                   <CardHeader>
                     <div className="flex justify-between items-start">
@@ -316,7 +316,7 @@ function DashboardContent() {
           )}
         </div>
 
-        {/* Past Bookings */}
+        {/* Past Calendar */}
         <div>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-2xl font-semibold">Booking History</h2>
@@ -327,7 +327,7 @@ function DashboardContent() {
               </Button>
             </Link>
           </div>
-          {pastBookings.length === 0 ? (
+          {pastCalendar.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center">
                 <FileText className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
@@ -336,7 +336,7 @@ function DashboardContent() {
             </Card>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {pastBookings.slice(0, 6).map((booking) => (
+              {pastCalendar.slice(0, 6).map((booking) => (
                 <Card key={booking._id} className="hover:shadow-md transition-shadow">
                   <CardHeader>
                     <div className="flex justify-between items-start">

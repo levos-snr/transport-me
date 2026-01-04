@@ -23,19 +23,19 @@ function RevenueContent() {
   });
   const bookings = useQuery(api.bookings.getAll, {});
 
-  const filteredBookings = bookings?.filter((booking) => {
+  const filteredCalendar = bookings?.filter((booking) => {
     const bookingDate = new Date(booking.createdAt);
     const start = new Date(startDate);
     const end = new Date(endDate);
     return bookingDate >= start && bookingDate <= end && booking.paymentStatus === "paid";
   }) || [];
 
-  const totalRevenue = filteredBookings.reduce((sum, b) => sum + b.amount, 0);
-  const averageBooking = filteredBookings.length > 0 ? totalRevenue / filteredBookings.length : 0;
+  const totalRevenue = filteredCalendar.reduce((sum, b) => sum + b.amount, 0);
+  const averageBooking = filteredCalendar.length > 0 ? totalRevenue / filteredCalendar.length : 0;
 
   const handleExport = () => {
     const headers = ["Date", "Booking Code", "Amount", "Payment Method"];
-    const rows = filteredBookings.map((b) => [
+    const rows = filteredCalendar.map((b) => [
       new Date(b.createdAt).toLocaleDateString(),
       b.bookingCode,
       b.amount,
@@ -105,7 +105,7 @@ function RevenueContent() {
             title="Total Revenue"
             value={`KES ${totalRevenue.toLocaleString()}`}
             icon={DollarSign}
-            description={`${filteredBookings.length} paid bookings`}
+            description={`${filteredCalendar.length} paid bookings`}
             trend="+12%"
             color="text-green-600 dark:text-green-400"
           />
@@ -119,7 +119,7 @@ function RevenueContent() {
           />
           <StatsCard
             title="Total Transactions"
-            value={filteredBookings.length}
+            value={filteredCalendar.length}
             icon={Calendar}
             description="Paid bookings"
             trend="+8%"
@@ -155,7 +155,7 @@ function RevenueContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredBookings.slice(0, 20).map((booking) => (
+                  {filteredCalendar.slice(0, 20).map((booking) => (
                     <tr key={booking._id} className="border-b hover:bg-muted/50">
                       <td className="p-3 text-sm">
                         {format(new Date(booking.createdAt), "MMM dd, yyyy")}

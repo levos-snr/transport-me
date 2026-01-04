@@ -9,7 +9,7 @@ import { StatsCard } from "@/components/dashboard/StatsCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { TrendingUp, Bookings, DollarSign, Users } from "lucide-react";
+import { TrendingUp, Calendar, DollarSign, Users } from "lucide-react";
 
 function AnalyticsContent() {
   const revenue = useQuery(api.analytics.getRevenue, {
@@ -40,9 +40,9 @@ function AnalyticsContent() {
             description="Last 30 days"
           />
           <StatsCard
-            title="Total Bookings"
-            value={revenue?.totalBookings || 0}
-            icon={Bookings}
+            title="Total Calendar"
+            value={revenue?.totalCalendar || 0}
+            icon={Calendar}
             description="Last 30 days"
           />
           <StatsCard

@@ -23,7 +23,7 @@ function ReportsContent() {
   const bookings = useQuery(api.bookings.getAll, {});
   const routePerformance = useQuery(api.analytics.getRoutePerformance, {});
 
-  const filteredBookings = bookings?.filter((booking) => {
+  const filteredCalendar = bookings?.filter((booking) => {
     const bookingDate = new Date(booking.travelDate);
     const start = new Date(startDate);
     const end = new Date(endDate);
@@ -33,7 +33,7 @@ function ReportsContent() {
   const handleExport = () => {
     // Export to CSV
     const headers = ["Booking Code", "Passenger", "Route", "Date", "Amount", "Status"];
-    const rows = filteredBookings?.map((b) => [
+    const rows = filteredCalendar?.map((b) => [
       b.bookingCode,
       b.passengerName,
       `${b.routeId}`,
@@ -77,7 +77,7 @@ function ReportsContent() {
                   onChange={(e) => setReportType(e.target.value)}
                   className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground"
                 >
-                  <option value="bookings">Bookings</option>
+                  <option value="bookings">Calendar</option>
                   <option value="revenue">Revenue</option>
                   <option value="routes">Route Performance</option>
                 </select>
@@ -112,10 +112,10 @@ function ReportsContent() {
         <div className="grid md:grid-cols-3 gap-6 mb-8">
           <Card>
             <CardHeader>
-              <CardTitle>Total Bookings</CardTitle>
+              <CardTitle>Total Calendar</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-3xl font-bold">{filteredBookings?.length || 0}</p>
+              <p className="text-3xl font-bold">{filteredCalendar?.length || 0}</p>
             </CardContent>
           </Card>
           <Card>
@@ -140,11 +140,11 @@ function ReportsContent() {
           </Card>
         </div>
 
-        {/* Bookings Table */}
+        {/* Calendar Table */}
         {reportType === "bookings" && (
           <Card>
             <CardHeader>
-              <CardTitle>Bookings Report</CardTitle>
+              <CardTitle>Calendar Report</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -159,7 +159,7 @@ function ReportsContent() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredBookings?.map((booking) => (
+                    {filteredCalendar?.map((booking) => (
                       <tr key={booking._id} className="border-b">
                         <td className="p-2 font-mono text-sm">{booking.bookingCode}</td>
                         <td className="p-2">{booking.passengerName}</td>

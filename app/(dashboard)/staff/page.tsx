@@ -6,10 +6,10 @@ import { useUser } from "@clerk/nextjs";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { convex } from "@/lib/convex";
 import { StatsCard } from "@/components/dashboard/StatsCard";
-import { BookingsTable } from "@/components/dashboard/BookingsTable";
+import { CalendarTable } from "@/components/dashboard/CalendarTable";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Bookings, Routes, Users, TrendingUp } from "lucide-react";
+import { Calendar, Route, Users, TrendingUp } from "lucide-react";
 import Link from "next/link";
 
 function StaffDashboardContent() {
@@ -18,9 +18,9 @@ function StaffDashboardContent() {
   const routes = useQuery(api.routes.getAll, {});
 
   const stats = {
-    totalBookings: bookings?.length || 0,
-    pendingBookings: bookings?.filter((b) => b.status === "pending").length || 0,
-    confirmedBookings: bookings?.filter((b) => b.status === "confirmed").length || 0,
+    totalCalendar: bookings?.length || 0,
+    pendingCalendar: bookings?.filter((b) => b.status === "pending").length || 0,
+    confirmedCalendar: bookings?.filter((b) => b.status === "confirmed").length || 0,
     totalRoutes: routes?.length || 0,
   };
 
@@ -50,19 +50,19 @@ function StaffDashboardContent() {
         {/* Stats */}
         <div className="grid md:grid-cols-4 gap-4 mb-8">
           <StatsCard
-            title="Total Bookings"
-            value={stats.totalBookings}
-            icon={Bookings}
+            title="Total Calendar"
+            value={stats.totalCalendar}
+            icon={Calendar}
           />
           <StatsCard
             title="Pending"
-            value={stats.pendingBookings}
-            icon={Bookings}
+            value={stats.pendingCalendar}
+            icon={Calendar}
             description="Awaiting confirmation"
           />
           <StatsCard
             title="Confirmed"
-            value={stats.confirmedBookings}
+            value={stats.confirmedCalendar}
             icon={TrendingUp}
             description="Active bookings"
           />
@@ -84,8 +84,8 @@ function StaffDashboardContent() {
               <div className="flex flex-col gap-2">
                 <Link href="/staff/bookings">
                   <Button className="w-full justify-start">
-                    <Bookings className="h-4 w-4 mr-2" />
-                    Manage Bookings
+                    <Calendar className="h-4 w-4 mr-2" />
+                    Manage Calendar
                   </Button>
                 </Link>
                 <Link href="/staff/routes">
@@ -100,7 +100,7 @@ function StaffDashboardContent() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Recent Bookings</CardTitle>
+              <CardTitle>Recent Calendar</CardTitle>
             </CardHeader>
             <CardContent>
               {bookings && bookings.length > 0 ? (

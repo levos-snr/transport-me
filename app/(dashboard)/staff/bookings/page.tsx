@@ -4,7 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { convex } from "@/lib/convex";
-import { BookingsTable } from "@/components/dashboard/BookingsTable";
+import { CalendarTable } from "@/components/dashboard/CalendarTable";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -13,7 +13,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { Booking } from "@/types";
 
-function ManageBookingsContent() {
+function ManageCalendarContent() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const bookings = useQuery(
     api.bookings.getAll,
@@ -60,7 +60,7 @@ function ManageBookingsContent() {
                 Back to Dashboard
               </Button>
             </Link>
-            <h1 className="text-xl font-bold">Manage Bookings</h1>
+            <h1 className="text-xl font-bold">Manage Calendar</h1>
           </div>
         </div>
       </nav>
@@ -68,7 +68,7 @@ function ManageBookingsContent() {
       <div className="container mx-auto px-4 py-8">
         <Card className="mb-6">
           <CardHeader>
-            <CardTitle>Filter Bookings</CardTitle>
+            <CardTitle>Filter Calendar</CardTitle>
             <CardDescription>Filter bookings by status</CardDescription>
           </CardHeader>
           <CardContent>
@@ -77,7 +77,7 @@ function ManageBookingsContent() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-64"
             >
-              <option value="all">All Bookings</option>
+              <option value="all">All Calendar</option>
               <option value="pending">Pending</option>
               <option value="confirmed">Confirmed</option>
               <option value="cancelled">Cancelled</option>
@@ -87,7 +87,7 @@ function ManageBookingsContent() {
         </Card>
 
         {bookings && (
-          <BookingsTable
+          <CalendarTable
             bookings={bookings}
             onView={handleViewBooking}
             onCancel={handleCancelBooking}
@@ -99,10 +99,10 @@ function ManageBookingsContent() {
   );
 }
 
-export default function ManageBookingsPage() {
+export default function ManageCalendarPage() {
   return (
     <ConvexProvider client={convex}>
-      <ManageBookingsContent />
+      <ManageCalendarContent />
     </ConvexProvider>
   );
 }
