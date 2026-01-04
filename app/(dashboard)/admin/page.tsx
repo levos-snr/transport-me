@@ -7,7 +7,7 @@ import { convex } from "@/lib/convex";
 import { StatsCard } from "@/components/dashboard/StatsCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Bookings, Routes, Users, TrendingUp, Shield } from "lucide-react";
+import { Calendar, Route, Users, TrendingUp, Shield } from "lucide-react";
 import Link from "next/link";
 
 function AdminDashboardContent() {
