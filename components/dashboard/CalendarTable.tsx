@@ -122,3 +122,4 @@ export function BookingsTable({ bookings, onView, onCancel, showActions = true }
   );
 }
 
+export { BookingsTable as CalendarTable };
