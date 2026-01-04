@@ -1,0 +1,127 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { 
+  LayoutDashboard, 
+  Calendar, 
+  User, 
+  Settings, 
+  BookOpen,
+  Route,
+  Users,
+  BarChart3,
+  DollarSign,
+  Shield,
+  FileText,
+  Bell,
+  LogOut,
+  Bus
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/useAuth";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { cn } from "@/lib/utils";
+
+interface NavItem {
+  title: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  roles?: ("user" | "staff" | "admin")[];
+}
+
+const userNavItems: NavItem[] = [
+  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { title: "My Bookings", href: "/dashboard/bookings", icon: Calendar },
+  { title: "Profile", href: "/dashboard/profile", icon: User },
+  { title: "Settings", href: "/dashboard/settings", icon: Settings },
+];
+
+const staffNavItems: NavItem[] = [
+  { title: "Dashboard", href: "/staff", icon: LayoutDashboard, roles: ["staff", "admin"] },
+  { title: "Bookings", href: "/staff/bookings", icon: BookOpen, roles: ["staff", "admin"] },
+  { title: "Routes", href: "/staff/routes", icon: Route, roles: ["staff", "admin"] },
+  { title: "Vehicles", href: "/staff/routes/vehicles", icon: Bus, roles: ["staff", "admin"] },
+  { title: "Schedules", href: "/staff/schedules", icon: Calendar, roles: ["staff", "admin"] },
+  { title: "Reports", href: "/staff/reports", icon: FileText, roles: ["staff", "admin"] },
+];
+
+const adminNavItems: NavItem[] = [
+  { title: "Admin Dashboard", href: "/admin", icon: Shield, roles: ["admin"] },
+  { title: "Analytics", href: "/admin/analytics", icon: BarChart3, roles: ["admin"] },
+  { title: "Revenue", href: "/admin/revenue", icon: DollarSign, roles: ["admin"] },
+  { title: "Staff Management", href: "/admin/staff", icon: Users, roles: ["admin"] },
+  { title: "Invite Staff", href: "/admin/staff/invite", icon: Users, roles: ["admin"] },
+  { title: "System Settings", href: "/admin/system", icon: Settings, roles: ["admin"] },
+];
+
+export function DashboardSidebar() {
+  const pathname = usePathname();
+  const { role, isAdmin, isStaff } = useAuth();
+
+  const getNavItems = () => {
+    const items: NavItem[] = [...userNavItems];
+    
+    if (isStaff) {
+      items.push(...staffNavItems);
+    }
+    
+    if (isAdmin) {
+      items.push(...adminNavItems);
+    }
+    
+    return items;
+  };
+
+  const navItems = getNavItems();
+
+  return (
+    <div className="hidden md:flex h-screen w-64 flex-col border-r border-border bg-sidebar">
+      {/* Logo */}
+      <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-6">
+        <Bus className="h-6 w-6 text-sidebar-primary" />
+        <span className="text-lg font-bold text-sidebar-foreground">Kitui Travellers</span>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 space-y-1 p-4">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = pathname === item.href || pathname?.startsWith(item.href + "/");
+          
+          return (
+            <Link key={item.href} href={item.href}>
+              <Button
+                variant={isActive ? "default" : "ghost"}
+                className={cn(
+                  "w-full justify-start gap-3",
+                  isActive && "bg-primary text-primary-foreground"
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {item.title}
+              </Button>
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Bottom Actions */}
+      <div className="border-t border-sidebar-border p-4 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-sidebar-foreground/70">Theme</span>
+          <ThemeToggle />
+        </div>
+        <Button
+          variant="ghost"
+          className="w-full justify-start gap-3 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          onClick={() => window.location.href = "/sign-out"}
+        >
+          <LogOut className="h-4 w-4" />
+          Sign Out
+        </Button>
+      </div>
+    </div>
+  );
+}
+
