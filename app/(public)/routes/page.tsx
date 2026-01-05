@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, Suspense } from "react";
 import { Search, Filter, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -243,7 +243,16 @@ function RoutePageContent() {
 export default function RoutePage() {
   return (
     <ConvexProvider client={convex}>
-      <RoutePageContent />
+      <Suspense fallback={
+        <div className="min-h-screen flex items-center justify-center bg-background">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+            <p className="mt-4 text-muted-foreground">Loading routes...</p>
+          </div>
+        </div>
+      }>
+        <RoutePageContent />
+      </Suspense>
     </ConvexProvider>
   );
 }
