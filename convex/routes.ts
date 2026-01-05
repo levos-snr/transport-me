@@ -118,3 +118,27 @@ export const remove = mutation({
   },
 });
 
+// Get schedules for a route with availability
+export const getSchedules = query({
+  args: { routeId: v.id("routes") },
+  handler: async (ctx, args) => {
+    const schedules = await ctx.db
+      .query("schedules")
+      .withIndex("by_route", (q) => q.eq("routeId", args.routeId))
+      .filter((q) => q.eq(q.field("isActive"), true))
+      .collect();
+
+    // Get today's date for filtering
+    const today = new Date().toISOString().split("T")[0];
+    
+    // Filter future schedules and sort by date and time
+    return schedules
+      .filter((s) => s.date >= today)
+      .sort((a, b) => {
+        const dateCompare = a.date.localeCompare(b.date);
+        if (dateCompare !== 0) return dateCompare;
+        return a.departureTime.localeCompare(b.departureTime);
+      });
+  },
+});
+

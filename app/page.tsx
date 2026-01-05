@@ -1,9 +1,53 @@
+"use client";
+
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Bus, Clock, MapPin, Shield } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Bus, Clock, MapPin, Shield, Search, Calendar, Users } from "lucide-react";
+import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery } from "convex/react";
+import { ConvexProvider } from "convex/react";
+import { convex } from "@/lib/convex";
+import { api } from "@/convex/_generated/api";
+import { format } from "date-fns";
 
-export default function Home() {
+function HomeContent() {
+  const router = useRouter();
+  const routes = useQuery(api.routes.getActive);
+  const [origin, setOrigin] = useState("");
+  const [destination, setDestination] = useState("");
+  const [travelDate, setTravelDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [passengers, setPassengers] = useState(1);
+
+  // Get unique origins and destinations
+  const origins = useMemo(() => {
+    if (!routes) return [];
+    return Array.from(new Set(routes.map(r => r.origin))).sort();
+  }, [routes]);
+
+  const destinations = useMemo(() => {
+    if (!routes) return [];
+    return Array.from(new Set(routes.map(r => r.destination))).sort();
+  }, [routes]);
+
+  const handleSearch = () => {
+    const params = new URLSearchParams();
+    if (origin) params.set("origin", origin);
+    if (destination) params.set("destination", destination);
+    if (travelDate) params.set("date", travelDate);
+    if (passengers > 1) params.set("passengers", passengers.toString());
+    
+    router.push(`/routes?${params.toString()}`);
+  };
+
+  // Get featured routes (first 3 active routes)
+  const featuredRoutes = useMemo(() => {
+    if (!routes) return [];
+    return routes.slice(0, 3);
+  }, [routes]);
   return (
     <div className="min-h-screen bg-background">
       {/* Navigation */}
@@ -29,7 +73,7 @@ export default function Home() {
         </div>
       </nav>
 
-      {/* Hero Section */}
+      {/* Hero Section with Search */}
       <section className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24">
         <div className="text-center max-w-4xl mx-auto">
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-foreground mb-6">
@@ -39,16 +83,106 @@ export default function Home() {
             Experience convenient online booking for all your travel needs across Kenya.
             Book your matatu tickets in minutes from anywhere, anytime.
           </p>
+          
+          {/* Search Form */}
+          <Card className="mb-8">
+            <CardContent className="pt-6">
+              <div className="grid md:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-2">From</label>
+                  <Select
+                    value={origin}
+                    onChange={(e) => setOrigin(e.target.value)}
+                  >
+                    <option value="">Select origin</option>
+                    {origins.map((o) => (
+                      <option key={o} value={o}>{o}</option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">To</label>
+                  <Select
+                    value={destination}
+                    onChange={(e) => setDestination(e.target.value)}
+                  >
+                    <option value="">Select destination</option>
+                    {destinations.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">Travel Date</label>
+                  <Input
+                    type="date"
+                    value={travelDate}
+                    onChange={(e) => setTravelDate(e.target.value)}
+                    min={format(new Date(), "yyyy-MM-dd")}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">Passengers</label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={passengers}
+                    onChange={(e) => setPassengers(parseInt(e.target.value) || 1)}
+                  />
+                </div>
+              </div>
+              <Button 
+                size="lg" 
+                className="w-full mt-4"
+                onClick={handleSearch}
+                disabled={!origin || !destination}
+              >
+                <Search className="h-4 w-4 mr-2" />
+                Search Routes
+              </Button>
+            </CardContent>
+          </Card>
+
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/routes">
-              <Button size="lg" className="w-full sm:w-auto">Book Now</Button>
+              <Button size="lg" variant="outline" className="w-full sm:w-auto">View All Routes</Button>
             </Link>
-            <Link href="/routes">
-              <Button size="lg" variant="outline" className="w-full sm:w-auto">View Route</Button>
+            <Link href="/search">
+              <Button size="lg" variant="outline" className="w-full sm:w-auto">Search Booking</Button>
             </Link>
           </div>
         </div>
       </section>
+
+      {/* Featured Routes */}
+      {featuredRoutes.length > 0 && (
+        <section className="container mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <h2 className="text-3xl font-bold text-center mb-8">Featured Routes</h2>
+          <div className="grid md:grid-cols-3 gap-6">
+            {featuredRoutes.map((route) => (
+              <Card key={route._id} className="hover:shadow-lg transition-shadow">
+                <CardHeader>
+                  <CardTitle>{route.origin} → {route.destination}</CardTitle>
+                  <CardDescription>
+                    {route.distance} km • {route.duration} minutes
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-2xl font-bold text-primary">
+                      KES {route.fare.toLocaleString()}
+                    </span>
+                  </div>
+                  <Link href={`/routes/${route._id}`}>
+                    <Button className="w-full">View Details</Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Features */}
       <section className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24">
@@ -117,5 +251,13 @@ export default function Home() {
         </div>
       </footer>
     </div>
+  );
+}
+
+export default function Home() {
+  return (
+    <ConvexProvider client={convex}>
+      <HomeContent />
+    </ConvexProvider>
   );
 }

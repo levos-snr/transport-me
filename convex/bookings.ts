@@ -191,7 +191,7 @@ export const cancel = mutation({
     if (booking.status === "confirmed" || booking.paymentStatus === "paid") {
       await ctx.runMutation(api.schedules.releaseSeats, {
         scheduleId: booking.scheduleId,
-        seatCount: 1,
+        seatCount: booking.numberOfSeats || 1,
       });
     }
     
@@ -199,6 +199,155 @@ export const cancel = mutation({
       status: "cancelled",
       updatedAt: Date.now(),
     });
+    
+    return args.bookingId;
+  },
+});
+
+// Get editable bookings (pending or confirmed, not cancelled/completed)
+export const getEditable = query({
+  args: { userId: v.string() },
+  handler: async (ctx, args) => {
+    const bookings = await ctx.db
+      .query("bookings")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .filter((q) =>
+        q.or(
+          q.eq(q.field("status"), "pending"),
+          q.eq(q.field("status"), "confirmed")
+        )
+      )
+      .collect();
+
+    // Filter out bookings that are too close to departure (less than 2 hours)
+    const now = Date.now();
+    const editableBookings = [];
+
+    for (const booking of bookings) {
+      const schedule = await ctx.db.get(booking.scheduleId);
+      if (schedule) {
+        const departureDateTime = new Date(`${booking.travelDate}T${schedule.departureTime}`);
+        const hoursUntilDeparture = (departureDateTime.getTime() - now) / (1000 * 60 * 60);
+        
+        if (hoursUntilDeparture >= 2) {
+          editableBookings.push(booking);
+        }
+      }
+    }
+
+    return editableBookings;
+  },
+});
+
+// Update booking details
+export const update = mutation({
+  args: {
+    bookingId: v.id("bookings"),
+    scheduleId: v.optional(v.id("schedules")),
+    travelDate: v.optional(v.string()),
+    seatNumber: v.optional(v.number()),
+    numberOfSeats: v.optional(v.number()),
+    passengerName: v.optional(v.string()),
+    passengerPhone: v.optional(v.string()),
+    passengerEmail: v.optional(v.string()),
+    passengers: v.optional(v.array(v.object({
+      name: v.string(),
+      phone: v.string(),
+      idNumber: v.optional(v.string()),
+    }))),
+  },
+  handler: async (ctx, args) => {
+    const booking = await ctx.db.get(args.bookingId);
+    if (!booking) {
+      throw new Error("Booking not found");
+    }
+
+    // Validate booking can be edited
+    if (booking.status === "cancelled" || booking.status === "completed") {
+      throw new Error("Cannot edit cancelled or completed bookings");
+    }
+
+    // Check if travel date is too close (less than 2 hours before departure)
+    if (args.travelDate || args.scheduleId) {
+      const newScheduleId = args.scheduleId || booking.scheduleId;
+      const newTravelDate = args.travelDate || booking.travelDate;
+      const schedule = await ctx.db.get(newScheduleId);
+      
+      if (schedule) {
+        const departureDateTime = new Date(`${newTravelDate}T${schedule.departureTime}`);
+        const now = new Date();
+        const hoursUntilDeparture = (departureDateTime.getTime() - now.getTime()) / (1000 * 60 * 60);
+        
+        if (hoursUntilDeparture < 2) {
+          throw new Error("Cannot change booking less than 2 hours before departure");
+        }
+      }
+    }
+
+    // Handle seat changes
+    const oldSeatCount = booking.numberOfSeats || 1;
+    const newSeatCount = args.numberOfSeats || oldSeatCount;
+    const seatChanged = args.seatNumber !== undefined && args.seatNumber !== booking.seatNumber;
+    const scheduleChanged = args.scheduleId !== undefined && args.scheduleId !== booking.scheduleId;
+    const seatCountChanged = newSeatCount !== oldSeatCount;
+
+    // Release old seats if schedule or seat changed
+    if ((scheduleChanged || seatChanged || seatCountChanged) && 
+        (booking.status === "confirmed" || booking.paymentStatus === "paid")) {
+      await ctx.runMutation(api.schedules.releaseSeats, {
+        scheduleId: booking.scheduleId,
+        seatCount: oldSeatCount,
+      });
+    }
+
+    // Reserve new seats if schedule or seat changed
+    if (scheduleChanged || seatChanged || seatCountChanged) {
+      const targetScheduleId = args.scheduleId || booking.scheduleId;
+      await ctx.runMutation(api.schedules.reserveSeats, {
+        scheduleId: targetScheduleId,
+        seatCount: newSeatCount,
+      });
+    }
+
+    // Get route to recalculate amount if needed
+    let newAmount = booking.amount;
+    if (scheduleChanged) {
+      const newSchedule = await ctx.db.get(args.scheduleId!);
+      const route = await ctx.db.get(booking.routeId);
+      if (route && newSchedule) {
+        newAmount = route.fare * newSeatCount;
+        // Apply discount if exists
+        if (booking.discountAmount) {
+          newAmount = newAmount - booking.discountAmount;
+        }
+      }
+    } else if (seatCountChanged) {
+      const route = await ctx.db.get(booking.routeId);
+      if (route) {
+        newAmount = route.fare * newSeatCount;
+        // Apply discount if exists
+        if (booking.discountAmount) {
+          newAmount = newAmount - booking.discountAmount;
+        }
+      }
+    }
+
+    // Update booking
+    const updates: any = {
+      updatedAt: Date.now(),
+    };
+
+    if (args.scheduleId !== undefined) updates.scheduleId = args.scheduleId;
+    if (args.travelDate !== undefined) updates.travelDate = args.travelDate;
+    if (args.seatNumber !== undefined) updates.seatNumber = args.seatNumber;
+    if (args.numberOfSeats !== undefined) updates.numberOfSeats = args.numberOfSeats;
+    if (args.passengerName !== undefined) updates.passengerName = args.passengerName;
+    if (args.passengerPhone !== undefined) updates.passengerPhone = args.passengerPhone;
+    if (args.passengerEmail !== undefined) updates.passengerEmail = args.passengerEmail;
+    if (args.passengers !== undefined) updates.passengers = args.passengers;
+    if (newAmount !== booking.amount) updates.amount = newAmount;
+
+    await ctx.db.patch(args.bookingId, updates);
     
     return args.bookingId;
   },

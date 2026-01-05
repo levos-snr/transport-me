@@ -199,6 +199,27 @@ export const getOccupiedSeats = query({
   },
 });
 
+// Get available seats count for a schedule
+export const getAvailableSeats = query({
+  args: { scheduleId: v.id("schedules") },
+  handler: async (ctx, args) => {
+    const schedule = await ctx.db.get(args.scheduleId);
+    if (!schedule) {
+      return { available: 0, total: 0 };
+    }
+
+    const occupiedSeats = await ctx.runQuery(api.schedules.getOccupiedSeats, {
+      scheduleId: args.scheduleId,
+    });
+
+    return {
+      available: schedule.availableSeats,
+      total: schedule.totalSeats,
+      occupied: occupiedSeats.length,
+    };
+  },
+});
+
 // Delete schedule (staff/admin only)
 export const remove = mutation({
   args: { scheduleId: v.id("schedules") },

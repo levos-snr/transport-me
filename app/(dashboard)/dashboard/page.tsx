@@ -27,6 +27,9 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { StatsCard } from "@/components/dashboard/StatsCard";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { BookingDetailCard } from "@/components/booking/BookingDetailCard";
+import { Select } from "@/components/ui/select";
+import { useMemo } from "react";
 
 function DashboardContent() {
   const { user } = useUser();
@@ -37,7 +40,8 @@ function DashboardContent() {
   const routes = useQuery(api.routes.getAll, {});
   const cancelBooking = useMutation(api.bookings.cancel);
   const [searchCode, setSearchCode] = useState("");
-  const [searchedBooking, setSearchedBooking] = useState<any>(null);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [dateFilter, setDateFilter] = useState<string>("all");
 
   const searchBooking = async () => {
     if (!searchCode) return;
@@ -58,6 +62,46 @@ function DashboardContent() {
       alert("Failed to cancel booking");
     }
   };
+
+  // Filter bookings
+  const filteredBookings = useMemo(() => {
+    if (!bookings) return [];
+    
+    let filtered = bookings;
+    
+    // Status filter
+    if (statusFilter !== "all") {
+      filtered = filtered.filter(b => b.status === statusFilter);
+    }
+    
+    // Date filter
+    if (dateFilter === "upcoming") {
+      filtered = filtered.filter(b => {
+        const travelDate = new Date(b.travelDate);
+        return travelDate >= new Date() && (b.status === "confirmed" || b.status === "pending");
+      });
+    } else if (dateFilter === "past") {
+      filtered = filtered.filter(b => {
+        const travelDate = new Date(b.travelDate);
+        return travelDate < new Date() || b.status === "completed" || b.status === "cancelled";
+      });
+    }
+    
+    // Search filter
+    if (searchCode) {
+      const code = searchCode.toUpperCase();
+      filtered = filtered.filter(b => 
+        b.bookingCode.includes(code) ||
+        b.passengerName.toLowerCase().includes(code.toLowerCase())
+      );
+    }
+    
+    return filtered.sort((a, b) => {
+      const dateA = new Date(a.travelDate).getTime();
+      const dateB = new Date(b.travelDate).getTime();
+      return dateB - dateA;
+    });
+  }, [bookings, statusFilter, dateFilter, searchCode]);
 
   const activeCalendar = bookings?.filter(
     (b) => b.status === "confirmed" || b.status === "pending"
@@ -232,10 +276,58 @@ function DashboardContent() {
           </Card>
         </div>
 
+        {/* Filters */}
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Filter Bookings</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">Search</label>
+                <Input
+                  placeholder="Booking code or name..."
+                  value={searchCode}
+                  onChange={(e) => setSearchCode(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">Status</label>
+                <Select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="all">All Status</option>
+                  <option value="pending">Pending</option>
+                  <option value="confirmed">Confirmed</option>
+                  <option value="cancelled">Cancelled</option>
+                  <option value="completed">Completed</option>
+                </Select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">Date</label>
+                <Select
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value)}
+                >
+                  <option value="all">All Dates</option>
+                  <option value="upcoming">Upcoming</option>
+                  <option value="past">Past</option>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Active Calendar */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-2xl font-semibold">Upcoming Trips</h2>
+            <h2 className="text-2xl font-semibold">
+              {dateFilter === "upcoming" ? "Upcoming Trips" : 
+               dateFilter === "past" ? "Past Trips" : 
+               "All Bookings"} ({filteredBookings.length})
+            </h2>
             <Link href="/dashboard/bookings">
               <Button variant="ghost" size="sm">
                 View All
@@ -243,11 +335,11 @@ function DashboardContent() {
               </Button>
             </Link>
           </div>
-          {activeCalendar.length === 0 ? (
+          {filteredBookings.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center">
                 <Calendar className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                <p className="text-muted-foreground mb-4">No upcoming trips</p>
+                <p className="text-muted-foreground mb-4">No bookings found</p>
                 <Link href="/routes">
                   <Button>
                     <Plus className="h-4 w-4 mr-2" />
@@ -257,116 +349,19 @@ function DashboardContent() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {activeCalendar.slice(0, 4).map((booking) => (
-                <Card key={booking._id} className="hover:shadow-lg transition-shadow">
-                  <CardHeader>
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <CardTitle className="text-lg mb-2">
-                          Booking #{booking.bookingCode}
-                        </CardTitle>
-                        <CardDescription>
-                          {booking.passengerName} • {booking.passengerPhone}
-                        </CardDescription>
-                      </div>
-                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                        booking.status === "confirmed"
-                          ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
-                          : "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400"
-                      }`}>
-                        {booking.status}
-                      </span>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2 mb-4">
-                      <div className="flex items-center gap-2 text-sm">
-                        <Calendar className="h-4 w-4 text-muted-foreground" />
-                        <span>Travel Date: {format(new Date(booking.travelDate), "MMM dd, yyyy")}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-sm">
-                        <MapPin className="h-4 w-4 text-muted-foreground" />
-                        <span>Seat: {booking.seatNumber}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-sm">
-                        <CreditCard className="h-4 w-4 text-muted-foreground" />
-                        <span className="font-semibold">KES {booking.amount.toLocaleString()}</span>
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => handleCancel(booking._id)}
-                        className="flex-1"
-                      >
-                        Cancel
-                      </Button>
-                      <Link href={`/dashboard/bookings/${booking._id}`} className="flex-1">
-                        <Button variant="outline" size="sm" className="w-full">
-                          View Details
-                        </Button>
-                      </Link>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Past Calendar */}
-        <div>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-2xl font-semibold">Booking History</h2>
-            <Link href="/dashboard/bookings">
-              <Button variant="ghost" size="sm">
-                View All
-                <ArrowRight className="h-4 w-4 ml-2" />
-              </Button>
-            </Link>
-          </div>
-          {pastCalendar.length === 0 ? (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <FileText className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                <p className="text-muted-foreground">No past bookings</p>
-              </CardContent>
-            </Card>
-          ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {pastCalendar.slice(0, 6).map((booking) => (
-                <Card key={booking._id} className="hover:shadow-md transition-shadow">
-                  <CardHeader>
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <CardTitle className="text-base">
-                          #{booking.bookingCode}
-                        </CardTitle>
-                        <CardDescription>
-                          {format(new Date(booking.travelDate), "MMM dd, yyyy")}
-                        </CardDescription>
-                      </div>
-                      {booking.status === "completed" ? (
-                        <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
-                      ) : (
-                        <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
-                      )}
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">
-                        {booking.passengerName}
-                      </span>
-                      <span className="font-semibold">
-                        KES {booking.amount.toLocaleString()}
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+              {filteredBookings.map((booking) => {
+                const route = routes?.find(r => r._id === booking.routeId);
+                return (
+                  <BookingDetailCard
+                    key={booking._id}
+                    booking={booking}
+                    route={route}
+                    showActions={true}
+                    onCancel={() => handleCancel(booking._id)}
+                  />
+                );
+              })}
             </div>
           )}
         </div>
