@@ -15,7 +15,7 @@ export const getActive = query({
   handler: async (ctx) => {
     return await ctx.db
       .query("routes")
-      .withIndex("by_active", (q) => q.eq("isActive", true))
+      .filter((q) => q.eq(q.field("isActive"), true))
       .collect();
   },
 });
@@ -37,7 +37,7 @@ export const getByOriginDestination = query({
   handler: async (ctx, args) => {
     const routes = await ctx.db
       .query("routes")
-      .withIndex("by_active", (q) => q.eq("isActive", true))
+      .filter((q) => q.eq(q.field("isActive"), true))
       .collect();
     
     let filtered = routes;
