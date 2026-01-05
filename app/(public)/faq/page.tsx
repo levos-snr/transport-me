@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { HelpCircle } from "lucide-react";
 
 const faqs = [
@@ -73,9 +75,9 @@ export default function FAQPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <a href="/contact">
+              <Link href="/contact">
                 <Button>Contact Us</Button>
-              </a>
+              </Link>
             </CardContent>
           </Card>
         </div>
