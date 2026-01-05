@@ -60,14 +60,18 @@ const handleClerkWebhook = httpAction(async (ctx, request) => {
     switch (eventType) {
       case "user.created":
       case "user.updated": {
-        const { id, email_addresses, first_name, last_name, phone_numbers, image_url } = eventData;
+        const { id, email_addresses, first_name, last_name, phone_numbers, image_url, public_metadata } = eventData;
+        
+        // Get role from invitation metadata or default to user
+        const role = public_metadata?.role || "user";
         
         await ctx.runMutation(internal.users.createOrUpdate, {
           clerkUserId: id,
-          fullName: `${first_name || ""} ${last_name || ""}`.trim() || "User",
+          fullName: public_metadata?.fullName || `${first_name || ""} ${last_name || ""}`.trim() || "User",
           email: email_addresses?.[0]?.email_address || "",
           phone: phone_numbers?.[0]?.phone_number || "",
           imageUrl: image_url || "",
+          role: role === "staff" || role === "admin" ? role : "user",
         });
         break;
       }

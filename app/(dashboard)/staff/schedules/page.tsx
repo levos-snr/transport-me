@@ -2,12 +2,11 @@
 
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { convex } from "@/lib/convex";
+import { ScheduleForm } from "@/components/dashboard/ScheduleForm";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Calendar, Plus, Edit, Trash2, Clock, Bus } from "lucide-react";
+import { Calendar, Plus, Edit, Trash2, Clock, Bus, Car } from "lucide-react";
 import { useState } from "react";
 import { format } from "date-fns";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -16,8 +15,14 @@ function SchedulesContent() {
   const schedules = useQuery(api.schedules.getAll, {});
   const routes = useQuery(api.routes.getAll, {});
   const vehicles = useQuery(api.vehicles.getAll, {});
+  const createSchedule = useMutation(api.schedules.create);
+  const updateSchedule = useMutation(api.schedules.update);
+  const deleteSchedule = useMutation(api.schedules.remove);
+  
   const [selectedDate, setSelectedDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [isCreating, setIsCreating] = useState(false);
+  const [editingScheduleId, setEditingScheduleId] = useState<Id<"schedules"> | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   const filteredSchedules = schedules?.filter((schedule) => 
     schedule.date === selectedDate
@@ -27,6 +32,64 @@ function SchedulesContent() {
     const route = routes?.find((r) => r._id === routeId);
     return route ? `${route.origin} → ${route.destination}` : "Unknown Route";
   };
+
+  const getVehicleInfo = (vehicleId: Id<"vehicles"> | undefined) => {
+    if (!vehicleId) return null;
+    return vehicles?.find((v) => v._id === vehicleId);
+  };
+
+  const handleSubmit = async (data: {
+    routeId: Id<"routes">;
+    departureTime: string;
+    arrivalTime: string;
+    totalSeats: number;
+    date: string;
+    vehicleId?: Id<"vehicles"> | null;
+    driverId?: string | null;
+  }) => {
+    setIsLoading(true);
+    try {
+      if (editingScheduleId) {
+        await updateSchedule({
+          scheduleId: editingScheduleId,
+          ...data,
+        });
+      } else {
+        await createSchedule(data);
+      }
+      setIsCreating(false);
+      setEditingScheduleId(null);
+    } catch (error: any) {
+      alert(error.message || "Failed to save schedule");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleEdit = (scheduleId: Id<"schedules">) => {
+    setEditingScheduleId(scheduleId);
+    setIsCreating(true);
+  };
+
+  const handleDelete = async (scheduleId: Id<"schedules">) => {
+    if (!confirm("Are you sure you want to delete this schedule? This action cannot be undone.")) {
+      return;
+    }
+    try {
+      await deleteSchedule({ scheduleId });
+    } catch (error: any) {
+      alert(error.message || "Failed to delete schedule");
+    }
+  };
+
+  const handleCancel = () => {
+    setIsCreating(false);
+    setEditingScheduleId(null);
+  };
+
+  const editingSchedule = editingScheduleId
+    ? schedules?.find((s) => s._id === editingScheduleId)
+    : null;
 
   return (
     <div className="min-h-screen bg-background">
@@ -48,6 +111,29 @@ function SchedulesContent() {
       </div>
 
       <div className="container mx-auto px-6 py-8">
+        {/* Create/Edit Form */}
+        {isCreating && (
+          <div className="mb-6">
+            <ScheduleForm
+              onSubmit={handleSubmit}
+              onCancel={handleCancel}
+              defaultValues={editingSchedule ? {
+                _id: editingSchedule._id,
+                routeId: editingSchedule.routeId,
+                departureTime: editingSchedule.departureTime,
+                arrivalTime: editingSchedule.arrivalTime,
+                totalSeats: editingSchedule.totalSeats,
+                date: editingSchedule.date,
+                vehicleId: editingSchedule.vehicleId,
+                driverId: editingSchedule.driverId,
+              } : undefined}
+              routes={routes || []}
+              vehicles={vehicles || []}
+              isLoading={isLoading}
+            />
+          </div>
+        )}
+
         {/* Date Filter */}
         <Card className="mb-6">
           <CardHeader>
@@ -95,17 +181,25 @@ function SchedulesContent() {
                       </CardDescription>
                     </div>
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm">
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => handleEdit(schedule._id)}
+                      >
                         <Edit className="h-4 w-4" />
                       </Button>
-                      <Button variant="destructive" size="sm">
+                      <Button 
+                        variant="destructive" 
+                        size="sm"
+                        onClick={() => handleDelete(schedule._id)}
+                      >
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid md:grid-cols-4 gap-4">
+                  <div className="grid md:grid-cols-5 gap-4">
                     <div className="flex items-center gap-2">
                       <Clock className="h-4 w-4 text-muted-foreground" />
                       <div>
@@ -126,6 +220,17 @@ function SchedulesContent() {
                         <p className="text-sm text-muted-foreground">Seats</p>
                         <p className="font-semibold">
                           {schedule.availableSeats} / {schedule.totalSeats}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Car className="h-4 w-4 text-muted-foreground" />
+                      <div>
+                        <p className="text-sm text-muted-foreground">Vehicle</p>
+                        <p className="font-semibold">
+                          {schedule.vehicleId 
+                            ? getVehicleInfo(schedule.vehicleId)?.registrationNumber || "Unknown"
+                            : "Not assigned"}
                         </p>
                       </div>
                     </div>
@@ -151,10 +256,6 @@ function SchedulesContent() {
 }
 
 export default function SchedulesPage() {
-  return (
-    <ConvexProvider client={convex}>
-      <SchedulesContent />
-    </ConvexProvider>
-  );
+  return <SchedulesContent />;
 }
 

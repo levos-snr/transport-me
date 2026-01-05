@@ -1,7 +1,4 @@
 "use client";
-
-import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { convex } from "@/lib/convex";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -188,10 +185,6 @@ function ReportsContent() {
 }
 
 export default function ReportsPage() {
-  return (
-    <ConvexProvider client={convex}>
-      <ReportsContent />
-    </ConvexProvider>
-  );
+  return <ReportsContent />;
 }
 

@@ -3,17 +3,21 @@
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
-import { Bus, Menu, X } from "lucide-react";
+import { Bus, Menu, X, Shield, Users } from "lucide-react";
 import { useState } from "react";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { useAuth } from "@/hooks/useAuth";
+import { ConvexProvider } from "convex/react";
+import { convex } from "@/lib/convex";
 
 interface HeaderProps {
   showAuth?: boolean;
 }
 
-export function Header({ showAuth = true }: HeaderProps) {
-  const { isSignedIn, user } = useUser();
+function HeaderContent({ showAuth = true }: HeaderProps) {
+  const { isSignedIn } = useUser();
+  const { isAdmin, isStaff } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
@@ -45,6 +49,22 @@ export function Header({ showAuth = true }: HeaderProps) {
               <>
                 {isSignedIn ? (
                   <>
+                    {isAdmin && (
+                      <Link href="/admin">
+                        <Button variant="outline" size="sm">
+                          <Shield className="h-4 w-4 mr-2" />
+                          Admin
+                        </Button>
+                      </Link>
+                    )}
+                    {isStaff && (
+                      <Link href="/staff">
+                        <Button variant="outline" size="sm">
+                          <Users className="h-4 w-4 mr-2" />
+                          Staff
+                        </Button>
+                      </Link>
+                    )}
                     <Link href="/dashboard">
                       <Button variant="outline">Dashboard</Button>
                     </Link>
@@ -92,6 +112,22 @@ export function Header({ showAuth = true }: HeaderProps) {
             </Link>
             {showAuth && isSignedIn && (
               <>
+                {isAdmin && (
+                  <Link href="/admin" onClick={() => setMobileMenuOpen(false)}>
+                    <Button variant="outline" className="w-full justify-start">
+                      <Shield className="h-4 w-4 mr-2" />
+                      Admin Dashboard
+                    </Button>
+                  </Link>
+                )}
+                {isStaff && (
+                  <Link href="/staff" onClick={() => setMobileMenuOpen(false)}>
+                    <Button variant="outline" className="w-full justify-start">
+                      <Users className="h-4 w-4 mr-2" />
+                      Staff Dashboard
+                    </Button>
+                  </Link>
+                )}
                 <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)}>
                   <Button variant="outline" className="w-full">Dashboard</Button>
                 </Link>
@@ -108,6 +144,14 @@ export function Header({ showAuth = true }: HeaderProps) {
         )}
       </nav>
     </header>
+  );
+}
+
+export function Header({ showAuth = true }: HeaderProps) {
+  return (
+    <ConvexProvider client={convex}>
+      <HeaderContent showAuth={showAuth} />
+    </ConvexProvider>
   );
 }
 

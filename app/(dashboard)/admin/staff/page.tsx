@@ -2,8 +2,6 @@
 
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { convex } from "@/lib/convex";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,8 +15,6 @@ function ManageStaffContent() {
   const staff = useQuery(api.users.getByRole, { role: "staff" });
   const allUsers = useQuery(api.users.getByRole, { role: "user" });
   const updateRole = useMutation(api.users.updateRole);
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"user" | "staff" | "admin">("staff");
 
   const handleUpdateRole = async (userId: Id<"users">, newRole: "user" | "staff" | "admin") => {
     try {
@@ -29,61 +25,29 @@ function ManageStaffContent() {
     }
   };
 
-  const handleInviteStaff = () => {
-    // In a real implementation, this would send an invitation via Clerk
-    alert("Staff invitation feature - integrate with Clerk invite API");
-  };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="border-b bg-white">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center gap-4">
-            <Link href="/admin">
-              <Button variant="ghost" size="sm">
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back to Dashboard
+    <div className="min-h-screen bg-background">
+      <div className="border-b bg-card">
+        <div className="container mx-auto px-6 py-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold">Staff Management</h1>
+              <p className="text-muted-foreground mt-1">
+                Manage staff members and roles
+              </p>
+            </div>
+            <Link href="/admin/staff/invite">
+              <Button>
+                <UserPlus className="h-4 w-4 mr-2" />
+                Invite Staff
               </Button>
             </Link>
-            <h1 className="text-xl font-bold">Manage Staff</h1>
           </div>
         </div>
-      </nav>
+      </div>
 
-      <div className="container mx-auto px-4 py-8">
-        {/* Invite Staff */}
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle>Invite Staff Member</CardTitle>
-            <CardDescription>
-              Create a new staff account by sending an invitation
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex gap-4">
-              <Input
-                type="email"
-                placeholder="staff@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="flex-1"
-              />
-              <Select
-                value={role}
-                onChange={(e) => setRole(e.target.value as any)}
-                className="w-48"
-              >
-                <option value="staff">Staff</option>
-                <option value="admin">Admin</option>
-              </Select>
-              <Button onClick={handleInviteStaff}>
-                <UserPlus className="h-4 w-4 mr-2" />
-                Invite
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
+      <div className="container mx-auto px-6 py-8">
         {/* Staff List */}
         <div className="mb-8">
           <h2 className="text-2xl font-semibold mb-4">Staff Members</h2>
@@ -165,10 +129,6 @@ function ManageStaffContent() {
 }
 
 export default function ManageStaffPage() {
-  return (
-    <ConvexProvider client={convex}>
-      <ManageStaffContent />
-    </ConvexProvider>
-  );
+  return <ManageStaffContent />;
 }
 

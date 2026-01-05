@@ -60,17 +60,28 @@ export function DashboardSidebar() {
   const { role, isAdmin, isStaff } = useAuth();
 
   const getNavItems = () => {
-    const items: NavItem[] = [...userNavItems];
-    
-    if (isStaff) {
-      items.push(...staffNavItems);
-    }
+    // Show only the sidebar items for the specific user role
+    // - User: only user dashboard links
+    // - Staff: only staff links (no user items)
+    // - Admin: only admin links (no user or staff items)
     
     if (isAdmin) {
-      items.push(...adminNavItems);
+      // Admin sees only admin items
+      return adminNavItems.filter(
+        (item) => !item.roles || item.roles.includes("admin"),
+      );
+    } else if (isStaff) {
+      // Staff sees only staff items
+      return staffNavItems.filter(
+        (item) =>
+          !item.roles ||
+          item.roles.includes("staff") ||
+          item.roles.includes("admin"),
+      );
+    } else {
+      // User sees only user items
+      return userNavItems;
     }
-    
-    return items;
   };
 
   const navItems = getNavItems();

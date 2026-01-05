@@ -2,8 +2,6 @@
 
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { convex } from "@/lib/convex";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -181,10 +179,6 @@ function RevenueContent() {
 }
 
 export default function RevenuePage() {
-  return (
-    <ConvexProvider client={convex}>
-      <RevenueContent />
-    </ConvexProvider>
-  );
+  return <RevenueContent />;
 }
 

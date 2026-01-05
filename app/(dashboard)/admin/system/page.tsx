@@ -1,34 +1,74 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { convex } from "@/lib/convex";
+import { useUser } from "@clerk/nextjs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, FileText, Settings, Shield } from "lucide-react";
-import Link from "next/link";
+import { Input } from "@/components/ui/input";
+import { FileText, Settings, Shield } from "lucide-react";
+import { useState, useEffect } from "react";
 
 function SystemManagementContent() {
+  const { user } = useUser();
   const auditLogs = useQuery(api.audit.getLogs, { limit: 50 });
+  const settings = useQuery(api.systemSettings.getAll, {});
+  const setSetting = useMutation(api.systemSettings.set);
+  
+  const [bookingCutoff, setBookingCutoff] = useState("18:00");
+  const [maxBookingDays, setMaxBookingDays] = useState("30");
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Load settings
+  useEffect(() => {
+    if (settings) {
+      const cutoff = settings.find((s) => s.key === "bookingCutoffTime");
+      const maxDays = settings.find((s) => s.key === "maxBookingDaysAhead");
+      if (cutoff) setBookingCutoff(cutoff.value as string);
+      if (maxDays) setMaxBookingDays(maxDays.value?.toString() || "30");
+    }
+  }, [settings]);
+
+  const handleSaveSettings = async () => {
+    if (!user) return;
+    setIsSaving(true);
+    try {
+      await setSetting({
+        key: "bookingCutoffTime",
+        value: bookingCutoff,
+        description: "Latest time for booking on same day",
+        category: "booking",
+        updatedBy: user.id,
+      });
+      await setSetting({
+        key: "maxBookingDaysAhead",
+        value: parseInt(maxBookingDays),
+        description: "Maximum days in advance for booking",
+        category: "booking",
+        updatedBy: user.id,
+      });
+      alert("Settings saved successfully");
+    } catch (error) {
+      alert("Failed to save settings");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="border-b bg-white">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center gap-4">
-            <Link href="/admin">
-              <Button variant="ghost" size="sm">
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back to Dashboard
-              </Button>
-            </Link>
-            <h1 className="text-xl font-bold">System Management</h1>
+    <div className="min-h-screen bg-background">
+      <div className="border-b bg-card">
+        <div className="container mx-auto px-6 py-4">
+          <div>
+            <h1 className="text-3xl font-bold">System Settings</h1>
+            <p className="text-muted-foreground mt-1">
+              Configure system-wide settings
+            </p>
           </div>
         </div>
-      </nav>
+      </div>
 
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-6 py-8">
         <div className="grid md:grid-cols-2 gap-6 mb-8">
           <Card>
             <CardHeader>
@@ -44,23 +84,26 @@ function SystemManagementContent() {
                   <label className="block text-sm font-medium mb-2">
                     Booking Cutoff Time
                   </label>
-                  <input
+                  <Input
                     type="time"
-                    className="w-full px-3 py-2 border rounded-md"
-                    defaultValue="18:00"
+                    value={bookingCutoff}
+                    onChange={(e) => setBookingCutoff(e.target.value)}
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-2">
                     Maximum Booking Days Ahead
                   </label>
-                  <input
+                  <Input
                     type="number"
-                    className="w-full px-3 py-2 border rounded-md"
-                    defaultValue="30"
+                    min="1"
+                    value={maxBookingDays}
+                    onChange={(e) => setMaxBookingDays(e.target.value)}
                   />
                 </div>
-                <Button className="w-full">Save Settings</Button>
+                <Button className="w-full" onClick={handleSaveSettings} disabled={isSaving}>
+                  {isSaving ? "Saving..." : "Save Settings"}
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -139,10 +182,6 @@ function SystemManagementContent() {
 }
 
 export default function SystemManagementPage() {
-  return (
-    <ConvexProvider client={convex}>
-      <SystemManagementContent />
-    </ConvexProvider>
-  );
+  return <SystemManagementContent />;
 }
 

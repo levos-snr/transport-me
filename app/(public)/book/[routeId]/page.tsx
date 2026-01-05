@@ -2,12 +2,13 @@
 
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { useState } from "react";
+import { useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { convex } from "@/lib/convex";
 import { ScheduleSelector } from "@/components/booking/ScheduleSelector";
+import { SeatSelector } from "@/components/booking/SeatSelector";
 import { BookingForm } from "@/components/booking/BookingForm";
 import { MultiPassengerForm } from "@/components/booking/MultiPassengerForm";
 import { PromoCodeInput } from "@/components/booking/PromoCodeInput";
@@ -23,7 +24,7 @@ import type { BookingFormData } from "@/lib/validations";
 import { format } from "date-fns";
 import { MAX_SEATS_PER_BOOKING } from "@/lib/constants";
 
-type BookingStep = "date" | "schedule" | "details" | "payment" | "confirmation";
+type BookingStep = "date" | "schedule" | "seats" | "details" | "payment" | "confirmation";
 
 function BookingPageContent({ routeId }: { routeId: string }) {
   const router = useRouter();
@@ -38,6 +39,7 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     format(new Date(), "yyyy-MM-dd")
   );
   const [selectedScheduleId, setSelectedScheduleId] = useState<Id<"schedules">>();
+  const [selectedSeats, setSelectedSeats] = useState<number[]>([]);
   const [numberOfSeats, setNumberOfSeats] = useState(1);
   const [passengerDetails, setPassengerDetails] = useState<BookingFormData>();
   const [passengers, setPassengers] = useState<any[]>([]);
@@ -60,7 +62,21 @@ function BookingPageContent({ routeId }: { routeId: string }) {
 
   const handleScheduleSelect = (scheduleId: Id<"schedules">) => {
     setSelectedScheduleId(scheduleId);
-    setStep("details");
+    setStep("seats");
+  };
+
+  const handleSeatsSelected = (seatNumbers: number[]) => {
+    setSelectedSeats(seatNumbers);
+    setNumberOfSeats(seatNumbers.length || 1);
+    if (route) {
+      setFinalAmount(route.fare * (seatNumbers.length || 1));
+    }
+  };
+
+  const handleSeatsContinue = () => {
+    if (selectedSeats.length > 0) {
+      setStep("details");
+    }
   };
 
   const handleDetailsSubmit = (data: BookingFormData) => {
@@ -95,8 +111,9 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     setIsLoading(true);
 
     try {
-      const seatCount = numberOfSeats || 1;
-      const amount = finalAmount > 0 ? finalAmount : route.fare;
+      const seatCount = selectedSeats.length || numberOfSeats || 1;
+      const amount = finalAmount > 0 ? finalAmount : route.fare * seatCount;
+      const firstSeatNumber = selectedSeats.length > 0 ? selectedSeats[0] : 1;
 
       // Reserve seats
       await reserveSeats({
@@ -112,7 +129,7 @@ function BookingPageContent({ routeId }: { routeId: string }) {
         passengerName: primaryContact?.name || passengerDetails!.passengerName,
         passengerPhone: primaryContact?.phone || passengerDetails!.passengerPhone,
         passengerEmail: primaryContact?.email || passengerDetails!.passengerEmail,
-        seatNumber: 1, // Will be updated for multiple seats
+        seatNumber: firstSeatNumber,
         travelDate: selectedDate,
         amount,
         numberOfSeats: seatCount > 1 ? seatCount : undefined,
@@ -232,7 +249,7 @@ function BookingPageContent({ routeId }: { routeId: string }) {
             </Card>
           )}
 
-          {step === "schedule" && selectedScheduleId && (
+          {step === "schedule" && (
             <ScheduleSelector
               routeId={routeId as Id<"routes">}
               selectedDate={selectedDate}
@@ -241,38 +258,71 @@ function BookingPageContent({ routeId }: { routeId: string }) {
             />
           )}
 
+          {step === "seats" && selectedScheduleId && schedule && (
+            <>
+              <SeatSelector
+                scheduleId={selectedScheduleId}
+                vehicleType={route?.vehicleType}
+                totalSeats={schedule.totalSeats}
+                onSeatsSelected={handleSeatsSelected}
+                maxSeats={MAX_SEATS_PER_BOOKING}
+                selectedSeats={selectedSeats}
+              />
+              <div className="mt-4 flex justify-end">
+                <Button
+                  onClick={handleSeatsContinue}
+                  disabled={selectedSeats.length === 0}
+                >
+                  Continue to Passenger Details
+                </Button>
+              </div>
+            </>
+          )}
+
           {step === "details" && (
             <>
-              <Card className="mb-4">
-                <CardHeader>
-                  <CardTitle>Number of Seats</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <Input
-                    type="number"
-                    min="1"
-                    max={MAX_SEATS_PER_BOOKING}
-                    value={numberOfSeats}
-                    onChange={(e) => {
-                      const seats = parseInt(e.target.value) || 1;
-                      setNumberOfSeats(Math.min(seats, MAX_SEATS_PER_BOOKING));
-                      setFinalAmount(route.fare * Math.min(seats, MAX_SEATS_PER_BOOKING));
-                    }}
-                    className="w-32"
-                  />
-                </CardContent>
-              </Card>
-              {numberOfSeats === 1 ? (
+              {selectedSeats.length === 0 && (
+                <Card className="mb-4">
+                  <CardHeader>
+                    <CardTitle>Number of Seats</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <Input
+                      type="number"
+                      min="1"
+                      max={MAX_SEATS_PER_BOOKING}
+                      value={numberOfSeats}
+                      onChange={(e) => {
+                        const seats = parseInt(e.target.value) || 1;
+                        setNumberOfSeats(Math.min(seats, MAX_SEATS_PER_BOOKING));
+                        setFinalAmount(route.fare * Math.min(seats, MAX_SEATS_PER_BOOKING));
+                      }}
+                      className="w-32"
+                    />
+                  </CardContent>
+                </Card>
+              )}
+              {selectedSeats.length > 0 && (
+                <Card className="mb-4">
+                  <CardHeader>
+                    <CardTitle>Selected Seats</CardTitle>
+                    <CardDescription>
+                      You have selected {selectedSeats.length} seat{selectedSeats.length > 1 ? "s" : ""}: {selectedSeats.join(", ")}
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+              )}
+              {(selectedSeats.length === 0 && numberOfSeats === 1) || selectedSeats.length === 1 ? (
                 <BookingForm
                   onSubmit={handleDetailsSubmit}
                   defaultValues={{
                     travelDate: selectedDate,
-                    seatNumber: 1,
+                    seatNumber: selectedSeats[0] || 1,
                   }}
                 />
               ) : (
                 <MultiPassengerForm
-                  numberOfSeats={numberOfSeats}
+                  numberOfSeats={selectedSeats.length || numberOfSeats}
                   onSubmit={handleMultiPassengerSubmit}
                   isLoading={isLoading}
                 />
@@ -308,12 +358,14 @@ function BookingPageContent({ routeId }: { routeId: string }) {
 export default function BookingPage({
   params,
 }: {
-  params: { routeId: string };
+  params: Promise<{ routeId: string }>;
 }) {
+  // Unwrap the params Promise using React.use()
+  const { routeId } = use(params);
+
   return (
     <ConvexProvider client={convex}>
-      <BookingPageContent routeId={params.routeId} />
+      <BookingPageContent routeId={routeId} />
     </ConvexProvider>
   );
 }
-

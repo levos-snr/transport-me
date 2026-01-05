@@ -1,7 +1,5 @@
 "use client";
 
-import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { convex } from "@/lib/convex";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Plus, Edit, Trash2, Car } from "lucide-react";
 import { useState } from "react";
-import { Header } from "@/components/layout/Header";
 import type { Id } from "@/convex/_generated/dataModel";
 
 function VehiclesContent() {
@@ -26,7 +23,10 @@ function VehiclesContent() {
     amenities: [] as string[],
     lastServiceDate: "",
     nextServiceDate: "",
+    status: "active" as "active" | "maintenance" | "retired",
   });
+
+  const availableAmenities = ["AC", "WiFi", "USB Charging", "Reclining Seats", "Entertainment", "Refreshments"];
 
   const createVehicle = useMutation(api.vehicles.create);
   const updateVehicle = useMutation(api.vehicles.update);
@@ -36,19 +36,30 @@ function VehiclesContent() {
     e.preventDefault();
     try {
       if (editingId) {
-        await updateVehicle({
-          vehicleId: editingId,
-          ...formData,
-          capacity: parseInt(formData.capacity),
-          year: parseInt(formData.year),
-        });
+      await updateVehicle({
+        vehicleId: editingId,
+        registrationNumber: formData.registrationNumber,
+        vehicleType: formData.vehicleType,
+        capacity: parseInt(formData.capacity),
+        model: formData.model,
+        year: parseInt(formData.year),
+        amenities: formData.amenities,
+        status: formData.status,
+        lastServiceDate: formData.lastServiceDate,
+        nextServiceDate: formData.nextServiceDate,
+      });
       } else {
-        await createVehicle({
-          ...formData,
-          capacity: parseInt(formData.capacity),
-          year: parseInt(formData.year),
-          images: [],
-        });
+      await createVehicle({
+        registrationNumber: formData.registrationNumber,
+        vehicleType: formData.vehicleType,
+        capacity: parseInt(formData.capacity),
+        model: formData.model,
+        year: parseInt(formData.year),
+        amenities: formData.amenities,
+        images: [],
+        lastServiceDate: formData.lastServiceDate,
+        nextServiceDate: formData.nextServiceDate,
+      });
       }
       setShowForm(false);
       setEditingId(null);
@@ -59,6 +70,7 @@ function VehiclesContent() {
         model: "",
         year: "",
         amenities: [],
+        status: "active",
         lastServiceDate: "",
         nextServiceDate: "",
       });
@@ -76,11 +88,21 @@ function VehiclesContent() {
       capacity: vehicle.capacity.toString(),
       model: vehicle.model,
       year: vehicle.year.toString(),
-      amenities: vehicle.amenities,
+      amenities: vehicle.amenities || [],
+      status: vehicle.status,
       lastServiceDate: vehicle.lastServiceDate,
       nextServiceDate: vehicle.nextServiceDate,
     });
     setShowForm(true);
+  };
+
+  const toggleAmenity = (amenity: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      amenities: prev.amenities.includes(amenity)
+        ? prev.amenities.filter((a) => a !== amenity)
+        : [...prev.amenities, amenity],
+    }));
   };
 
   const handleDelete = async (id: Id<"vehicles">) => {
@@ -94,16 +116,24 @@ function VehiclesContent() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Header showAuth={false} />
-      <div className="container mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-8">
-          <h1 className="text-3xl font-bold">Vehicle Management</h1>
-          <Button onClick={() => setShowForm(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Vehicle
-          </Button>
+    <div className="min-h-screen bg-background">
+      <div className="border-b bg-card">
+        <div className="container mx-auto px-6 py-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold">Vehicle Management</h1>
+              <p className="text-muted-foreground mt-1">
+                Manage fleet vehicles
+              </p>
+            </div>
+            <Button onClick={() => setShowForm(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Vehicle
+            </Button>
+          </div>
         </div>
+      </div>
+      <div className="container mx-auto px-6 py-8">
 
         {showForm && (
           <Card className="mb-6">
@@ -175,6 +205,36 @@ function VehiclesContent() {
                       onChange={(e) => setFormData({ ...formData, nextServiceDate: e.target.value })}
                     />
                   </div>
+                  {editingId && (
+                    <div>
+                      <label className="block text-sm font-medium mb-2">Status *</label>
+                      <Select
+                        value={formData.status}
+                        onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                        required
+                      >
+                        <option value="active">Active</option>
+                        <option value="maintenance">Maintenance</option>
+                        <option value="retired">Retired</option>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">Amenities</label>
+                  <div className="flex flex-wrap gap-2">
+                    {availableAmenities.map((amenity) => (
+                      <Button
+                        key={amenity}
+                        type="button"
+                        variant={formData.amenities.includes(amenity) ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => toggleAmenity(amenity)}
+                      >
+                        {amenity}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
                 <div className="flex gap-2">
                   <Button type="submit">Save Vehicle</Button>
@@ -184,6 +244,17 @@ function VehiclesContent() {
                     onClick={() => {
                       setShowForm(false);
                       setEditingId(null);
+                      setFormData({
+                        registrationNumber: "",
+                        vehicleType: "matatu",
+                        capacity: "",
+                        model: "",
+                        year: "",
+                        amenities: [],
+                        status: "active",
+                        lastServiceDate: "",
+                        nextServiceDate: "",
+                      });
                     }}
                   >
                     Cancel
@@ -255,10 +326,6 @@ function VehiclesContent() {
 }
 
 export default function VehiclesPage() {
-  return (
-    <ConvexProvider client={convex}>
-      <VehiclesContent />
-    </ConvexProvider>
-  );
+  return <VehiclesContent />;
 }
 

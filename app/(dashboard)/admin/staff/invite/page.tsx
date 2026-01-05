@@ -20,14 +20,29 @@ export default function InviteStaffPage() {
 
     setIsLoading(true);
     try {
-      // In a real app, this would send an invitation email
-      // For now, we'll just show a success message
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      alert(`Invitation sent to ${email}`);
+      const response = await fetch("/api/admin/invite-staff", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email,
+          fullName,
+          role,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to send invitation");
+      }
+
+      alert(`Invitation sent successfully to ${email}`);
       setEmail("");
       setFullName("");
-    } catch (error) {
-      alert("Failed to send invitation");
+    } catch (error: any) {
+      alert(error.message || "Failed to send invitation");
     } finally {
       setIsLoading(false);
     }

@@ -25,26 +25,8 @@ function StaffDashboardContent() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="border-b bg-white">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <Link href="/" className="text-xl font-bold">
-              Kitui Travellers - Staff Portal
-            </Link>
-            <div className="flex items-center gap-4">
-              <Link href="/dashboard">
-                <Button variant="ghost">User View</Button>
-              </Link>
-              <Button variant="outline" onClick={() => window.location.href = "/sign-out"}>
-                Sign Out
-              </Button>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      <div className="container mx-auto px-4 py-8">
+    <div className="min-h-screen bg-background">
+      <div className="container mx-auto px-6 py-8">
         <h1 className="text-3xl font-bold mb-8">Staff Dashboard</h1>
 
         {/* Stats */}

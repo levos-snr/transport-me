@@ -2,13 +2,11 @@
 
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { convex } from "@/lib/convex";
 import { RouteForm } from "@/components/dashboard/RouteForm";
 import { RouteCard } from "@/components/routes/RouteCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Plus, Edit, Trash2 } from "lucide-react";
+import { Plus, Edit, Trash2, Power } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { RouteFormData } from "@/lib/validations";
@@ -18,6 +16,7 @@ function ManageRouteContent() {
   const routes = useQuery(api.routes.getAll, {});
   const createRoute = useMutation(api.routes.create);
   const updateRoute = useMutation(api.routes.update);
+  const deleteRoute = useMutation(api.routes.remove);
   const [showForm, setShowForm] = useState(false);
   const [editingRouteId, setEditingRouteId] = useState<Id<"routes"> | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -53,23 +52,43 @@ function ManageRouteContent() {
     setEditingRouteId(null);
   };
 
+  const handleDelete = async (routeId: Id<"routes">) => {
+    if (!confirm("Are you sure you want to delete this route? This action cannot be undone.")) {
+      return;
+    }
+    try {
+      await deleteRoute({ routeId });
+      alert("Route deleted successfully");
+    } catch (error: any) {
+      alert(error.message || "Failed to delete route");
+    }
+  };
+
+  const handleToggleStatus = async (routeId: Id<"routes">, currentStatus: boolean) => {
+    try {
+      await updateRoute({
+        routeId,
+        isActive: !currentStatus,
+      });
+    } catch (error: any) {
+      alert(error.message || "Failed to update route status");
+    }
+  };
+
   const editingRoute = editingRouteId
     ? routes?.find((r) => r._id === editingRouteId)
     : null;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="border-b bg-white">
-        <div className="container mx-auto px-4 py-4">
+    <div className="min-h-screen bg-background">
+      <div className="border-b bg-card">
+        <div className="container mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Link href="/staff">
-                <Button variant="ghost" size="sm">
-                  <ArrowLeft className="h-4 w-4 mr-2" />
-                  Back to Dashboard
-                </Button>
-              </Link>
-              <h1 className="text-xl font-bold">Manage Route</h1>
+            <div>
+              <h1 className="text-3xl font-bold">Route Management</h1>
+              <p className="text-muted-foreground mt-1">
+                Create and manage routes
+              </p>
             </div>
             {!showForm && (
               <Button onClick={() => setShowForm(true)}>
@@ -79,9 +98,9 @@ function ManageRouteContent() {
             )}
           </div>
         </div>
-      </nav>
+      </div>
 
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-6 py-8">
         {showForm && (
           <div className="mb-8">
             <RouteForm
@@ -119,11 +138,37 @@ function ManageRouteContent() {
                     <Button
                       variant="ghost"
                       size="sm"
+                      onClick={() => handleToggleStatus(route._id, route.isActive)}
+                      className="bg-white shadow"
+                      title={route.isActive ? "Deactivate" : "Activate"}
+                    >
+                      <Power className={`h-4 w-4 ${route.isActive ? "text-green-600" : "text-gray-400"}`} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleEdit(route._id)}
                       className="bg-white shadow"
                     >
                       <Edit className="h-4 w-4" />
                     </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleDelete(route._id)}
+                      className="bg-white shadow text-destructive hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <div className="absolute top-2 left-2">
+                    <span className={`px-2 py-1 rounded text-xs font-medium ${
+                      route.isActive
+                        ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
+                        : "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-400"
+                    }`}>
+                      {route.isActive ? "Active" : "Inactive"}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -136,10 +181,6 @@ function ManageRouteContent() {
 }
 
 export default function ManageRoutePage() {
-  return (
-    <ConvexProvider client={convex}>
-      <ManageRouteContent />
-    </ConvexProvider>
-  );
+  return <ManageRouteContent />;
 }
 

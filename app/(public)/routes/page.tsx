@@ -11,7 +11,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 
 function RoutePageContent() {
-  const routes = useQuery(api.routes.getAll);
+  const routes = useQuery(api.routes.getActive);
   const [searchOrigin, setSearchOrigin] = useState("");
   const [searchDestination, setSearchDestination] = useState("");
 
@@ -97,7 +97,7 @@ function RoutePageContent() {
         ) : (
           <div className="text-center py-16">
             <p className="text-muted-foreground text-lg">
-              {routes.length === 0
+              {!routes || routes.length === 0
                 ? "No routes available at the moment."
                 : "No routes match your search criteria."}
             </p>

@@ -1,8 +1,16 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 
-// Get all active routes
+// Get all routes (for staff/admin management - includes inactive)
 export const getAll = query({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db.query("routes").order("desc").collect();
+  },
+});
+
+// Get all active routes (for public display)
+export const getActive = query({
   args: {},
   handler: async (ctx) => {
     return await ctx.db
@@ -20,30 +28,33 @@ export const getById = query({
   },
 });
 
-// Get routes by origin and destination
+// Get routes by origin and destination (active only)
 export const getByOriginDestination = query({
   args: {
     origin: v.optional(v.string()),
     destination: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    let query = ctx.db.query("routes").withIndex("by_active", (q) => q.eq("isActive", true));
+    const routes = await ctx.db
+      .query("routes")
+      .withIndex("by_active", (q) => q.eq("isActive", true))
+      .collect();
     
-    const routes = await query.collect();
+    let filtered = routes;
     
     if (args.origin) {
-      return routes.filter((r) => 
+      filtered = filtered.filter((r) => 
         r.origin.toLowerCase().includes(args.origin!.toLowerCase())
       );
     }
     
     if (args.destination) {
-      return routes.filter((r) => 
+      filtered = filtered.filter((r) => 
         r.destination.toLowerCase().includes(args.destination!.toLowerCase())
       );
     }
     
-    return routes;
+    return filtered;
   },
 });
 

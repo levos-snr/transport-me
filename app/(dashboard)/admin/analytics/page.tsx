@@ -1,7 +1,4 @@
 "use client";
-
-import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { convex } from "@/lib/convex";
 import { RevenueChart } from "@/components/dashboard/RevenueChart";
 import { BookingTrendsChart } from "@/components/dashboard/BookingTrendsChart";
 import { PaymentMethodChart } from "@/components/dashboard/PaymentMethodChart";
@@ -100,10 +97,6 @@ function AnalyticsContent() {
 }
 
 export default function AnalyticsPage() {
-  return (
-    <ConvexProvider client={convex}>
-      <AnalyticsContent />
-    </ConvexProvider>
-  );
+  return <AnalyticsContent />;
 }
 
