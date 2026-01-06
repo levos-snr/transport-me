@@ -8,9 +8,10 @@ import type { Route } from "@/types";
 
 interface RouteCardProps {
   route: Route;
+  onRouteClick?: () => void;
 }
 
-export function RouteCard({ route }: RouteCardProps) {
+export function RouteCard({ route, onRouteClick }: RouteCardProps) {
   return (
     <Card className="hover:shadow-lg transition-shadow">
       <CardHeader>
@@ -57,7 +58,7 @@ export function RouteCard({ route }: RouteCardProps) {
             KES {route.fare.toLocaleString()}
           </span>
         </div>
-        <Link href={`/book/${route._id}`}>
+        <Link href={`/book/${route._id}`} onClick={onRouteClick}>
           <Button>Book Now</Button>
         </Link>
       </CardFooter>

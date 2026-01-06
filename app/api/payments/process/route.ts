@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
+import { trackServerEvent } from "@/lib/posthog-server";
 
 const convexClient = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL || "");
 
@@ -74,6 +75,15 @@ export async function POST(req: NextRequest) {
       transactionId: paymentTransactionId,
       phoneNumber: paymentDetails?.phone || booking.passengerPhone || null,
       metadata: paymentDetails || {},
+    });
+
+    // Track server-side payment event
+    await trackServerEvent(userId, "payment_processed", {
+      booking_id: bookingId,
+      payment_method: paymentMethod,
+      amount: booking.amount,
+      transaction_id: paymentTransactionId,
+      currency: "KES",
     });
 
     return NextResponse.json({

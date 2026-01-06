@@ -12,6 +12,7 @@ import { useState, useMemo, useEffect, Suspense } from "react";
 import { Search, Filter, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { usePostHogPageView, trackEvent } from "@/lib/posthog";
 
 type SortOption = "price-asc" | "price-desc" | "duration-asc" | "name-asc";
 
@@ -24,6 +25,9 @@ function RoutePageContentInner() {
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 10000]);
   const [sortBy, setSortBy] = useState<SortOption>("name-asc");
   const [showFilters, setShowFilters] = useState(false);
+
+  // Track page view
+  usePostHogPageView();
 
   // Update filters from URL params
   useEffect(() => {
@@ -223,7 +227,18 @@ function RoutePageContentInner() {
         {filteredAndSortedRoutes.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredAndSortedRoutes.map((route) => (
-              <RouteCard key={route._id} route={route} />
+              <RouteCard 
+                key={route._id} 
+                route={route}
+                onRouteClick={() => {
+                  trackEvent("route_card_clicked", {
+                    route_id: route._id,
+                    origin: route.origin,
+                    destination: route.destination,
+                    fare: route.fare,
+                  });
+                }}
+              />
             ))}
           </div>
         ) : (

@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { useState, use } from "react";
+import { useState, use, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
@@ -23,6 +23,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import type { BookingFormData } from "@/lib/validations";
 import { format } from "date-fns";
 import { MAX_SEATS_PER_BOOKING } from "@/lib/constants";
+import { usePostHogPageView, trackEvent } from "@/lib/posthog";
 
 type BookingStep = "schedule" | "seats" | "details" | "payment" | "confirmation";
 
@@ -47,6 +48,10 @@ function BookingPageContent({ routeId }: { routeId: string }) {
   const [paymentMethod, setPaymentMethod] = useState<string>("");
   const [bookingId, setBookingId] = useState<Id<"bookings">>();
   const [isLoading, setIsLoading] = useState(false);
+  const hasTrackedBookingStarted = useRef(false);
+
+  // Track page view
+  usePostHogPageView();
 
   const schedule = useQuery(
     api.schedules.getById,
@@ -57,6 +62,15 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     setSelectedScheduleId(scheduleId);
     setSelectedDate(date);
     setStep("seats");
+
+    // PostHog: Track schedule selected
+    trackEvent("schedule_selected", {
+      route_id: routeId,
+      schedule_id: scheduleId,
+      travel_date: date,
+      origin: route?.origin,
+      destination: route?.destination,
+    });
   };
 
   const handleSeatsSelected = (seatNumbers: number[]) => {
@@ -69,12 +83,30 @@ function BookingPageContent({ routeId }: { routeId: string }) {
 
   const handleSeatsContinue = () => {
     if (selectedSeats.length > 0) {
+      // PostHog: Track seats selected
+      trackEvent("seats_selected", {
+        route_id: routeId,
+        seat_count: selectedSeats.length,
+        seat_numbers: selectedSeats,
+        origin: route?.origin,
+        destination: route?.destination,
+      });
+
       setStep("details");
     }
   };
 
   const handleDetailsSubmit = (data: BookingFormData) => {
     setPassengerDetails(data);
+
+    // PostHog: Track passenger details submitted
+    trackEvent("passenger_details_submitted", {
+      route_id: routeId,
+      passenger_count: 1,
+      origin: route?.origin,
+      destination: route?.destination,
+    });
+
     setStep("payment");
   };
 
@@ -84,12 +116,31 @@ function BookingPageContent({ routeId }: { routeId: string }) {
   ) => {
     setPassengers(passengerList);
     setPrimaryContact(contact);
+
+    // PostHog: Track multi-passenger details submitted
+    trackEvent("passenger_details_submitted", {
+      route_id: routeId,
+      passenger_count: passengerList.length,
+      origin: route?.origin,
+      destination: route?.destination,
+    });
+
     setStep("payment");
   };
 
   const handlePromoApplied = (discount: number, final: number, code: string) => {
     setPromoDiscount(discount);
     setFinalAmount(final);
+
+    // PostHog: Track promo code applied
+    trackEvent("promo_code_applied", {
+      route_id: routeId,
+      promo_code: code,
+      discount_amount: discount,
+      final_amount: final,
+      origin: route?.origin,
+      destination: route?.destination,
+    });
   };
 
   const handlePromoRemoved = () => {
@@ -104,9 +155,21 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     setPaymentMethod(method);
     setIsLoading(true);
 
+    const seatCount = selectedSeats.length || numberOfSeats || 1;
+    const amount = finalAmount > 0 ? finalAmount : route.fare * seatCount;
+
+    // PostHog: Track payment initiated
+    trackEvent("payment_initiated", {
+      route_id: routeId,
+      payment_method: method,
+      amount,
+      seat_count: seatCount,
+      origin: route.origin,
+      destination: route.destination,
+      has_promo: promoDiscount > 0,
+    });
+
     try {
-      const seatCount = selectedSeats.length || numberOfSeats || 1;
-      const amount = finalAmount > 0 ? finalAmount : route.fare * seatCount;
       const firstSeatNumber = selectedSeats.length > 0 ? selectedSeats[0] : 1;
 
       // Reserve seats
@@ -142,9 +205,30 @@ function BookingPageContent({ routeId }: { routeId: string }) {
         paymentMethod: method,
       });
 
+      // PostHog: Track booking completed - key conversion event
+      trackEvent("booking_completed", {
+        route_id: routeId,
+        booking_id: booking,
+        payment_method: method,
+        amount,
+        seat_count: seatCount,
+        origin: route.origin,
+        destination: route.destination,
+        travel_date: selectedDate,
+        has_promo: promoDiscount > 0,
+        discount_amount: promoDiscount,
+      });
+
       setStep("confirmation");
     } catch (error) {
       console.error("Booking error:", error);
+      // PostHog: Track booking error
+      trackEvent("booking_error", {
+        route_id: routeId,
+        error_message: error instanceof Error ? error.message : "Unknown error",
+        payment_method: method,
+        amount,
+      });
       alert("Booking failed. Please try again.");
     } finally {
       setIsLoading(false);
@@ -179,6 +263,19 @@ function BookingPageContent({ routeId }: { routeId: string }) {
       </div>
     );
   }
+
+  // PostHog: Track booking started (once per component mount when route data is available)
+  useEffect(() => {
+    if (route && !hasTrackedBookingStarted.current) {
+      hasTrackedBookingStarted.current = true;
+      trackEvent("booking_started", {
+        route_id: routeId,
+        origin: route.origin,
+        destination: route.destination,
+        fare: route.fare,
+      });
+    }
+  }, [route, routeId]);
 
   return (
     <div className="min-h-screen bg-background">

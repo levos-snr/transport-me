@@ -30,6 +30,7 @@ import { format } from "date-fns";
 import { QRCode } from "@/components/booking/QRCode";
 import { downloadBookingTicket, printBookingTicket } from "@/lib/pdf";
 import type { Id } from "@/convex/_generated/dataModel";
+import posthog from "posthog-js";
 
 function BookingDetailContent({ bookingId }: { bookingId: string }) {
   const router = useRouter();
@@ -51,10 +52,36 @@ function BookingDetailContent({ bookingId }: { bookingId: string }) {
     }
     try {
       await cancelBooking({ bookingId: bookingId as Id<"bookings"> });
+
+      // PostHog: Track booking cancellation - churn indicator
+      posthog.capture("booking_cancelled", {
+        booking_id: bookingId,
+        booking_code: booking?.bookingCode,
+        origin: route?.origin,
+        destination: route?.destination,
+        amount: booking?.amount,
+        travel_date: booking?.travelDate,
+      });
+
       alert("Booking cancelled successfully");
       router.push("/dashboard/bookings");
     } catch (error) {
+      // PostHog: Track cancellation error
+      posthog.captureException(error);
       alert("Failed to cancel booking");
+    }
+  };
+
+  const handleDownloadTicket = () => {
+    if (booking && route && schedule) {
+      // PostHog: Track ticket download
+      posthog.capture("ticket_downloaded", {
+        booking_id: bookingId,
+        booking_code: booking.bookingCode,
+        origin: route.origin,
+        destination: route.destination,
+      });
+      downloadBookingTicket(booking, route, schedule);
     }
   };
 
@@ -148,7 +175,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string }) {
                 <>
                   <Button
                     variant="outline"
-                    onClick={() => downloadBookingTicket(booking, route, schedule)}
+                    onClick={handleDownloadTicket}
                   >
                     <Download className="h-4 w-4 mr-2" />
                     Download PDF
