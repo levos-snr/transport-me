@@ -24,7 +24,7 @@ import type { BookingFormData } from "@/lib/validations";
 import { format } from "date-fns";
 import { MAX_SEATS_PER_BOOKING } from "@/lib/constants";
 
-type BookingStep = "date" | "schedule" | "seats" | "details" | "payment" | "confirmation";
+type BookingStep = "schedule" | "seats" | "details" | "payment" | "confirmation";
 
 function BookingPageContent({ routeId }: { routeId: string }) {
   const router = useRouter();
@@ -34,10 +34,8 @@ function BookingPageContent({ routeId }: { routeId: string }) {
   const updatePaymentStatus = useMutation(api.bookings.updatePaymentStatus);
   const reserveSeats = useMutation(api.schedules.reserveSeats);
 
-  const [step, setStep] = useState<BookingStep>("date");
-  const [selectedDate, setSelectedDate] = useState(
-    format(new Date(), "yyyy-MM-dd")
-  );
+  const [step, setStep] = useState<BookingStep>("schedule");
+  const [selectedDate, setSelectedDate] = useState("");
   const [selectedScheduleId, setSelectedScheduleId] = useState<Id<"schedules">>();
   const [selectedSeats, setSelectedSeats] = useState<number[]>([]);
   const [numberOfSeats, setNumberOfSeats] = useState(1);
@@ -55,13 +53,9 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     selectedScheduleId ? { scheduleId: selectedScheduleId } : "skip"
   );
 
-  const handleDateSelect = (date: string) => {
-    setSelectedDate(date);
-    setStep("schedule");
-  };
-
-  const handleScheduleSelect = (scheduleId: Id<"schedules">) => {
+  const handleScheduleSelect = (scheduleId: Id<"schedules">, date: string) => {
     setSelectedScheduleId(scheduleId);
+    setSelectedDate(date);
     setStep("seats");
   };
 
@@ -217,42 +211,9 @@ function BookingPageContent({ routeId }: { routeId: string }) {
           </Card>
 
           {/* Booking Steps */}
-          {step === "date" && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Select Travel Date</CardTitle>
-                <CardDescription>Choose your preferred travel date</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium mb-2">
-                      <Calendar className="h-4 w-4 inline mr-2" />
-                      Travel Date
-                    </label>
-                    <Input
-                      type="date"
-                      value={selectedDate}
-                      onChange={(e) => setSelectedDate(e.target.value)}
-                      min={format(new Date(), "yyyy-MM-dd")}
-                    />
-                  </div>
-                  <Button
-                    onClick={() => setStep("schedule")}
-                    className="w-full"
-                    disabled={!selectedDate}
-                  >
-                    Continue
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
           {step === "schedule" && (
             <ScheduleSelector
               routeId={routeId as Id<"routes">}
-              selectedDate={selectedDate}
               onSelectSchedule={handleScheduleSelect}
               selectedScheduleId={selectedScheduleId}
             />

@@ -40,6 +40,7 @@ function DashboardContent() {
   const routes = useQuery(api.routes.getAll, {});
   const cancelBooking = useMutation(api.bookings.cancel);
   const [searchCode, setSearchCode] = useState("");
+  const [searchedBooking, setSearchedBooking] = useState<any>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [dateFilter, setDateFilter] = useState<string>("all");
 

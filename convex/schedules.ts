@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { api } from "./_generated/api";
 
 // Get all schedules (staff/admin)
 export const getAll = query({
@@ -67,18 +68,26 @@ export const create = mutation({
       }
     }
     
-    return await ctx.db.insert("schedules", {
+    const scheduleData: any = {
       routeId: args.routeId,
       departureTime: args.departureTime,
       arrivalTime: args.arrivalTime,
       totalSeats: args.totalSeats,
       date: args.date,
-      vehicleId: args.vehicleId,
-      driverId: args.driverId,
       availableSeats: args.totalSeats,
       isActive: true,
       status: "scheduled",
-    });
+    };
+    
+    // Only add optional fields if they are defined
+    if (args.vehicleId !== undefined) {
+      scheduleData.vehicleId = args.vehicleId;
+    }
+    if (args.driverId !== undefined) {
+      scheduleData.driverId = args.driverId;
+    }
+    
+    return await ctx.db.insert("schedules", scheduleData);
   },
 });
 
@@ -102,22 +111,41 @@ export const update = mutation({
       throw new Error("Schedule not found");
     }
     
+    // Prepare the patch object, filtering out null values for vehicleId and driverId
+    const patchData: any = {};
+    
     // If vehicle is being assigned, validate capacity
     if (updates.vehicleId !== undefined && updates.vehicleId !== null) {
       const vehicle = await ctx.db.get(updates.vehicleId);
       if (vehicle) {
+        patchData.vehicleId = updates.vehicleId;
         // Auto-adjust totalSeats to match vehicle capacity if not explicitly set
         if (!updates.totalSeats) {
-          updates.totalSeats = vehicle.capacity;
+          patchData.totalSeats = vehicle.capacity;
         }
         // Ensure availableSeats doesn't exceed new total
         if (schedule.availableSeats > vehicle.capacity) {
-          updates.availableSeats = vehicle.capacity;
+          patchData.availableSeats = vehicle.capacity;
         }
       }
+    } else if (updates.vehicleId === null) {
+      patchData.vehicleId = undefined;
     }
     
-    await ctx.db.patch(scheduleId, updates);
+    // Handle driverId
+    if (updates.driverId !== undefined) {
+      patchData.driverId = updates.driverId === null ? undefined : updates.driverId;
+    }
+    
+    // Copy other updates
+    if (updates.departureTime !== undefined) patchData.departureTime = updates.departureTime;
+    if (updates.arrivalTime !== undefined) patchData.arrivalTime = updates.arrivalTime;
+    if (updates.totalSeats !== undefined && !patchData.totalSeats) patchData.totalSeats = updates.totalSeats;
+    if (updates.availableSeats !== undefined && !patchData.availableSeats) patchData.availableSeats = updates.availableSeats;
+    if (updates.date !== undefined) patchData.date = updates.date;
+    if (updates.isActive !== undefined) patchData.isActive = updates.isActive;
+    
+    await ctx.db.patch(scheduleId, patchData);
     return scheduleId;
   },
 });
@@ -202,13 +230,13 @@ export const getOccupiedSeats = query({
 // Get available seats count for a schedule
 export const getAvailableSeats = query({
   args: { scheduleId: v.id("schedules") },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ available: number; total: number; occupied?: number }> => {
     const schedule = await ctx.db.get(args.scheduleId);
     if (!schedule) {
       return { available: 0, total: 0 };
     }
 
-    const occupiedSeats = await ctx.runQuery(api.schedules.getOccupiedSeats, {
+    const occupiedSeats: number[] = await ctx.runQuery(api.schedules.getOccupiedSeats, {
       scheduleId: args.scheduleId,
     });
 
