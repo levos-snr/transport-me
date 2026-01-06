@@ -10,8 +10,10 @@ const isPublicRoute = createRouteMatcher([
   "/contact",
   "/faq",
   "/help",
+  "/search(.*)",
   "/sign-in(.*)",
   "/sign-up(.*)",
+  "/api/webhooks(.*)",
 ]);
 
 const isProtectedRoute = createRouteMatcher([
@@ -20,37 +22,39 @@ const isProtectedRoute = createRouteMatcher([
   "/admin(.*)",
 ]);
 
-export function proxy(request: NextRequest) {
-  return clerkMiddleware(async (auth, req) => {
-    // Allow public routes without authentication
-    if (isPublicRoute(req)) {
-      return NextResponse.next();
-    }
-    
-    // Protect dashboard routes
-    if (isProtectedRoute(req)) {
-      const { userId } = await auth();
-      if (!userId) {
-        const signInUrl = new URL("/sign-in", req.url);
-        signInUrl.searchParams.set("redirect_url", req.url);
-        return NextResponse.redirect(signInUrl);
-      }
-    }
-    
+export default clerkMiddleware(async (auth, req) => {
+  // Allow public routes without authentication
+  if (isPublicRoute(req)) {
     return NextResponse.next();
-  })(request);
-}
+  }
+  
+  // Protect dashboard routes
+  if (isProtectedRoute(req)) {
+    const { userId } = await auth();
+    if (!userId) {
+      const signInUrl = new URL("/sign-in", req.url);
+      signInUrl.searchParams.set("redirect_url", req.url);
+      return NextResponse.redirect(signInUrl);
+    }
+  }
+  
+  // For API routes, allow them to handle auth themselves
+  if (req.nextUrl.pathname.startsWith("/api")) {
+    return NextResponse.next();
+  }
+  
+  return NextResponse.next();
+});
 
 export const config = {
   matcher: [
     /*
      * Match all request paths except for the ones starting with:
-     * - api (API routes)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico, sitemap.xml, robots.txt (metadata files)
      */
-    "/((?!api|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
   ],
 };
 

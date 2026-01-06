@@ -15,7 +15,7 @@ import { useSearchParams } from "next/navigation";
 
 type SortOption = "price-asc" | "price-desc" | "duration-asc" | "name-asc";
 
-function RoutePageContent() {
+function RoutePageContentInner() {
   const searchParams = useSearchParams();
   const routes = useQuery(api.routes.getActive);
   const [searchOrigin, setSearchOrigin] = useState(searchParams?.get("origin") || "");
@@ -240,19 +240,25 @@ function RoutePageContent() {
   );
 }
 
+function RoutePageContent() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+          <p className="mt-4 text-muted-foreground">Loading routes...</p>
+        </div>
+      </div>
+    }>
+      <RoutePageContentInner />
+    </Suspense>
+  );
+}
+
 export default function RoutePage() {
   return (
     <ConvexProvider client={convex}>
-      <Suspense fallback={
-        <div className="min-h-screen flex items-center justify-center bg-background">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-            <p className="mt-4 text-muted-foreground">Loading routes...</p>
-          </div>
-        </div>
-      }>
-        <RoutePageContent />
-      </Suspense>
+      <RoutePageContent />
     </ConvexProvider>
   );
 }
