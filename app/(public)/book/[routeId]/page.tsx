@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { useState, use, useRef, useEffect } from "react";
+import { useState, use, useRef, useEffect, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
@@ -29,9 +29,10 @@ import { useSearchParams } from "next/navigation";
 
 type BookingStep = "schedule" | "seats" | "details" | "payment" | "confirmation";
 
-function BookingPageContent({ routeId }: { routeId: string }) {
+function BookingPageContentInner({ routeId }: { routeId: string }) {
   const router = useRouter();
   const { user } = useUser();
+  const searchParams = useSearchParams(); // Now safely wrapped in Suspense
   const route = useQuery(api.routes.getById, { routeId: routeId as Id<"routes"> });
   const createBooking = useMutation(api.bookings.create);
   const updatePaymentStatus = useMutation(api.bookings.updatePaymentStatus);
@@ -68,7 +69,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
   );
 
   // PostHog: Track booking started (once per component mount when route data is available)
-  // IMPORTANT: This must be before any conditional returns to follow Rules of Hooks
   useEffect(() => {
     if (route && !hasTrackedBookingStarted.current) {
       hasTrackedBookingStarted.current = true;
@@ -86,7 +86,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     setSelectedDate(date);
     setStep("seats");
 
-    // PostHog: Track schedule selected
     trackEvent("schedule_selected", {
       route_id: routeId,
       schedule_id: scheduleId,
@@ -106,7 +105,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
 
   const handleSeatsContinue = () => {
     if (selectedSeats.length > 0) {
-      // PostHog: Track seats selected
       trackEvent("seats_selected", {
         route_id: routeId,
         seat_count: selectedSeats.length,
@@ -122,7 +120,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
   const handleDetailsSubmit = (data: BookingFormData) => {
     setPassengerDetails(data);
 
-    // PostHog: Track passenger details submitted
     trackEvent("passenger_details_submitted", {
       route_id: routeId,
       passenger_count: 1,
@@ -140,7 +137,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     setPassengers(passengerList);
     setPrimaryContact(contact);
 
-    // PostHog: Track multi-passenger details submitted
     trackEvent("passenger_details_submitted", {
       route_id: routeId,
       passenger_count: passengerList.length,
@@ -155,7 +151,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     setPromoDiscount(discount);
     setFinalAmount(final);
 
-    // PostHog: Track promo code applied
     trackEvent("promo_code_applied", {
       route_id: routeId,
       promo_code: code,
@@ -181,7 +176,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     const seatCount = selectedSeats.length || numberOfSeats || 1;
     const amount = finalAmount > 0 ? finalAmount : route.fare * seatCount;
 
-    // PostHog: Track payment initiated
     trackEvent("payment_initiated", {
       route_id: routeId,
       payment_method: method,
@@ -195,13 +189,11 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     try {
       const firstSeatNumber = selectedSeats.length > 0 ? selectedSeats[0] : 1;
 
-      // Reserve seats
       await reserveSeats({
         scheduleId: selectedScheduleId,
         seatCount,
       });
 
-      // Create booking
       const booking = await createBooking({
         userId: user.id,
         routeId: routeId as Id<"routes">,
@@ -220,7 +212,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
 
       setBookingId(booking);
 
-      // Process payment via API
       const paymentResponse = await fetch("/api/payments/process", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -237,18 +228,13 @@ function BookingPageContent({ routeId }: { routeId: string }) {
         throw new Error(paymentData.error || "Payment processing failed");
       }
 
-      // If payment is pending (M-Pesa), show payment status component
       if (paymentData.paymentStatus === "pending" && paymentData.paymentId) {
-        // Store payment ID for status checking
         setPaymentId(paymentData.paymentId);
         setCheckoutRequestID(paymentData.checkoutRequestID);
-        // Stay on payment step to show status
         return;
       }
 
-      // Payment completed immediately (card payments)
       if (paymentData.paymentStatus === "paid") {
-        // PostHog: Track booking completed - key conversion event
         trackEvent("booking_completed", {
           route_id: routeId,
           booking_id: booking,
@@ -266,7 +252,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
       }
     } catch (error) {
       console.error("Booking error:", error);
-      // PostHog: Track booking error
       trackEvent("booking_error", {
         route_id: routeId,
         error_message: error instanceof Error ? error.message : "Unknown error",
@@ -321,7 +306,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
 
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="max-w-4xl mx-auto">
-          {/* Route Summary */}
           <Card className="mb-6">
             <CardHeader>
               <CardTitle>
@@ -333,7 +317,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
             </CardHeader>
           </Card>
 
-          {/* Booking Steps */}
           {step === "schedule" && (
             <ScheduleSelector
               routeId={routeId as Id<"routes">}
@@ -464,12 +447,26 @@ function BookingPageContent({ routeId }: { routeId: string }) {
   );
 }
 
+function BookingPageContent({ routeId }: { routeId: string }) {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading...</p>
+        </div>
+      </div>
+    }>
+      <BookingPageContentInner routeId={routeId} />
+    </Suspense>
+  );
+}
+
 export default function BookingPage({
   params,
 }: {
   params: Promise<{ routeId: string }>;
 }) {
-  // Unwrap the params Promise using React.use()
   const { routeId } = use(params);
 
   return (
