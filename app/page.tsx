@@ -62,29 +62,6 @@ function HomeContent() {
   }, [routes]);
   return (
     <div className="min-h-screen bg-background">
-      {/* Navigation */}
-      <nav className="border-b border-border bg-card sticky top-0 z-50 backdrop-blur-sm bg-opacity-95">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Bus className="h-6 w-6 text-primary" />
-              <span className="text-xl font-bold text-foreground">Kitui Travellers</span>
-            </div>
-            <div className="flex items-center gap-2 sm:gap-4">
-              <Link href="/routes">
-                <Button variant="ghost" className="hidden sm:inline-flex">View Route</Button>
-              </Link>
-              <Link href="/sign-in">
-                <Button variant="outline" size="sm">Sign In</Button>
-              </Link>
-              <Link href="/sign-up">
-                <Button size="sm">Sign Up</Button>
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
-
       {/* Hero Section with Search */}
       <section className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24">
         <div className="text-center max-w-4xl mx-auto">

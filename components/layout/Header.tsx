@@ -2,54 +2,97 @@
 
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Bus, Menu, X, Shield, Users } from "lucide-react";
+import { Bus, Menu, X, Shield, Users, User, LogOut, Settings, LayoutDashboard, Heart, Gift } from "lucide-react";
 import { useState } from "react";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useAuth } from "@/hooks/useAuth";
-import { ConvexProvider } from "convex/react";
-import { convex } from "@/lib/convex";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { cn } from "@/lib/utils";
 
 interface HeaderProps {
   showAuth?: boolean;
 }
 
 function HeaderContent({ showAuth = true }: HeaderProps) {
-  const { isSignedIn } = useUser();
-  const { isAdmin, isStaff } = useAuth();
+  const { isSignedIn, user } = useUser();
+  const { isAdmin, isStaff, userProfile } = useAuth();
+  const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  
+  // Determine if we're on a dashboard page (hide header nav links on dashboard)
+  const isDashboardPage = pathname?.startsWith("/dashboard") || 
+                          pathname?.startsWith("/admin") || 
+                          pathname?.startsWith("/staff");
+  
+  // Get user initials for avatar
+  const userInitials = user?.firstName?.[0] || user?.emailAddresses?.[0]?.emailAddress?.[0]?.toUpperCase() || "U";
+  const userName = user?.firstName || user?.emailAddresses?.[0]?.emailAddress || "User";
 
   return (
-    <header className="border-b bg-white sticky top-0 z-50">
-      <nav className="container mx-auto px-4 py-4">
+    <header className="border-b border-border bg-card sticky top-0 z-50 backdrop-blur-sm bg-opacity-95">
+      <nav className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2">
-            <Bus className="h-6 w-6 text-blue-600" />
-            <span className="text-xl font-bold">Kitui Travellers</span>
+            <Bus className="h-6 w-6 text-primary" />
+            <span className="text-xl font-bold text-foreground">Kitui Travellers</span>
           </Link>
 
           {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-6">
-            <Link href="/routes">
-              <Button variant="ghost">Routes</Button>
-            </Link>
-            <Link href="/about">
-              <Button variant="ghost">About</Button>
-            </Link>
-            <Link href="/contact">
-              <Button variant="ghost">Contact</Button>
-            </Link>
-            <Link href="/faq">
-              <Button variant="ghost">FAQ</Button>
-            </Link>
+          <div className="hidden md:flex items-center gap-4">
+            {!isDashboardPage && (
+              <>
+                <Link href="/routes">
+                  <Button 
+                    variant="ghost" 
+                    className={cn(pathname === "/routes" && "bg-accent")}
+                  >
+                    Routes
+                  </Button>
+                </Link>
+                <Link href="/about">
+                  <Button 
+                    variant="ghost"
+                    className={cn(pathname === "/about" && "bg-accent")}
+                  >
+                    About
+                  </Button>
+                </Link>
+                <Link href="/contact">
+                  <Button 
+                    variant="ghost"
+                    className={cn(pathname === "/contact" && "bg-accent")}
+                  >
+                    Contact
+                  </Button>
+                </Link>
+                <Link href="/faq">
+                  <Button 
+                    variant="ghost"
+                    className={cn(pathname === "/faq" && "bg-accent")}
+                  >
+                    FAQ
+                  </Button>
+                </Link>
+              </>
+            )}
             <LanguageSwitcher />
             {showAuth && isSignedIn && <NotificationBell />}
             {showAuth && (
               <>
                 {isSignedIn ? (
                   <>
-                    {isAdmin && (
+                    {isAdmin && !isDashboardPage && (
                       <Link href="/admin">
                         <Button variant="outline" size="sm">
                           <Shield className="h-4 w-4 mr-2" />
@@ -57,7 +100,7 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                         </Button>
                       </Link>
                     )}
-                    {isStaff && (
+                    {isStaff && !isDashboardPage && (
                       <Link href="/staff">
                         <Button variant="outline" size="sm">
                           <Users className="h-4 w-4 mr-2" />
@@ -65,12 +108,87 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                         </Button>
                       </Link>
                     )}
-                    <Link href="/dashboard">
-                      <Button variant="outline">Dashboard</Button>
-                    </Link>
-                    <Button variant="ghost" onClick={() => window.location.href = "/sign-out"}>
-                      Sign Out
-                    </Button>
+                    {/* User Profile Dropdown */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" className="relative h-10 w-10 rounded-full">
+                          <Avatar className="h-10 w-10">
+                            <AvatarImage src={user?.imageUrl} alt={userName} />
+                            <AvatarFallback>{userInitials}</AvatarFallback>
+                          </Avatar>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent className="w-56" align="end" forceMount>
+                        <DropdownMenuLabel className="font-normal">
+                          <div className="flex flex-col space-y-1">
+                            <p className="text-sm font-medium leading-none">{userName}</p>
+                            <p className="text-xs leading-none text-muted-foreground">
+                              {user?.emailAddresses?.[0]?.emailAddress}
+                            </p>
+                          </div>
+                        </DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem asChild>
+                          <Link href="/dashboard" className="flex items-center">
+                            <LayoutDashboard className="mr-2 h-4 w-4" />
+                            Dashboard
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                          <Link href="/dashboard/profile" className="flex items-center">
+                            <User className="mr-2 h-4 w-4" />
+                            Profile
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                          <Link href="/dashboard/saved-routes" className="flex items-center">
+                            <Heart className="mr-2 h-4 w-4" />
+                            Saved Routes
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                          <Link href="/dashboard/loyalty" className="flex items-center">
+                            <Gift className="mr-2 h-4 w-4" />
+                            Loyalty Points
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                          <Link href="/dashboard/settings" className="flex items-center">
+                            <Settings className="mr-2 h-4 w-4" />
+                            Settings
+                          </Link>
+                        </DropdownMenuItem>
+                        {(isAdmin || isStaff) && (
+                          <>
+                            <DropdownMenuSeparator />
+                            {isAdmin && (
+                              <DropdownMenuItem asChild>
+                                <Link href="/admin" className="flex items-center">
+                                  <Shield className="mr-2 h-4 w-4" />
+                                  Admin Dashboard
+                                </Link>
+                              </DropdownMenuItem>
+                            )}
+                            {isStaff && (
+                              <DropdownMenuItem asChild>
+                                <Link href="/staff" className="flex items-center">
+                                  <Users className="mr-2 h-4 w-4" />
+                                  Staff Dashboard
+                                </Link>
+                              </DropdownMenuItem>
+                            )}
+                          </>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem 
+                          onClick={() => window.location.href = "/sign-out"}
+                          className="text-destructive focus:text-destructive"
+                        >
+                          <LogOut className="mr-2 h-4 w-4" />
+                          Sign Out
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </>
                 ) : (
                   <>
@@ -98,20 +216,48 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
         {/* Mobile Menu */}
         {mobileMenuOpen && (
           <div className="md:hidden mt-4 space-y-2 pb-4">
-            <Link href="/routes" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="ghost" className="w-full justify-start">Routes</Button>
-            </Link>
-            <Link href="/about" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="ghost" className="w-full justify-start">About</Button>
-            </Link>
-            <Link href="/contact" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="ghost" className="w-full justify-start">Contact</Button>
-            </Link>
-            <Link href="/faq" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="ghost" className="w-full justify-start">FAQ</Button>
-            </Link>
+            {!isDashboardPage && (
+              <>
+                <Link href="/routes" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="ghost" className="w-full justify-start">Routes</Button>
+                </Link>
+                <Link href="/about" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="ghost" className="w-full justify-start">About</Button>
+                </Link>
+                <Link href="/contact" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="ghost" className="w-full justify-start">Contact</Button>
+                </Link>
+                <Link href="/faq" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="ghost" className="w-full justify-start">FAQ</Button>
+                </Link>
+              </>
+            )}
             {showAuth && isSignedIn && (
               <>
+                <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="outline" className="w-full justify-start">
+                    <LayoutDashboard className="h-4 w-4 mr-2" />
+                    Dashboard
+                  </Button>
+                </Link>
+                <Link href="/dashboard/profile" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="ghost" className="w-full justify-start">
+                    <User className="h-4 w-4 mr-2" />
+                    Profile
+                  </Button>
+                </Link>
+                <Link href="/dashboard/saved-routes" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="ghost" className="w-full justify-start">
+                    <Heart className="h-4 w-4 mr-2" />
+                    Saved Routes
+                  </Button>
+                </Link>
+                <Link href="/dashboard/loyalty" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="ghost" className="w-full justify-start">
+                    <Gift className="h-4 w-4 mr-2" />
+                    Loyalty Points
+                  </Button>
+                </Link>
                 {isAdmin && (
                   <Link href="/admin" onClick={() => setMobileMenuOpen(false)}>
                     <Button variant="outline" className="w-full justify-start">
@@ -128,16 +274,24 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                     </Button>
                   </Link>
                 )}
-                <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" className="w-full">Dashboard</Button>
-                </Link>
                 <Button
                   variant="ghost"
                   className="w-full"
                   onClick={() => window.location.href = "/sign-out"}
                 >
+                  <LogOut className="h-4 w-4 mr-2" />
                   Sign Out
                 </Button>
+              </>
+            )}
+            {showAuth && !isSignedIn && (
+              <>
+                <Link href="/sign-in" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="outline" className="w-full">Sign In</Button>
+                </Link>
+                <Link href="/sign-up" onClick={() => setMobileMenuOpen(false)}>
+                  <Button className="w-full">Sign Up</Button>
+                </Link>
               </>
             )}
           </div>
@@ -148,10 +302,6 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
 }
 
 export function Header({ showAuth = true }: HeaderProps) {
-  return (
-    <ConvexProvider client={convex}>
-      <HeaderContent showAuth={showAuth} />
-    </ConvexProvider>
-  );
+  return <HeaderContent showAuth={showAuth} />;
 }
 

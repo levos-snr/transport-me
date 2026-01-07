@@ -16,7 +16,9 @@ import {
   FileText,
   Bell,
   LogOut,
-  Bus
+  Bus,
+  Heart,
+  Gift
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
@@ -33,6 +35,8 @@ interface NavItem {
 const userNavItems: NavItem[] = [
   { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { title: "My Bookings", href: "/dashboard/bookings", icon: Calendar },
+  { title: "Saved Routes", href: "/dashboard/saved-routes", icon: Heart },
+  { title: "Loyalty Points", href: "/dashboard/loyalty", icon: Gift },
   { title: "Profile", href: "/dashboard/profile", icon: User },
   { title: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
@@ -98,18 +102,26 @@ export function DashboardSidebar() {
       <nav className="flex-1 space-y-1 p-4">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href || pathname?.startsWith(item.href + "/");
+          // Improved active link detection
+          // Exact match is always active
+          // For sub-pages: pathname starts with href + "/" (but not for /dashboard root)
+          const isExactMatch = pathname === item.href;
+          const isSubPage = item.href !== "/dashboard" && 
+                           pathname?.startsWith(item.href + "/");
+          const isActive = isExactMatch || isSubPage;
           
           return (
             <Link key={item.href} href={item.href}>
               <Button
                 variant={isActive ? "default" : "ghost"}
                 className={cn(
-                  "w-full justify-start gap-3",
-                  isActive && "bg-primary text-primary-foreground"
+                  "w-full justify-start gap-3 transition-colors",
+                  isActive 
+                    ? "bg-primary text-primary-foreground font-medium shadow-sm" 
+                    : "hover:bg-accent hover:text-accent-foreground"
                 )}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className={cn("h-4 w-4", isActive && "text-primary-foreground")} />
                 {item.title}
               </Button>
             </Link>

@@ -71,31 +71,6 @@ function BookingSearchContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Navigation */}
-      <nav className="border-b border-border bg-card sticky top-0 z-50 backdrop-blur-sm bg-opacity-95">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <Link href="/" className="flex items-center gap-2">
-              <span className="text-xl font-bold text-foreground">Kitui Travellers</span>
-            </Link>
-            <div className="flex items-center gap-2 sm:gap-4">
-              <Link href="/routes">
-                <Button variant="ghost" className="hidden sm:inline-flex">Routes</Button>
-              </Link>
-              {isSignedIn ? (
-                <Link href="/dashboard">
-                  <Button variant="outline">Dashboard</Button>
-                </Link>
-              ) : (
-                <Link href="/sign-in">
-                  <Button variant="outline">Sign In</Button>
-                </Link>
-              )}
-            </div>
-          </div>
-        </div>
-      </nav>
-
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="max-w-2xl mx-auto">
           <div className="text-center mb-8">

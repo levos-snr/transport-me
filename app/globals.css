@@ -39,6 +39,8 @@
   --font-sans: Roboto, sans-serif;
   --font-serif: Playfair Display, serif;
   --font-mono: Fira Code, monospace;
+  --font-grotesk: Schibsted Grotesk, sans-serif;
+  --font-martian: Martian Mono, monospace;
   --radius: 0.625rem;
   --shadow-x: 2px;
   --shadow-y: 2px;
@@ -94,6 +96,8 @@
   --font-sans: Roboto, sans-serif;
   --font-serif: Playfair Display, serif;
   --font-mono: Fira Code, monospace;
+  --font-grotesk: Schibsted Grotesk, sans-serif;
+  --font-martian: Martian Mono, monospace;
   --radius: 0.625rem;
   --shadow-x: 2px;
   --shadow-y: 2px;
@@ -148,6 +152,8 @@
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
   --font-serif: var(--font-serif);
+  --font-grotesk: var(--font-grotesk);
+  --font-martian: var(--font-martian);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

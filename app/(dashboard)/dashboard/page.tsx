@@ -158,7 +158,7 @@ function DashboardContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
+      {/* Page Header */}
       <div className="border-b bg-card">
         <div className="container mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
