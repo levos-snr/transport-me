@@ -26,6 +26,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { StatsCard } from "@/components/dashboard/StatsCard";
+import { EnhancedStatsCard } from "@/components/dashboard/EnhancedStatsCard";
+import { ModernCard } from "@/components/dashboard/ModernCard";
+import { RouteCardWithImage } from "@/components/dashboard/RouteCardWithImage";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { BookingDetailCard } from "@/components/booking/BookingDetailCard";
 import { Select } from "@/components/ui/select";
@@ -161,17 +164,19 @@ function DashboardContent() {
       <div className="container mx-auto px-6 py-8">
         {/* Page Title Section */}
         <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-6">
             <div>
-              <h1 className="text-3xl font-bold">Welcome back{user?.firstName ? `, ${user.firstName}` : ""}!</h1>
-              <p className="text-muted-foreground mt-1">
+              <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                Welcome back{user?.firstName ? `, ${user.firstName}` : ""}!
+              </h1>
+              <p className="text-muted-foreground mt-2 text-lg">
                 Here's what's happening with your bookings today
               </p>
             </div>
             <div className="flex items-center gap-4">
               <NotificationBell />
               <Link href="/routes">
-                <Button>
+                <Button size="lg" className="shadow-lg">
                   <Plus className="h-4 w-4 mr-2" />
                   Book New Trip
                 </Button>
@@ -181,32 +186,57 @@ function DashboardContent() {
         </div>
         {/* Stats Grid */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-8">
-          {stats.map((stat) => (
-            <StatsCard
-              key={stat.title}
-              title={stat.title}
-              value={stat.value}
-              icon={stat.icon}
-              description={stat.description}
-              trend={stat.trend}
-            />
-          ))}
+          <EnhancedStatsCard
+            title={stats[0].title}
+            value={stats[0].value}
+            icon={stats[0].icon}
+            description={stats[0].description}
+            trend={stats[0].trend}
+            gradient="from-blue-500 to-blue-600"
+            iconBg="bg-blue-500/20"
+            pattern="dots"
+          />
+          <EnhancedStatsCard
+            title={stats[1].title}
+            value={stats[1].value}
+            icon={stats[1].icon}
+            description={stats[1].description}
+            trend={stats[1].trend}
+            gradient="from-green-500 to-green-600"
+            iconBg="bg-green-500/20"
+            pattern="grid"
+          />
+          <EnhancedStatsCard
+            title={stats[2].title}
+            value={stats[2].value}
+            icon={stats[2].icon}
+            description={stats[2].description}
+            trend={stats[2].trend}
+            gradient="from-purple-500 to-purple-600"
+            iconBg="bg-purple-500/20"
+            pattern="waves"
+          />
+          <EnhancedStatsCard
+            title={stats[3].title}
+            value={stats[3].value}
+            icon={stats[3].icon}
+            description={stats[3].description}
+            trend={stats[3].trend}
+            gradient="from-orange-500 to-orange-600"
+            iconBg="bg-orange-500/20"
+            pattern="dots"
+          />
         </div>
 
         {/* Quick Actions */}
         <div className="grid gap-6 md:grid-cols-2 mb-8">
           {/* Booking Code Search */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Search className="h-5 w-5" />
-                Lookup Booking
-              </CardTitle>
-              <CardDescription>
-                Enter your booking code to view booking details
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+          <ModernCard
+            title="Lookup Booking"
+            description="Enter your booking code to view booking details"
+            headerPattern="blue"
+            action={<Search className="h-5 w-5 text-white" />}
+          >
               <div className="flex gap-2">
                 <Input
                   placeholder="Enter booking code"
@@ -242,16 +272,15 @@ function DashboardContent() {
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+          </ModernCard>
 
           {/* Quick Links */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Quick Actions</CardTitle>
-              <CardDescription>Common tasks and shortcuts</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
+          <ModernCard
+            title="Quick Actions"
+            description="Common tasks and shortcuts"
+            headerPattern="green"
+          >
+            <div className="space-y-2">
               <Link href="/routes">
                 <Button variant="outline" className="w-full justify-start">
                   <RouteIcon className="h-4 w-4 mr-2" />
@@ -270,16 +299,16 @@ function DashboardContent() {
                   Edit Profile
                 </Button>
               </Link>
-            </CardContent>
-          </Card>
+            </div>
+          </ModernCard>
         </div>
 
         {/* Filters */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>Filter Bookings</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <ModernCard
+          title="Filter Bookings"
+          headerPattern="purple"
+          className="mb-6"
+        >
             <div className="grid md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium mb-2">Search</label>
@@ -315,8 +344,7 @@ function DashboardContent() {
                 </Select>
               </div>
             </div>
-          </CardContent>
-        </Card>
+        </ModernCard>
 
         {/* Active Calendar */}
         <div className="mb-8">
@@ -334,18 +362,25 @@ function DashboardContent() {
             </Link>
           </div>
           {filteredBookings.length === 0 ? (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <Calendar className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                <p className="text-muted-foreground mb-4">No bookings found</p>
+            <ModernCard
+              headerPattern="none"
+              className="border-2 border-dashed"
+            >
+              <div className="py-12 text-center">
+                <div className="relative inline-block mb-4">
+                  <div className="absolute inset-0 bg-primary/20 rounded-full blur-xl"></div>
+                  <Calendar className="h-16 w-16 mx-auto text-primary relative z-10" />
+                </div>
+                <h3 className="text-xl font-semibold mb-2">No bookings found</h3>
+                <p className="text-muted-foreground mb-6">Start your journey by booking your first trip</p>
                 <Link href="/routes">
-                  <Button>
+                  <Button size="lg" className="shadow-lg">
                     <Plus className="h-4 w-4 mr-2" />
                     Book Your First Trip
                   </Button>
                 </Link>
-              </CardContent>
-            </Card>
+              </div>
+            </ModernCard>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {filteredBookings.map((booking) => {
@@ -363,6 +398,42 @@ function DashboardContent() {
             </div>
           )}
         </div>
+
+        {/* Popular Routes Section */}
+        {routes && routes.length > 0 && (
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-2xl font-semibold">Popular Routes</h2>
+              <Link href="/routes">
+                <Button variant="ghost" size="sm">
+                  View All Routes
+                  <ArrowRight className="h-4 w-4 ml-2" />
+                </Button>
+              </Link>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {routes.slice(0, 6).map((route, index) => (
+                <Link key={route._id} href={`/routes/${route._id}`}>
+                  <RouteCardWithImage
+                    origin={route.origin}
+                    destination={route.destination}
+                    distance={route.distance}
+                    duration={route.duration}
+                    fare={route.fare}
+                    gradient={[
+                      "from-blue-500 via-blue-600 to-indigo-600",
+                      "from-purple-500 via-purple-600 to-pink-600",
+                      "from-green-500 via-green-600 to-emerald-600",
+                      "from-orange-500 via-orange-600 to-red-600",
+                      "from-teal-500 via-teal-600 to-cyan-600",
+                      "from-pink-500 via-pink-600 to-rose-600",
+                    ][index % 6]}
+                  />
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
