@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Bus, Clock, MapPin, Shield, Search, Calendar, Users } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "convex/react";
 import { ConvexProvider } from "convex/react";
@@ -266,10 +266,25 @@ function HomeContent() {
   );
 }
 
+function HomeContentWrapper() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+          <p className="mt-4 text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    }>
+      <HomeContent />
+    </Suspense>
+  );
+}
+
 export default function Home() {
   return (
     <ConvexProvider client={convex}>
-      <HomeContent />
+      <HomeContentWrapper />
     </ConvexProvider>
   );
 }
