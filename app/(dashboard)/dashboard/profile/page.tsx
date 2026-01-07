@@ -61,16 +61,14 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="border-b bg-card">
-        <div className="container mx-auto px-6 py-4">
+      <div className="container mx-auto px-6 py-8 max-w-2xl">
+        {/* Page Title */}
+        <div className="mb-6">
           <h1 className="text-3xl font-bold">Profile Settings</h1>
           <p className="text-muted-foreground mt-1">
             Manage your personal information
           </p>
         </div>
-      </div>
-
-      <div className="container mx-auto px-6 py-8 max-w-2xl">
         <Card>
           <CardHeader>
             <CardTitle>Personal Information</CardTitle>

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Calendar, Route, Users, TrendingUp, Shield } from "lucide-react";
 import Link from "next/link";
+import { ViewSwitcher } from "@/components/admin/ViewSwitcher";
 
 function AdminDashboardContent() {
   const bookings = useQuery(api.bookings.getAll, {});
@@ -27,7 +28,10 @@ function AdminDashboardContent() {
   return (
     <div className="min-h-screen bg-background">
       <div className="container mx-auto px-6 py-8">
-        <h1 className="text-3xl font-bold mb-8">Admin Dashboard</h1>
+        <div className="flex items-center justify-between mb-8">
+          <h1 className="text-3xl font-bold">Admin Dashboard</h1>
+          <ViewSwitcher />
+        </div>
 
         {/* Stats */}
         <div className="grid md:grid-cols-5 gap-4 mb-8">
@@ -77,6 +81,12 @@ function AdminDashboardContent() {
                   <Button className="w-full justify-start" variant="outline">
                     <Shield className="h-4 w-4 mr-2" />
                     System Settings
+                  </Button>
+                </Link>
+                <Link href="/admin/seed-routes">
+                  <Button className="w-full justify-start" variant="outline">
+                    <Route className="h-4 w-4 mr-2" />
+                    Seed Routes
                   </Button>
                 </Link>
               </div>

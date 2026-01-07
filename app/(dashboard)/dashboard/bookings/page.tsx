@@ -87,16 +87,14 @@ export default function CalendarPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="border-b bg-card">
-        <div className="container mx-auto px-6 py-4">
+      <div className="container mx-auto px-6 py-8">
+        {/* Page Title */}
+        <div className="mb-6">
           <h1 className="text-3xl font-bold">My Calendar</h1>
           <p className="text-muted-foreground mt-1">
             View and manage all your bookings
           </p>
         </div>
-      </div>
-
-      <div className="container mx-auto px-6 py-8">
         {/* Filters */}
         <Card className="mb-6">
           <CardHeader>

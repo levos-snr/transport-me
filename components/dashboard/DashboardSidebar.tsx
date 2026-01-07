@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { ViewSwitcher, useViewMode } from "@/components/admin/ViewSwitcher";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -62,8 +63,23 @@ const adminNavItems: NavItem[] = [
 export function DashboardSidebar() {
   const pathname = usePathname();
   const { role, isAdmin, isStaff } = useAuth();
+  const viewMode = useViewMode();
 
   const getNavItems = () => {
+    // If admin is viewing as user or staff, show those views instead
+    if (isAdmin && viewMode === "user") {
+      return userNavItems;
+    }
+    
+    if (isAdmin && viewMode === "staff") {
+      return staffNavItems.filter(
+        (item) =>
+          !item.roles ||
+          item.roles.includes("staff") ||
+          item.roles.includes("admin"),
+      );
+    }
+    
     // Show only the sidebar items for the specific user role
     // - User: only user dashboard links
     // - Staff: only staff links (no user items)
@@ -131,6 +147,11 @@ export function DashboardSidebar() {
 
       {/* Bottom Actions */}
       <div className="border-t border-sidebar-border p-4 space-y-2">
+        {isAdmin && (
+          <div className="mb-2">
+            <ViewSwitcher />
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <span className="text-sm text-sidebar-foreground/70">Theme</span>
           <ThemeToggle />

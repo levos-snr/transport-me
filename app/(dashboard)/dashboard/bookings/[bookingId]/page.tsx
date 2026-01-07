@@ -177,8 +177,9 @@ function BookingDetailContent({ bookingId }: { bookingId: string }) {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="border-b bg-card">
-        <div className="container mx-auto px-6 py-4">
+      <div className="container mx-auto px-6 py-8">
+        {/* Page Header */}
+        <div className="mb-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <Link href="/dashboard/bookings">
@@ -246,9 +247,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string }) {
             </div>
           </div>
         </div>
-      </div>
 
-      <div className="container mx-auto px-6 py-8">
         <div className="grid md:grid-cols-3 gap-6">
           {/* Main Content */}
           <div className="md:col-span-2 space-y-6">

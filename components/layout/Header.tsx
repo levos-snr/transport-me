@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Bus, Menu, X, Shield, Users, User, LogOut, Settings, LayoutDashboard, Heart, Gift } from "lucide-react";
+import { Bus, Menu, X, Shield, Users, User, LogOut, Settings, LayoutDashboard, Heart, Gift, ChevronRight, Home } from "lucide-react";
 import { useState } from "react";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
@@ -39,14 +39,81 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
   const userInitials = user?.firstName?.[0] || user?.emailAddresses?.[0]?.emailAddress?.[0]?.toUpperCase() || "U";
   const userName = user?.firstName || user?.emailAddresses?.[0]?.emailAddress || "User";
 
+  // Generate breadcrumbs
+  const getBreadcrumbs = () => {
+    if (!pathname) return [];
+    const segments = pathname.split("/").filter(Boolean);
+    const breadcrumbs = [{ label: "Home", href: "/" }];
+    
+    // Map common segments to better labels
+    const labelMap: Record<string, string> = {
+      "dashboard": "Dashboard",
+      "bookings": "My Bookings",
+      "profile": "Profile",
+      "settings": "Settings",
+      "saved-routes": "Saved Routes",
+      "loyalty": "Loyalty Points",
+      "admin": "Admin",
+      "staff": "Staff",
+      "routes": "Routes",
+      "vehicles": "Vehicles",
+      "schedules": "Schedules",
+      "reports": "Reports",
+      "analytics": "Analytics",
+      "revenue": "Revenue",
+      "system": "System Settings",
+    };
+    
+    let currentPath = "";
+    segments.forEach((segment, index) => {
+      currentPath += `/${segment}`;
+      // Skip numeric IDs and common params
+      if (!/^\d+$/.test(segment) && !["edit", "receipt", "invite"].includes(segment)) {
+        const label = labelMap[segment] || segment
+          .split("-")
+          .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+          .join(" ");
+        breadcrumbs.push({ label, href: currentPath });
+      }
+    });
+    
+    return breadcrumbs;
+  };
+
+  const breadcrumbs = getBreadcrumbs();
+  const showBreadcrumbs = isDashboardPage && breadcrumbs.length > 1;
+
   return (
     <header className="border-b border-border bg-card sticky top-0 z-50 backdrop-blur-sm bg-opacity-95">
       <nav className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
         <div className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <Bus className="h-6 w-6 text-primary" />
-            <span className="text-xl font-bold text-foreground">Kitui Travellers</span>
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link href="/" className="flex items-center gap-2">
+              <Bus className="h-6 w-6 text-primary" />
+              <span className="text-xl font-bold text-foreground">Kitui Travellers</span>
+            </Link>
+            
+            {/* Breadcrumbs for dashboard pages */}
+            {showBreadcrumbs && (
+              <div className="hidden md:flex items-center gap-2 text-sm text-muted-foreground">
+                {breadcrumbs.map((crumb, index) => (
+                  <div key={crumb.href} className="flex items-center gap-2">
+                    {index > 0 && <ChevronRight className="h-4 w-4" />}
+                    {index === breadcrumbs.length - 1 ? (
+                      <span className="text-foreground font-medium">{crumb.label}</span>
+                    ) : (
+                      <Link 
+                        href={crumb.href} 
+                        className="hover:text-foreground transition-colors"
+                      >
+                        {crumb.label}
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center gap-4">
@@ -92,6 +159,15 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
               <>
                 {isSignedIn ? (
                   <>
+                    {/* Dashboard link when not on dashboard */}
+                    {!isDashboardPage && (
+                      <Link href="/dashboard">
+                        <Button variant="outline" size="sm">
+                          <LayoutDashboard className="h-4 w-4 mr-2" />
+                          Dashboard
+                        </Button>
+                      </Link>
+                    )}
                     {isAdmin && !isDashboardPage && (
                       <Link href="/admin">
                         <Button variant="outline" size="sm">
@@ -180,12 +256,11 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                           </>
                         )}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem 
-                          onClick={() => window.location.href = "/sign-out"}
-                          className="text-destructive focus:text-destructive"
-                        >
-                          <LogOut className="mr-2 h-4 w-4" />
-                          Sign Out
+                        <DropdownMenuItem asChild>
+                          <Link href="/sign-out" className="text-destructive focus:text-destructive">
+                            <LogOut className="mr-2 h-4 w-4" />
+                            Sign Out
+                          </Link>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -274,14 +349,12 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                     </Button>
                   </Link>
                 )}
-                <Button
-                  variant="ghost"
-                  className="w-full"
-                  onClick={() => window.location.href = "/sign-out"}
-                >
-                  <LogOut className="h-4 w-4 mr-2" />
-                  Sign Out
-                </Button>
+                <Link href="/sign-out" className="w-full">
+                  <Button variant="ghost" className="w-full">
+                    <LogOut className="h-4 w-4 mr-2" />
+                    Sign Out
+                  </Button>
+                </Link>
               </>
             )}
             {showAuth && !isSignedIn && (
