@@ -13,6 +13,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { QRCode } from "@/components/booking/QRCode";
 import { useUser } from "@clerk/nextjs";
+import posthog from "posthog-js";
 
 function BookingSearchContent() {
   const { user, isSignedIn } = useUser();
@@ -29,7 +30,13 @@ function BookingSearchContent() {
       alert("Please enter a booking code");
       return;
     }
-    setSearchedCode(bookingCode.toUpperCase().trim());
+    const code = bookingCode.toUpperCase().trim();
+    setSearchedCode(code);
+
+    // PostHog: Track booking search
+    posthog.capture("booking_searched", {
+      booking_code: code,
+    });
   };
 
   const getStatusIcon = (status: string) => {

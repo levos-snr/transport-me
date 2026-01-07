@@ -19,12 +19,14 @@ import {
 import Link from "next/link";
 import { format, addDays } from "date-fns";
 import { RouteScheduleCard } from "@/components/routes/RouteScheduleCard";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
+import posthog from "posthog-js";
 
 function RouteDetailContent({ routeId }: { routeId: string }) {
   const route = useQuery(api.routes.getById, { routeId: routeId as Id<"routes"> });
   const [selectedDate, setSelectedDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const hasTrackedView = useRef(false);
   
   // Get schedules for the next 7 days
   const dates = Array.from({ length: 7 }, (_, i) => 
@@ -67,6 +69,22 @@ function RouteDetailContent({ routeId }: { routeId: string }) {
   const selectedDateSchedules = schedulesByDate.find(
     ({ date }) => date === selectedDate
   )?.schedules || [];
+
+  // PostHog: Track route details viewed (once per component mount when route data is available)
+  useEffect(() => {
+    if (route && !hasTrackedView.current) {
+      hasTrackedView.current = true;
+      posthog.capture("route_details_viewed", {
+        route_id: routeId,
+        origin: route.origin,
+        destination: route.destination,
+        fare: route.fare,
+        distance: route.distance,
+        duration: route.duration,
+        vehicle_type: route.vehicleType,
+      });
+    }
+  }, [route, routeId]);
 
   return (
     <div className="min-h-screen bg-background">

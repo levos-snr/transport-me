@@ -77,6 +77,11 @@ export const create = mutation({
     passengerEmail: v.string(),
     seatNumber: v.number(),
     travelDate: v.string(),
+    luggageType: v.optional(v.union(v.literal("standard"), v.literal("extra"))),
+    pickupPoint: v.optional(v.string()),
+    dropOffPoint: v.optional(v.string()),
+    insuranceIncluded: v.optional(v.boolean()),
+    insuranceAmount: v.optional(v.number()),
     amount: v.number(),
     numberOfSeats: v.optional(v.number()),
     passengers: v.optional(v.array(v.object({
@@ -104,9 +109,19 @@ export const create = mutation({
     }
     
     const now = Date.now();
-    const finalAmount = args.discountAmount ? args.amount - args.discountAmount : args.amount;
+    let finalAmount = args.discountAmount ? args.amount - args.discountAmount : args.amount;
     
-    return await ctx.db.insert("bookings", {
+    // Add insurance amount if included
+    if (args.insuranceIncluded && args.insuranceAmount) {
+      finalAmount += args.insuranceAmount;
+    }
+    
+    // Add extra luggage fee if selected
+    if (args.luggageType === "extra") {
+      finalAmount += 200; // KES 200 for extra luggage
+    }
+    
+    const bookingId = await ctx.db.insert("bookings", {
       userId: args.userId,
       routeId: args.routeId,
       scheduleId: args.scheduleId,
@@ -124,9 +139,24 @@ export const create = mutation({
       paymentMethod: null,
       promoCode: args.promoCode,
       discountAmount: args.discountAmount,
+      luggageType: args.luggageType ?? null,
+      pickupPoint: args.pickupPoint ?? null,
+      dropOffPoint: args.dropOffPoint ?? null,
+      insuranceIncluded: args.insuranceIncluded || false,
+      insuranceAmount: args.insuranceAmount,
       createdAt: now,
       updatedAt: now,
     });
+
+    // Award loyalty points for booking (50 points)
+    await ctx.runMutation(api.loyalty.awardPoints, {
+      userId: args.userId,
+      points: 50,
+      description: "Booked a trip",
+      relatedBookingId: bookingId,
+    });
+
+    return bookingId;
   },
 });
 
@@ -178,16 +208,72 @@ export const updatePaymentStatus = mutation({
   },
 });
 
-// Cancel booking
+// Cancel booking with refund calculation
 export const cancel = mutation({
-  args: { bookingId: v.id("bookings") },
+  args: { 
+    bookingId: v.id("bookings"),
+    reason: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const booking = await ctx.db.get(args.bookingId);
     if (!booking) {
       throw new Error("Booking not found");
     }
     
-    // Release seats if booking was confirmed
+    if (booking.status === "cancelled" || booking.status === "completed") {
+      throw new Error("Cannot cancel this booking");
+    }
+
+    // Get schedule to check departure time
+    const schedule = await ctx.db.get(booking.scheduleId);
+    if (!schedule) {
+      throw new Error("Schedule not found");
+    }
+
+    // Calculate refund (inline calculation to avoid importing Next.js code)
+    const departureDateTime = new Date(`${booking.travelDate}T${schedule.departureTime}`);
+    const now = new Date();
+    const hoursUntilDeparture = (departureDateTime.getTime() - now.getTime()) / (1000 * 60 * 60);
+    
+    // Cancellation policy constants
+    const FULL_REFUND_HOURS = 24;
+    const PARTIAL_REFUND_HOURS = 12;
+    const NO_REFUND_HOURS = 2;
+    const PARTIAL_REFUND_PERCENTAGE = 50;
+    
+    let refundAmount = 0;
+    let cancellationFee = 0;
+    let canRefund = true;
+    let refundReason = "";
+    
+    if (hoursUntilDeparture >= FULL_REFUND_HOURS) {
+      refundAmount = booking.amount;
+      cancellationFee = 0;
+      refundReason = `Full refund: Cancelled more than ${FULL_REFUND_HOURS} hours before departure.`;
+    } else if (hoursUntilDeparture >= PARTIAL_REFUND_HOURS) {
+      refundAmount = Math.round(booking.amount * (PARTIAL_REFUND_PERCENTAGE / 100));
+      cancellationFee = booking.amount - refundAmount;
+      refundReason = `Partial refund (${PARTIAL_REFUND_PERCENTAGE}%): Cancelled between ${PARTIAL_REFUND_HOURS} and ${FULL_REFUND_HOURS} hours before departure.`;
+    } else if (hoursUntilDeparture >= NO_REFUND_HOURS) {
+      refundAmount = 0;
+      cancellationFee = booking.amount;
+      canRefund = false;
+      refundReason = `No refund: Cancelled between ${NO_REFUND_HOURS} and ${PARTIAL_REFUND_HOURS} hours before departure.`;
+    } else {
+      refundAmount = 0;
+      cancellationFee = booking.amount;
+      canRefund = false;
+      refundReason = `No refund: Cancellation not allowed less than ${NO_REFUND_HOURS} hours before departure.`;
+    }
+    
+    const refundCalculation = {
+      refundAmount,
+      cancellationFee,
+      canRefund,
+      reason: refundReason,
+    };
+
+    // Release seats
     if (booking.status === "confirmed" || booking.paymentStatus === "paid") {
       await ctx.runMutation(api.schedules.releaseSeats, {
         scheduleId: booking.scheduleId,
@@ -195,12 +281,175 @@ export const cancel = mutation({
       });
     }
     
+    // Update booking
     await ctx.db.patch(args.bookingId, {
       status: "cancelled",
+      cancellationReason: args.reason || refundCalculation.reason,
+      refundAmount: refundCalculation.refundAmount,
+      refundStatus: refundCalculation.canRefund ? "pending" : "none",
       updatedAt: Date.now(),
     });
     
-    return args.bookingId;
+    // Process refund if applicable
+    if (refundCalculation.canRefund && refundCalculation.refundAmount > 0) {
+      // Get payment record
+      const payments = await ctx.db
+        .query("payments")
+        .withIndex("by_booking", (q) => q.eq("bookingId", args.bookingId))
+        .filter((q) => q.eq(q.field("status"), "completed"))
+        .collect();
+
+      if (payments.length > 0) {
+        const payment = payments[0];
+        // Initiate refund process
+        await ctx.runMutation(api.payments.processRefund, {
+          paymentId: payment._id,
+          bookingId: args.bookingId,
+          refundAmount: refundCalculation.refundAmount,
+          reason: args.reason || refundCalculation.reason,
+        });
+      }
+    }
+    
+    return {
+      bookingId: args.bookingId,
+      refundAmount: refundCalculation.refundAmount,
+      cancellationFee: refundCalculation.cancellationFee,
+      canRefund: refundCalculation.canRefund,
+    };
+  },
+});
+
+// Modify booking
+export const modify = mutation({
+  args: {
+    bookingId: v.id("bookings"),
+    newScheduleId: v.optional(v.id("schedules")),
+    newTravelDate: v.optional(v.string()),
+    newSeatNumber: v.optional(v.number()),
+    newPassengerDetails: v.optional(v.object({
+      name: v.optional(v.string()),
+      phone: v.optional(v.string()),
+      email: v.optional(v.string()),
+    })),
+  },
+  handler: async (ctx, args) => {
+    const booking = await ctx.db.get(args.bookingId);
+    if (!booking) {
+      throw new Error("Booking not found");
+    }
+
+    if (booking.status === "cancelled" || booking.status === "completed") {
+      throw new Error("Cannot modify cancelled or completed booking");
+    }
+
+    // Check if modification is allowed (at least 24 hours before departure)
+    const schedule = await ctx.db.get(booking.scheduleId);
+    if (!schedule) {
+      throw new Error("Schedule not found");
+    }
+
+    const departureDateTime = new Date(`${booking.travelDate}T${schedule.departureTime}`);
+    const hoursUntilDeparture = (departureDateTime.getTime() - Date.now()) / (1000 * 60 * 60);
+
+    if (hoursUntilDeparture < 24) {
+      throw new Error("Modifications are only allowed at least 24 hours before departure");
+    }
+
+    const changes: any = {};
+    const modificationHistory = booking.modificationHistory || [];
+    let modificationFee = 0;
+
+    // Handle schedule/date change
+    if (args.newScheduleId && args.newScheduleId !== booking.scheduleId) {
+      const newSchedule = await ctx.db.get(args.newScheduleId);
+      if (!newSchedule) {
+        throw new Error("New schedule not found");
+      }
+
+      // Release old seats
+      await ctx.runMutation(api.schedules.releaseSeats, {
+        scheduleId: booking.scheduleId,
+        seatCount: booking.numberOfSeats || 1,
+      });
+
+      // Reserve new seats
+      await ctx.runMutation(api.schedules.reserveSeats, {
+        scheduleId: args.newScheduleId,
+        seatCount: booking.numberOfSeats || 1,
+      });
+
+      changes.scheduleId = { from: booking.scheduleId, to: args.newScheduleId };
+      changes.travelDate = { from: booking.travelDate, to: args.newTravelDate || newSchedule.date };
+      modificationFee += 100; // KSh 100 modification fee
+    } else if (args.newTravelDate && args.newTravelDate !== booking.travelDate) {
+      changes.travelDate = { from: booking.travelDate, to: args.newTravelDate };
+      modificationFee += 50; // KSh 50 for date-only change
+    }
+
+    // Handle seat change
+    if (args.newSeatNumber && args.newSeatNumber !== booking.seatNumber) {
+      changes.seatNumber = { from: booking.seatNumber, to: args.newSeatNumber };
+      // No fee for seat change if within same schedule
+    }
+
+    // Handle passenger details change
+    if (args.newPassengerDetails) {
+      const passengerChanges: any = {};
+      if (args.newPassengerDetails.name && args.newPassengerDetails.name !== booking.passengerName) {
+        passengerChanges.name = { from: booking.passengerName, to: args.newPassengerDetails.name };
+      }
+      if (args.newPassengerDetails.phone && args.newPassengerDetails.phone !== booking.passengerPhone) {
+        passengerChanges.phone = { from: booking.passengerPhone, to: args.newPassengerDetails.phone };
+      }
+      if (args.newPassengerDetails.email && args.newPassengerDetails.email !== booking.passengerEmail) {
+        passengerChanges.email = { from: booking.passengerEmail, to: args.newPassengerDetails.email };
+      }
+      if (Object.keys(passengerChanges).length > 0) {
+        changes.passengerDetails = passengerChanges;
+      }
+    }
+
+    // Update booking
+    const updateData: any = {
+      updatedAt: Date.now(),
+    };
+
+    if (args.newScheduleId) {
+      updateData.scheduleId = args.newScheduleId;
+    }
+    if (args.newTravelDate) {
+      updateData.travelDate = args.newTravelDate;
+    }
+    if (args.newSeatNumber) {
+      updateData.seatNumber = args.newSeatNumber;
+    }
+    if (args.newPassengerDetails) {
+      if (args.newPassengerDetails.name) updateData.passengerName = args.newPassengerDetails.name;
+      if (args.newPassengerDetails.phone) updateData.passengerPhone = args.newPassengerDetails.phone;
+      if (args.newPassengerDetails.email) updateData.passengerEmail = args.newPassengerDetails.email;
+    }
+
+    if (modificationFee > 0) {
+      updateData.modificationFee = (booking.modificationFee || 0) + modificationFee;
+      updateData.amount = booking.amount + modificationFee;
+    }
+
+    modificationHistory.push({
+      modifiedAt: Date.now(),
+      changes,
+      modificationFee: modificationFee > 0 ? modificationFee : undefined,
+    });
+
+    updateData.modificationHistory = modificationHistory;
+
+    await ctx.db.patch(args.bookingId, updateData);
+
+    return {
+      bookingId: args.bookingId,
+      modificationFee,
+      changes,
+    };
   },
 });
 
@@ -352,4 +601,3 @@ export const update = mutation({
     return args.bookingId;
   },
 });
-

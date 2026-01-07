@@ -10,6 +10,10 @@ export const bookingFormSchema = z.object({
   specialRequests: z.string().optional(),
   emergencyContactName: z.string().optional(),
   emergencyContactPhone: z.string().regex(/^[0-9+\-\s()]+$/, "Invalid phone number").optional().or(z.literal("")),
+  luggageType: z.enum(["standard", "extra"]).optional(),
+  pickupPoint: z.string().optional(),
+  dropOffPoint: z.string().optional(),
+  insuranceIncluded: z.boolean().optional(),
 });
 
 export const routeFormSchema = z.object({

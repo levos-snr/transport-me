@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { clerkClient } from "@clerk/nextjs/server";
+import { trackServerEvent } from "@/lib/posthog-server";
 
 export async function POST(req: NextRequest) {
   try {
@@ -43,6 +44,13 @@ export async function POST(req: NextRequest) {
 
     // Store invitation metadata in Convex (optional - can be handled via webhook)
     // For now, the role will be set when user signs up via webhook reading publicMetadata
+
+    // Track server-side event
+    await trackServerEvent(userId, "staff_invited", {
+      invited_email: email,
+      role,
+      invitation_id: invitation.id,
+    });
 
     return NextResponse.json({
       success: true,

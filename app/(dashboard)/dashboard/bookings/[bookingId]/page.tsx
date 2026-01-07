@@ -4,7 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { use } from "react";
+import { use, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { 
@@ -28,8 +28,11 @@ import {
 import Link from "next/link";
 import { format } from "date-fns";
 import { QRCode } from "@/components/booking/QRCode";
+import { CancellationModal } from "@/components/booking/CancellationModal";
 import { downloadBookingTicket, printBookingTicket } from "@/lib/pdf";
 import type { Id } from "@/convex/_generated/dataModel";
+import { trackEvent } from "@/lib/posthog";
+
 
 function BookingDetailContent({ bookingId }: { bookingId: string }) {
   const router = useRouter();
@@ -44,17 +47,73 @@ function BookingDetailContent({ bookingId }: { bookingId: string }) {
     booking?.scheduleId ? { scheduleId: booking.scheduleId } : "skip"
   );
   const cancelBooking = useMutation(api.bookings.cancel);
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
 
-  const handleCancel = async () => {
-    if (!confirm("Are you sure you want to cancel this booking? This action cannot be undone.")) {
-      return;
-    }
+  const handleCancel = async (reason?: string) => {
+    if (!booking) return;
+    
+    setIsCancelling(true);
     try {
-      await cancelBooking({ bookingId: bookingId as Id<"bookings"> });
-      alert("Booking cancelled successfully");
+      const result = await cancelBooking({ 
+        bookingId: bookingId as Id<"bookings">,
+        reason,
+      });
+
+      // PostHog: Track booking cancellation - churn indicator
+      trackEvent("booking_cancelled", {
+        booking_id: bookingId,
+        booking_code: booking.bookingCode,
+        origin: route?.origin,
+        destination: route?.destination,
+        amount: booking.amount,
+        travel_date: booking.travelDate,
+        refund_amount: result.refundAmount,
+        can_refund: result.canRefund,
+      });
+
+      setShowCancelModal(false);
+      alert(
+        result.canRefund
+          ? `Booking cancelled. Refund of KES ${result.refundAmount.toLocaleString()} will be processed within 3-5 business days.`
+          : "Booking cancelled successfully."
+      );
       router.push("/dashboard/bookings");
     } catch (error) {
-      alert("Failed to cancel booking");
+      // PostHog: Track cancellation error
+      trackEvent("cancellation_error", {
+        booking_id: bookingId,
+        error_message: error instanceof Error ? error.message : "Unknown error",
+      });
+      alert(error instanceof Error ? error.message : "Failed to cancel booking");
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
+  const handleDownloadTicket = () => {
+    if (booking && route && schedule) {
+      // PostHog: Track ticket download - Fixed to use trackEvent instead of posthog.capture
+      trackEvent("ticket_downloaded", {
+        booking_id: bookingId,
+        booking_code: booking.bookingCode,
+        origin: route.origin,
+        destination: route.destination,
+      });
+      downloadBookingTicket(booking, route, schedule);
+    }
+  };
+
+  const handlePrintTicket = () => {
+    if (booking && route && schedule) {
+      // PostHog: Track ticket print
+      trackEvent("ticket_printed", {
+        booking_id: bookingId,
+        booking_code: booking.bookingCode,
+        origin: route.origin,
+        destination: route.destination,
+      });
+      printBookingTicket(booking, route, schedule);
     }
   };
 
@@ -148,14 +207,14 @@ function BookingDetailContent({ bookingId }: { bookingId: string }) {
                 <>
                   <Button
                     variant="outline"
-                    onClick={() => downloadBookingTicket(booking, route, schedule)}
+                    onClick={handleDownloadTicket}
                   >
                     <Download className="h-4 w-4 mr-2" />
                     Download PDF
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => printBookingTicket(booking, route, schedule)}
+                    onClick={handlePrintTicket}
                   >
                     <Printer className="h-4 w-4 mr-2" />
                     Print
@@ -163,10 +222,26 @@ function BookingDetailContent({ bookingId }: { bookingId: string }) {
                 </>
               )}
               {canEdit && (
-                <Button variant="destructive" onClick={handleCancel}>
-                  <X className="h-4 w-4 mr-2" />
-                  Cancel Booking
-                </Button>
+                <>
+                  <Link href={`/dashboard/bookings/${bookingId}/edit`}>
+                    <Button variant="outline">
+                      <Edit className="h-4 w-4 mr-2" />
+                      Modify Booking
+                    </Button>
+                  </Link>
+                  <Button variant="destructive" onClick={() => setShowCancelModal(true)}>
+                    <X className="h-4 w-4 mr-2" />
+                    Cancel Booking
+                  </Button>
+                </>
+              )}
+              {booking.status === "completed" && (
+                <Link href={`/book/${booking.routeId}?rebook=${bookingId}`}>
+                  <Button>
+                    <Calendar className="h-4 w-4 mr-2" />
+                    Rebook This Journey
+                  </Button>
+                </Link>
               )}
             </div>
           </div>
@@ -426,6 +501,17 @@ function BookingDetailContent({ bookingId }: { bookingId: string }) {
           </div>
         </div>
       </div>
+
+      {/* Cancellation Modal */}
+      {showCancelModal && booking && (
+        <CancellationModal
+          booking={booking}
+          schedule={schedule || null}
+          onCancel={handleCancel}
+          onClose={() => setShowCancelModal(false)}
+          isLoading={isCancelling}
+        />
+      )}
     </div>
   );
 }
@@ -438,4 +524,3 @@ export default function BookingDetailPage({
   const { bookingId } = use(params);
   return <BookingDetailContent bookingId={bookingId} />;
 }
-

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { User, Mail, Phone, Save } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import posthog from "posthog-js";
 
 export default function ProfilePage() {
   const { user } = useUser();
@@ -30,7 +31,7 @@ export default function ProfilePage() {
 
   const handleSave = async () => {
     if (!user) return;
-    
+
     setIsLoading(true);
     try {
       await updateUser({
@@ -40,9 +41,18 @@ export default function ProfilePage() {
         email,
         role: userProfile?.role || "user",
       });
+
+      // PostHog: Track profile update
+      posthog.capture("profile_updated", {
+        has_phone: !!phone,
+        role: userProfile?.role || "user",
+      });
+
       alert("Profile updated successfully!");
     } catch (error) {
       console.error("Update error:", error);
+      // PostHog: Track profile update error
+      posthog.captureException(error);
       alert("Failed to update profile");
     } finally {
       setIsLoading(false);

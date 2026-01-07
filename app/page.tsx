@@ -13,6 +13,7 @@ import { ConvexProvider } from "convex/react";
 import { convex } from "@/lib/convex";
 import { api } from "@/convex/_generated/api";
 import { format } from "date-fns";
+import { usePostHogPageView, trackEvent } from "@/lib/posthog";
 
 function HomeContent() {
   const router = useRouter();
@@ -21,6 +22,9 @@ function HomeContent() {
   const [destination, setDestination] = useState("");
   const [travelDate, setTravelDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [passengers, setPassengers] = useState(1);
+
+  // Track page view
+  usePostHogPageView();
 
   // Get unique origins and destinations
   const origins = useMemo(() => {
@@ -39,7 +43,15 @@ function HomeContent() {
     if (destination) params.set("destination", destination);
     if (travelDate) params.set("date", travelDate);
     if (passengers > 1) params.set("passengers", passengers.toString());
-    
+
+    // PostHog: Track route search
+    trackEvent("route_searched", {
+      origin,
+      destination,
+      travel_date: travelDate,
+      passengers,
+    });
+
     router.push(`/routes?${params.toString()}`);
   };
 

@@ -44,13 +44,78 @@ export const create = mutation({
     transactionId: v.string(),
     phoneNumber: v.optional(v.union(v.string(), v.null())),
     metadata: v.optional(v.any()),
+    checkoutRequestID: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("payments", {
-      ...args,
+      bookingId: args.bookingId,
+      userId: args.userId,
+      amount: args.amount,
+      currency: args.currency,
+      method: args.method,
+      transactionId: args.transactionId,
+      phoneNumber: args.phoneNumber || null,
+      metadata: args.metadata || {},
       status: "pending",
       createdAt: Date.now(),
     });
+  },
+});
+
+// Update payment status
+export const updateStatus = mutation({
+  args: {
+    paymentId: v.id("payments"),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("processing"),
+      v.literal("completed"),
+      v.literal("failed"),
+      v.literal("refunded")
+    ),
+    mpesaReceiptNumber: v.optional(v.union(v.string(), v.null())),
+    failureReason: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const updates: any = {
+      status: args.status,
+    };
+
+    if (args.mpesaReceiptNumber !== undefined) {
+      updates.mpesaReceiptNumber = args.mpesaReceiptNumber;
+    }
+
+    if (args.failureReason !== undefined) {
+      updates.failureReason = args.failureReason;
+    }
+
+    if (args.status === "completed") {
+      updates.completedAt = Date.now();
+    }
+
+    await ctx.db.patch(args.paymentId, updates);
+    return args.paymentId;
+  },
+});
+
+// Get payment by checkout request ID (for M-Pesa)
+export const getByCheckoutRequestID = query({
+  args: { checkoutRequestID: v.string() },
+  handler: async (ctx, args) => {
+    // Since we don't have an index for this, we'll search in metadata
+    const payments = await ctx.db
+      .query("payments")
+      .filter((q) => 
+        q.eq(q.field("status"), "pending")
+      )
+      .collect();
+    
+    return payments.find(p => 
+      p.metadata && 
+      typeof p.metadata === "object" && 
+      "checkoutRequestID" in p.metadata &&
+      p.metadata.checkoutRequestID === args.checkoutRequestID
+    );
   },
 });
 

@@ -9,16 +9,34 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     // M-Pesa callback structure
+    const stkCallback = body.Body?.stkCallback || body;
     const {
-      Body: {
-        stkCallback: {
-          CheckoutRequestID,
-          ResultCode,
-          ResultDesc,
-          CallbackMetadata,
-        },
-      },
-    } = body;
+      CheckoutRequestID,
+      ResultCode,
+      ResultDesc,
+      CallbackMetadata,
+    } = stkCallback;
+
+    if (!CheckoutRequestID) {
+      console.error("Missing CheckoutRequestID in webhook");
+      return NextResponse.json(
+        { error: "Missing CheckoutRequestID" },
+        { status: 400 }
+      );
+    }
+
+    // Find payment by checkout request ID
+    const payment = await convexClient.query(api.payments.getByCheckoutRequestID, {
+      checkoutRequestID: CheckoutRequestID,
+    });
+
+    if (!payment) {
+      console.error(`Payment not found for CheckoutRequestID: ${CheckoutRequestID}`);
+      return NextResponse.json(
+        { error: "Payment not found" },
+        { status: 404 }
+      );
+    }
 
     if (ResultCode === 0) {
       // Payment successful
@@ -29,23 +47,40 @@ export async function POST(req: NextRequest) {
       const amount = metadata.find((item: any) => item.Name === "Amount")?.Value;
       const phoneNumber = metadata.find((item: any) => item.Name === "PhoneNumber")?.Value;
 
-      // Find payment by checkout request ID
-      // This would require storing the checkout request ID when initiating payment
-      // For now, this is a placeholder
+      // Update payment status
+      await convexClient.mutation(api.payments.updateStatus, {
+        paymentId: payment._id,
+        status: "completed",
+        mpesaReceiptNumber: mpesaReceiptNumber || null,
+      });
 
-      // Update payment status in Convex
-      // await convexClient.mutation(api.payments.verifyPayment, {
-      //   paymentId: ...,
-      //   bookingId: ...,
-      //   transactionId: CheckoutRequestID,
-      //   success: true,
-      //   mpesaReceiptNumber,
-      // });
+      // Verify payment and update booking
+      await convexClient.mutation(api.payments.verifyPayment, {
+        paymentId: payment._id,
+        bookingId: payment.bookingId,
+        transactionId: CheckoutRequestID,
+        success: true,
+        mpesaReceiptNumber: mpesaReceiptNumber || null,
+      });
 
       return NextResponse.json({ success: true });
     } else {
       // Payment failed
-      // Handle failure
+      await convexClient.mutation(api.payments.updateStatus, {
+        paymentId: payment._id,
+        status: "failed",
+        failureReason: ResultDesc || "Payment cancelled or failed",
+      });
+
+      // Update booking payment status
+      await convexClient.mutation(api.payments.verifyPayment, {
+        paymentId: payment._id,
+        bookingId: payment.bookingId,
+        transactionId: CheckoutRequestID,
+        success: false,
+        failureReason: ResultDesc || "Payment cancelled or failed",
+      });
+
       return NextResponse.json({ success: false, error: ResultDesc });
     }
   } catch (error) {

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Mail, Phone, MapPin, Clock, Send } from "lucide-react";
 import { CONTACT_INFO } from "@/lib/constants";
 import { useState } from "react";
+import posthog from "posthog-js";
 
 export default function ContactPage() {
   const [formData, setFormData] = useState({
@@ -20,6 +21,13 @@ export default function ContactPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
+    // PostHog: Track contact form submission
+    posthog.capture("contact_form_submitted", {
+      subject: formData.subject,
+      has_phone: !!formData.phone,
+    });
+
     // Handle form submission
     alert("Thank you for your message. We'll get back to you soon!");
     setFormData({ name: "", email: "", phone: "", subject: "", message: "" });
