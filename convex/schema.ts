@@ -16,6 +16,8 @@ export default defineSchema({
     arrivalLocation: v.optional(v.string()),
     averageRating: v.optional(v.number()),
     images: v.optional(v.array(v.string())),
+    pickupPoints: v.optional(v.array(v.string())),
+    dropOffPoints: v.optional(v.array(v.string())),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -108,6 +110,17 @@ export default defineSchema({
     review: v.optional(v.union(v.string(), v.null())),
     promoCode: v.optional(v.string()),
     discountAmount: v.optional(v.number()),
+    modificationHistory: v.optional(v.array(v.object({
+      modifiedAt: v.number(),
+      changes: v.any(),
+      modificationFee: v.optional(v.number()),
+    }))),
+    modificationFee: v.optional(v.number()),
+    luggageType: v.optional(v.union(v.literal("standard"), v.literal("extra"), v.null())),
+    pickupPoint: v.optional(v.union(v.string(), v.null())),
+    dropOffPoint: v.optional(v.union(v.string(), v.null())),
+    insuranceIncluded: v.optional(v.boolean()),
+    insuranceAmount: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -177,6 +190,34 @@ export default defineSchema({
     .index("by_user", ["userId"])
     .index("by_user_unread", ["userId", "isRead"])
     .index("by_type", ["type"]),
+
+  savedRoutes: defineTable({
+    userId: v.string(),
+    routeId: v.id("routes"),
+    nickname: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_route", ["routeId"]),
+
+  loyaltyPoints: defineTable({
+    userId: v.string(),
+    points: v.number(),
+    totalEarned: v.number(),
+    totalRedeemed: v.number(),
+    lastUpdated: v.number(),
+  })
+    .index("by_user", ["userId"]),
+
+  loyaltyTransactions: defineTable({
+    userId: v.string(),
+    type: v.union(v.literal("earned"), v.literal("redeemed"), v.literal("expired")),
+    points: v.number(),
+    description: v.string(),
+    relatedBookingId: v.optional(v.id("bookings")),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"]),
 
   reviews: defineTable({
     bookingId: v.id("bookings"),

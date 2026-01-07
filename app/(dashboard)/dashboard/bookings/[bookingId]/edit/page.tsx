@@ -3,128 +3,88 @@
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useUser } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
-import { use } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import { useRouter, use } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { EditBookingForm } from "@/components/booking/EditBookingForm";
+import { ModifyBookingForm } from "@/components/booking/ModifyBookingForm";
 import type { Id } from "@/convex/_generated/dataModel";
-import { format } from "date-fns";
+import { trackEvent } from "@/lib/posthog";
 
-function EditBookingContent({ bookingId }: { bookingId: string }) {
+function ModifyBookingContent({ bookingId }: { bookingId: string }) {
   const router = useRouter();
   const { user } = useUser();
   const booking = useQuery(api.bookings.getById, { bookingId: bookingId as Id<"bookings"> });
-  const route = useQuery(
-    api.routes.getById,
-    booking?.routeId ? { routeId: booking.routeId } : "skip"
-  );
-  const schedule = useQuery(
-    api.schedules.getById,
-    booking?.scheduleId ? { scheduleId: booking.scheduleId } : "skip"
-  );
-  const availableSchedules = useQuery(
-    api.schedules.getByRoute,
-    booking?.routeId ? { routeId: booking.routeId } : "skip"
-  );
-  const occupiedSeats = useQuery(
-    api.schedules.getOccupiedSeats,
-    booking?.scheduleId ? { scheduleId: booking.scheduleId } : "skip"
-  );
-  const updateBooking = useMutation(api.bookings.update);
+  const modifyBooking = useMutation(api.bookings.modify);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = async (data: {
-    travelDate: string;
-    scheduleId: string;
-    seatNumber: number;
-    numberOfSeats: number;
-    passengerName: string;
-    passengerPhone: string;
-    passengerEmail: string;
-  }) => {
+  const handleModify = async (changes: any) => {
+    if (!booking || !user) return;
+
+    setIsLoading(true);
     try {
-      await updateBooking({
+      const result = await modifyBooking({
         bookingId: bookingId as Id<"bookings">,
-        scheduleId: data.scheduleId as Id<"schedules">,
-        travelDate: data.travelDate,
-        seatNumber: data.seatNumber,
-        numberOfSeats: data.numberOfSeats,
-        passengerName: data.passengerName,
-        passengerPhone: data.passengerPhone,
-        passengerEmail: data.passengerEmail,
+        ...changes,
       });
-      alert("Booking updated successfully!");
+
+      trackEvent("booking_modified", {
+        booking_id: bookingId,
+        booking_code: booking.bookingCode,
+        modification_fee: result.modificationFee,
+        changes: Object.keys(result.changes),
+      });
+
+      alert(
+        result.modificationFee > 0
+          ? `Booking modified successfully. Modification fee: KES ${result.modificationFee.toLocaleString()}`
+          : "Booking modified successfully"
+      );
       router.push(`/dashboard/bookings/${bookingId}`);
-    } catch (error: any) {
-      console.error("Update error:", error);
-      alert(error.message || "Failed to update booking");
+    } catch (error) {
+      trackEvent("modification_error", {
+        booking_id: bookingId,
+        error_message: error instanceof Error ? error.message : "Unknown error",
+      });
+      alert(error instanceof Error ? error.message : "Failed to modify booking");
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const handleCancel = () => {
-    router.push(`/dashboard/bookings/${bookingId}`);
-  };
-
-  if (booking === undefined || route === undefined || schedule === undefined) {
+  if (booking === undefined) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-4 text-muted-foreground">Loading booking details...</p>
+          <p className="mt-4 text-muted-foreground">Loading booking...</p>
         </div>
       </div>
     );
   }
 
-  if (!booking || booking.userId !== user?.id) {
+  if (!booking) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
-          <p className="text-muted-foreground mb-4">Booking not found or access denied</p>
+          <p className="text-muted-foreground">Booking not found</p>
           <Link href="/dashboard/bookings">
-            <Button>Back to Bookings</Button>
+            <Button className="mt-4">Back to Bookings</Button>
           </Link>
         </div>
       </div>
     );
   }
 
-  // Check if booking can be edited
+  // Check if booking can be modified
   if (booking.status === "cancelled" || booking.status === "completed") {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center max-w-md">
-          <p className="text-muted-foreground mb-4">
-            This booking cannot be edited because it is {booking.status}.
-          </p>
+        <div className="text-center">
+          <p className="text-muted-foreground">This booking cannot be modified</p>
           <Link href={`/dashboard/bookings/${bookingId}`}>
-            <Button>Back to Booking Details</Button>
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  // Filter schedules for the selected date and future dates
-  const today = format(new Date(), "yyyy-MM-dd");
-  const filteredSchedules = (availableSchedules || []).filter((sched) => {
-    const scheduleDate = new Date(sched.date);
-    const todayDate = new Date(today);
-    return scheduleDate >= todayDate;
-  });
-
-  // If no schedules available, show message
-  if (filteredSchedules.length === 0) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center max-w-md">
-          <p className="text-muted-foreground mb-4">
-            No available schedules found for this route. Please contact support for assistance.
-          </p>
-          <Link href={`/dashboard/bookings/${bookingId}`}>
-            <Button>Back to Booking Details</Button>
+            <Button className="mt-4">Back to Booking</Button>
           </Link>
         </div>
       </div>
@@ -133,8 +93,8 @@ function EditBookingContent({ bookingId }: { bookingId: string }) {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="border-b bg-card">
-        <div className="container mx-auto px-6 py-4">
+      <nav className="border-b border-border bg-card sticky top-0 z-50 backdrop-blur-sm bg-opacity-95">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center gap-4">
             <Link href={`/dashboard/bookings/${bookingId}`}>
               <Button variant="ghost" size="sm">
@@ -142,26 +102,18 @@ function EditBookingContent({ bookingId }: { bookingId: string }) {
                 Back
               </Button>
             </Link>
-            <div>
-              <h1 className="text-3xl font-bold">Edit Booking</h1>
-              <p className="text-muted-foreground mt-1">
-                Booking Code: <span className="font-mono font-semibold">{booking.bookingCode}</span>
-              </p>
-            </div>
+            <h1 className="text-xl font-bold text-foreground">Modify Booking</h1>
           </div>
         </div>
-      </div>
+      </nav>
 
-      <div className="container mx-auto px-6 py-8">
-        <div className="max-w-4xl mx-auto">
-          <EditBookingForm
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="max-w-2xl mx-auto">
+          <ModifyBookingForm
             booking={booking}
-            route={route}
-            schedule={schedule}
-            availableSchedules={filteredSchedules}
-            onSubmit={handleSubmit}
-            onCancel={handleCancel}
-            occupiedSeats={occupiedSeats || []}
+            onModify={handleModify}
+            onCancel={() => router.push(`/dashboard/bookings/${bookingId}`)}
+            isLoading={isLoading}
           />
         </div>
       </div>
@@ -169,12 +121,11 @@ function EditBookingContent({ bookingId }: { bookingId: string }) {
   );
 }
 
-export default function EditBookingPage({
+export default function ModifyBookingPage({
   params,
 }: {
   params: Promise<{ bookingId: string }>;
 }) {
   const { bookingId } = use(params);
-  return <EditBookingContent bookingId={bookingId} />;
+  return <ModifyBookingContent bookingId={bookingId} />;
 }
-

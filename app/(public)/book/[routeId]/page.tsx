@@ -13,6 +13,7 @@ import { BookingForm } from "@/components/booking/BookingForm";
 import { MultiPassengerForm } from "@/components/booking/MultiPassengerForm";
 import { PromoCodeInput } from "@/components/booking/PromoCodeInput";
 import { PaymentForm } from "@/components/booking/PaymentForm";
+import { PaymentStatus } from "@/components/booking/PaymentStatus";
 import { BookingConfirmation } from "@/components/booking/BookingConfirmation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import type { BookingFormData } from "@/lib/validations";
 import { format } from "date-fns";
 import { MAX_SEATS_PER_BOOKING } from "@/lib/constants";
 import { usePostHogPageView, trackEvent } from "@/lib/posthog";
+import { useSearchParams } from "next/navigation";
 
 type BookingStep = "schedule" | "seats" | "details" | "payment" | "confirmation";
 
@@ -47,6 +49,8 @@ function BookingPageContent({ routeId }: { routeId: string }) {
   const [finalAmount, setFinalAmount] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<string>("");
   const [bookingId, setBookingId] = useState<Id<"bookings">>();
+  const [paymentId, setPaymentId] = useState<Id<"payments"> | undefined>();
+  const [checkoutRequestID, setCheckoutRequestID] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const hasTrackedBookingStarted = useRef(false);
 
@@ -57,6 +61,25 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     api.schedules.getById,
     selectedScheduleId ? { scheduleId: selectedScheduleId } : "skip"
   );
+
+  const booking = useQuery(
+    api.bookings.getById,
+    bookingId ? { bookingId } : "skip"
+  );
+
+  // PostHog: Track booking started (once per component mount when route data is available)
+  // IMPORTANT: This must be before any conditional returns to follow Rules of Hooks
+  useEffect(() => {
+    if (route && !hasTrackedBookingStarted.current) {
+      hasTrackedBookingStarted.current = true;
+      trackEvent("booking_started", {
+        route_id: routeId,
+        origin: route.origin,
+        destination: route.destination,
+        fare: route.fare,
+      });
+    }
+  }, [route, routeId]);
 
   const handleScheduleSelect = (scheduleId: Id<"schedules">, date: string) => {
     setSelectedScheduleId(scheduleId);
@@ -148,7 +171,7 @@ function BookingPageContent({ routeId }: { routeId: string }) {
     setFinalAmount(route?.fare || 0);
   };
 
-  const handlePaymentMethodSelect = async (method: string) => {
+  const handlePaymentMethodSelect = async (method: string, paymentDetails?: any) => {
     if (!selectedScheduleId || !route || !user) return;
     if (!passengerDetails && !primaryContact) return;
 
@@ -197,29 +220,50 @@ function BookingPageContent({ routeId }: { routeId: string }) {
 
       setBookingId(booking);
 
-      // Simulate payment processing (in real app, this would call payment gateway)
-      // For now, we'll mark as paid immediately
-      await updatePaymentStatus({
-        bookingId: booking,
-        paymentStatus: "paid",
-        paymentMethod: method,
+      // Process payment via API
+      const paymentResponse = await fetch("/api/payments/process", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId: booking,
+          paymentMethod: method,
+          paymentDetails,
+        }),
       });
 
-      // PostHog: Track booking completed - key conversion event
-      trackEvent("booking_completed", {
-        route_id: routeId,
-        booking_id: booking,
-        payment_method: method,
-        amount,
-        seat_count: seatCount,
-        origin: route.origin,
-        destination: route.destination,
-        travel_date: selectedDate,
-        has_promo: promoDiscount > 0,
-        discount_amount: promoDiscount,
-      });
+      const paymentData = await paymentResponse.json();
 
-      setStep("confirmation");
+      if (!paymentResponse.ok) {
+        throw new Error(paymentData.error || "Payment processing failed");
+      }
+
+      // If payment is pending (M-Pesa), show payment status component
+      if (paymentData.paymentStatus === "pending" && paymentData.paymentId) {
+        // Store payment ID for status checking
+        setPaymentId(paymentData.paymentId);
+        setCheckoutRequestID(paymentData.checkoutRequestID);
+        // Stay on payment step to show status
+        return;
+      }
+
+      // Payment completed immediately (card payments)
+      if (paymentData.paymentStatus === "paid") {
+        // PostHog: Track booking completed - key conversion event
+        trackEvent("booking_completed", {
+          route_id: routeId,
+          booking_id: booking,
+          payment_method: method,
+          amount,
+          seat_count: seatCount,
+          origin: route.origin,
+          destination: route.destination,
+          travel_date: selectedDate,
+          has_promo: promoDiscount > 0,
+          discount_amount: promoDiscount,
+        });
+
+        setStep("confirmation");
+      }
     } catch (error) {
       console.error("Booking error:", error);
       // PostHog: Track booking error
@@ -229,16 +273,11 @@ function BookingPageContent({ routeId }: { routeId: string }) {
         payment_method: method,
         amount,
       });
-      alert("Booking failed. Please try again.");
+      alert(error instanceof Error ? error.message : "Booking failed. Please try again.");
     } finally {
       setIsLoading(false);
     }
   };
-
-  const booking = useQuery(
-    api.bookings.getById,
-    bookingId ? { bookingId } : "skip"
-  );
 
   if (route === undefined) {
     return (
@@ -263,19 +302,6 @@ function BookingPageContent({ routeId }: { routeId: string }) {
       </div>
     );
   }
-
-  // PostHog: Track booking started (once per component mount when route data is available)
-  useEffect(() => {
-    if (route && !hasTrackedBookingStarted.current) {
-      hasTrackedBookingStarted.current = true;
-      trackEvent("booking_started", {
-        route_id: routeId,
-        origin: route.origin,
-        destination: route.destination,
-        fare: route.fare,
-      });
-    }
-  }, [route, routeId]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -390,17 +416,42 @@ function BookingPageContent({ routeId }: { routeId: string }) {
 
           {step === "payment" && schedule && route && (
             <>
-              <PromoCodeInput
-                routeId={routeId as Id<"routes">}
-                amount={route.fare * numberOfSeats}
-                onPromoApplied={handlePromoApplied}
-                onPromoRemoved={handlePromoRemoved}
-              />
-              <PaymentForm
-                amount={finalAmount > 0 ? finalAmount : route.fare * numberOfSeats}
-                onPaymentMethodSelect={handlePaymentMethodSelect}
-                isLoading={isLoading}
-              />
+              {paymentId && checkoutRequestID ? (
+                <PaymentStatus
+                  paymentId={paymentId}
+                  bookingId={bookingId!}
+                  checkoutRequestID={checkoutRequestID}
+                  onPaymentComplete={() => {
+                    trackEvent("booking_completed", {
+                      route_id: routeId,
+                      booking_id: bookingId,
+                      payment_method: paymentMethod,
+                      amount: finalAmount > 0 ? finalAmount : route.fare * numberOfSeats,
+                    });
+                    setStep("confirmation");
+                  }}
+                  onPaymentFailed={() => {
+                    setPaymentId(undefined);
+                    setCheckoutRequestID(null);
+                    alert("Payment failed. Please try again with a different payment method.");
+                  }}
+                />
+              ) : (
+                <>
+                  <PromoCodeInput
+                    routeId={routeId as Id<"routes">}
+                    amount={route.fare * numberOfSeats}
+                    onPromoApplied={handlePromoApplied}
+                    onPromoRemoved={handlePromoRemoved}
+                  />
+                  <PaymentForm
+                    amount={finalAmount > 0 ? finalAmount : route.fare * numberOfSeats}
+                    onPaymentMethodSelect={handlePaymentMethodSelect}
+                    isLoading={isLoading}
+                    defaultPhone={primaryContact?.phone || passengerDetails?.passengerPhone}
+                  />
+                </>
+              )}
             </>
           )}
 
