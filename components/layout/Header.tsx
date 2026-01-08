@@ -189,10 +189,16 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                     {/* User Profile Dropdown */}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="relative h-10 w-10 rounded-full">
-                          <Avatar className="h-10 w-10">
-                            <AvatarImage src={user?.imageUrl} alt={userName} />
-                            <AvatarFallback>{userInitials}</AvatarFallback>
+                        <Button variant="ghost" className="relative h-9 w-9 sm:h-10 sm:w-10 rounded-full p-0">
+                          <Avatar className="h-9 w-9 sm:h-10 sm:w-10">
+                            <AvatarImage 
+                              src={user?.imageUrl} 
+                              alt={userName}
+                              className="object-cover"
+                            />
+                            <AvatarFallback className="bg-primary text-primary-foreground">
+                              {userInitials}
+                            </AvatarFallback>
                           </Avatar>
                         </Button>
                       </DropdownMenuTrigger>
@@ -207,31 +213,31 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem asChild>
-                          <Link href="/dashboard" className="flex items-center">
+                          <Link href="/dashboard" className="flex items-center cursor-pointer">
                             <LayoutDashboard className="mr-2 h-4 w-4" />
                             Dashboard
                           </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild>
-                          <Link href="/dashboard/profile" className="flex items-center">
+                          <Link href="/dashboard/profile" className="flex items-center cursor-pointer">
                             <User className="mr-2 h-4 w-4" />
                             Profile
                           </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild>
-                          <Link href="/dashboard/saved-routes" className="flex items-center">
+                          <Link href="/dashboard/saved-routes" className="flex items-center cursor-pointer">
                             <Heart className="mr-2 h-4 w-4" />
                             Saved Routes
                           </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild>
-                          <Link href="/dashboard/loyalty" className="flex items-center">
+                          <Link href="/dashboard/loyalty" className="flex items-center cursor-pointer">
                             <Gift className="mr-2 h-4 w-4" />
                             Loyalty Points
                           </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild>
-                          <Link href="/dashboard/settings" className="flex items-center">
+                          <Link href="/dashboard/settings" className="flex items-center cursor-pointer">
                             <Settings className="mr-2 h-4 w-4" />
                             Settings
                           </Link>
@@ -241,7 +247,7 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                             <DropdownMenuSeparator />
                             {isAdmin && (
                               <DropdownMenuItem asChild>
-                                <Link href="/admin" className="flex items-center">
+                                <Link href="/admin" className="flex items-center cursor-pointer">
                                   <Shield className="mr-2 h-4 w-4" />
                                   Admin Dashboard
                                 </Link>
@@ -249,7 +255,7 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                             )}
                             {isStaff && (
                               <DropdownMenuItem asChild>
-                                <Link href="/staff" className="flex items-center">
+                                <Link href="/staff" className="flex items-center cursor-pointer">
                                   <Users className="mr-2 h-4 w-4" />
                                   Staff Dashboard
                                 </Link>
@@ -259,7 +265,7 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                         )}
                         <DropdownMenuSeparator />
                         <DropdownMenuItem asChild>
-                          <Link href="/sign-out" className="text-destructive focus:text-destructive">
+                          <Link href="/sign-out" className="text-destructive focus:text-destructive cursor-pointer">
                             <LogOut className="mr-2 h-4 w-4" />
                             Sign Out
                           </Link>
@@ -381,4 +387,3 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
 export function Header({ showAuth = true }: HeaderProps) {
   return <HeaderContent showAuth={showAuth} />;
 }
-
