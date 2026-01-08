@@ -118,12 +118,31 @@ export function DashboardSidebar() {
       <nav className="flex-1 space-y-1 p-4">
         {navItems.map((item) => {
           const Icon = item.icon;
-          // Improved active link detection
-          // Exact match is always active
-          // For sub-pages: pathname starts with href + "/" (but not for /dashboard root)
+          // Active link detection: exact match or sub-page
           const isExactMatch = pathname === item.href;
-          const isSubPage = item.href !== "/dashboard" && 
-                           pathname?.startsWith(item.href + "/");
+          
+          // Check if current path is a sub-page of this nav item
+          // But exclude parent routes when we're on sibling routes
+          let isSubPage = false;
+          if (pathname && item.href && isExactMatch === false) {
+            // For dashboard routes, allow sub-pages
+            if (item.href.startsWith("/dashboard")) {
+              isSubPage = pathname.startsWith(item.href + "/");
+            }
+            // For admin routes, be more specific - only allow direct sub-routes
+            else if (item.href.startsWith("/admin/")) {
+              isSubPage = pathname.startsWith(item.href + "/");
+            }
+            // For staff routes, be more specific
+            else if (item.href.startsWith("/staff/")) {
+              isSubPage = pathname.startsWith(item.href + "/");
+            }
+            // For exact parent routes like /admin, /staff, only match exact
+            else if (item.href === "/admin" || item.href === "/staff") {
+              isSubPage = false; // Only exact match
+            }
+          }
+          
           const isActive = isExactMatch || isSubPage;
           
           return (

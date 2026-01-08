@@ -14,7 +14,7 @@ import posthog from "posthog-js";
 export default function ProfilePage() {
   const { user } = useUser();
   const { userProfile } = useAuth();
-  const updateUser = useMutation(api.users.createOrUpdate);
+  const updateUser = useMutation(api.users.updateProfile);
   
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -39,7 +39,6 @@ export default function ProfilePage() {
         fullName,
         phone,
         email,
-        role: userProfile?.role || "user",
       });
 
       // PostHog: Track profile update

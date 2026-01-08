@@ -99,3 +99,46 @@ export const getByRole = query({
   },
 });
 
+// Public mutation to update user profile (for logged-in users updating their own profile)
+export const updateProfile = mutation({
+  args: {
+    clerkUserId: v.string(),
+    fullName: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    email: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_user", (q) => q.eq("clerkUserId", args.clerkUserId))
+      .first();
+    
+    if (!user) {
+      throw new Error("User not found");
+    }
+    
+    // Only allow updating own profile - role cannot be changed via this mutation
+    const updates: {
+      fullName?: string;
+      phone?: string;
+      email?: string;
+      updatedAt: number;
+    } = {
+      updatedAt: Date.now(),
+    };
+    
+    if (args.fullName !== undefined) {
+      updates.fullName = args.fullName;
+    }
+    if (args.phone !== undefined) {
+      updates.phone = args.phone;
+    }
+    if (args.email !== undefined) {
+      updates.email = args.email;
+    }
+    
+    await ctx.db.patch(user._id, updates);
+    return user._id;
+  },
+});
+

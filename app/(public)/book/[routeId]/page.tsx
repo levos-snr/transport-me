@@ -5,6 +5,7 @@ import { api } from "@/convex/_generated/api";
 import { useState, use, useRef, useEffect, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
+import { useAuth } from "@/hooks/useAuth";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { convex } from "@/lib/convex";
 import { ScheduleSelector } from "@/components/booking/ScheduleSelector";
@@ -32,6 +33,7 @@ type BookingStep = "schedule" | "seats" | "details" | "payment" | "confirmation"
 function BookingPageContentInner({ routeId }: { routeId: string }) {
   const router = useRouter();
   const { user } = useUser();
+  const { userProfile } = useAuth();
   const searchParams = useSearchParams(); // Now safely wrapped in Suspense
   const route = useQuery(api.routes.getById, { routeId: routeId as Id<"routes"> });
   const createBooking = useMutation(api.bookings.create);
@@ -371,7 +373,11 @@ function BookingPageContentInner({ routeId }: { routeId: string }) {
                   defaultValues={{
                     travelDate: selectedDate,
                     seatNumber: selectedSeats[0] || 1,
+                    passengerName: userProfile?.fullName || user?.firstName + " " + (user?.lastName || "") || "",
+                    passengerEmail: userProfile?.email || user?.primaryEmailAddress?.emailAddress || "",
+                    passengerPhone: userProfile?.phone || "",
                   }}
+                  route={route}
                 />
               ) : (
                 <MultiPassengerForm
