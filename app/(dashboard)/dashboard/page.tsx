@@ -160,32 +160,33 @@ function DashboardContent() {
   ];
 
   return (
-    <div className="bg-background">
-      <div className="container mx-auto px-6 py-8">
+    <div className="bg-background min-h-full">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 max-w-7xl 2xl:max-w-[1920px] 2xl:mx-auto">
         {/* Page Title Section */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+        <div className="mb-4 sm:mb-6 lg:mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4 sm:mb-6">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent break-words">
                 Welcome back{user?.firstName ? `, ${user.firstName}` : ""}!
               </h1>
-              <p className="text-muted-foreground mt-2 text-lg">
+              <p className="text-muted-foreground mt-1 sm:mt-2 text-sm sm:text-base lg:text-lg">
                 Here's what's happening with your bookings today
               </p>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
               <NotificationBell />
               <Link href="/routes">
-                <Button size="lg" className="shadow-lg">
+                <Button size="default" className="shadow-lg text-sm sm:text-base min-h-[44px] sm:min-h-[48px]">
                   <Plus className="h-4 w-4 mr-2" />
-                  Book New Trip
+                  <span className="hidden sm:inline">Book New Trip</span>
+                  <span className="sm:hidden">Book</span>
                 </Button>
               </Link>
             </div>
           </div>
         </div>
         {/* Stats Grid */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 mb-6 sm:mb-8">
           <EnhancedStatsCard
             title={stats[0].title}
             value={stats[0].value}
@@ -229,7 +230,7 @@ function DashboardContent() {
         </div>
 
         {/* Quick Actions */}
-        <div className="grid gap-6 md:grid-cols-2 mb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mb-6 sm:mb-8">
           {/* Booking Code Search */}
           <ModernCard
             title="Lookup Booking"
@@ -307,9 +308,9 @@ function DashboardContent() {
         <ModernCard
           title="Filter Bookings"
           headerPattern="purple"
-          className="mb-6"
+          className="mb-4 sm:mb-6"
         >
-            <div className="grid md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
               <div>
                 <label className="block text-sm font-medium mb-2">Search</label>
                 <Input
@@ -347,15 +348,15 @@ function DashboardContent() {
         </ModernCard>
 
         {/* Active Calendar */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-2xl font-semibold">
+        <div className="mb-6 sm:mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-4">
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-semibold break-words">
               {dateFilter === "upcoming" ? "Upcoming Trips" : 
                dateFilter === "past" ? "Past Trips" : 
-               "All Bookings"} ({filteredBookings.length})
+               "All Bookings"} <span className="text-base sm:text-lg lg:text-xl text-muted-foreground">({filteredBookings.length})</span>
             </h2>
             <Link href="/dashboard/bookings">
-              <Button variant="ghost" size="sm">
+              <Button variant="ghost" size="sm" className="min-h-[44px] self-start sm:self-auto">
                 View All
                 <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
@@ -366,7 +367,7 @@ function DashboardContent() {
               headerPattern="none"
               className="border-2 border-dashed"
             >
-              <div className="py-12 text-center">
+              <div className="py-8 sm:py-12 text-center px-4">
                 <div className="relative inline-block mb-4">
                   <div className="absolute inset-0 bg-primary/20 rounded-full blur-xl"></div>
                   <Calendar className="h-16 w-16 mx-auto text-primary relative z-10" />
@@ -382,7 +383,7 @@ function DashboardContent() {
               </div>
             </ModernCard>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4 lg:gap-6">
               {filteredBookings.map((booking) => {
                 const route = routes?.find(r => r._id === booking.routeId);
                 return (
@@ -401,17 +402,17 @@ function DashboardContent() {
 
         {/* Popular Routes Section */}
         {routes && routes.length > 0 && (
-          <div className="mb-8">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-2xl font-semibold">Popular Routes</h2>
+          <div className="mb-6 sm:mb-8">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-4">
+              <h2 className="text-xl sm:text-2xl lg:text-3xl font-semibold">Popular Routes</h2>
               <Link href="/routes">
-                <Button variant="ghost" size="sm">
+                <Button variant="ghost" size="sm" className="min-h-[44px] self-start sm:self-auto">
                   View All Routes
                   <ArrowRight className="h-4 w-4 ml-2" />
                 </Button>
               </Link>
             </div>
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4 lg:gap-6">
               {routes.slice(0, 6).map((route, index) => (
                 <Link key={route._id} href={`/routes/${route._id}`}>
                   <RouteCardWithImage

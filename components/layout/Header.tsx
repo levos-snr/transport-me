@@ -85,26 +85,28 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
 
   return (
     <header className="border-b border-border bg-card sticky top-0 z-50 backdrop-blur-sm bg-opacity-95">
-      <nav className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="flex items-center gap-2">
-              <Bus className="h-6 w-6 text-primary" />
-              <span className="text-xl font-bold text-foreground">Kitui Travellers</span>
+      <nav className="container mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
+        <div className="flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
+            <Link href="/" className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <Bus className="h-5 w-5 sm:h-6 sm:w-6 text-primary flex-shrink-0" />
+              <span className="text-base sm:text-lg lg:text-xl font-bold text-foreground truncate">
+                Kitui Travellers
+              </span>
             </Link>
             
             {/* Breadcrumbs for dashboard pages */}
             {showBreadcrumbs && (
-              <div className="hidden md:flex items-center gap-2 text-sm text-muted-foreground">
+              <div className="hidden lg:flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground overflow-x-auto">
                 {breadcrumbs.map((crumb, index) => (
-                  <div key={crumb.href} className="flex items-center gap-2">
-                    {index > 0 && <ChevronRight className="h-4 w-4" />}
+                  <div key={crumb.href} className="flex items-center gap-1.5 flex-shrink-0">
+                    {index > 0 && <ChevronRight className="h-3 w-3 sm:h-4 sm:w-4" />}
                     {index === breadcrumbs.length - 1 ? (
-                      <span className="text-foreground font-medium">{crumb.label}</span>
+                      <span className="text-foreground font-medium whitespace-nowrap">{crumb.label}</span>
                     ) : (
                       <Link 
                         href={crumb.href} 
-                        className="hover:text-foreground transition-colors"
+                        className="hover:text-foreground transition-colors whitespace-nowrap"
                       >
                         {crumb.label}
                       </Link>
@@ -116,7 +118,7 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
           </div>
 
           {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-4">
+          <div className="hidden md:flex items-center gap-2 lg:gap-4 flex-shrink-0">
             {!isDashboardPage && (
               <>
                 <Link href="/routes">
@@ -281,8 +283,10 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
 
           {/* Mobile Menu Button */}
           <button
-            className="md:hidden"
+            className="md:hidden p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md hover:bg-accent transition-colors flex-shrink-0"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Toggle menu"
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
@@ -290,52 +294,52 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
 
         {/* Mobile Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden mt-4 space-y-2 pb-4">
+          <div className="md:hidden mt-4 space-y-2 pb-4 border-t border-border pt-4">
             {!isDashboardPage && (
               <>
                 <Link href="/routes" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start">Routes</Button>
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">Routes</Button>
                 </Link>
                 <Link href="/about" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start">About</Button>
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">About</Button>
                 </Link>
                 <Link href="/contact" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start">Contact</Button>
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">Contact</Button>
                 </Link>
                 <Link href="/faq" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start">FAQ</Button>
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">FAQ</Button>
                 </Link>
               </>
             )}
             {showAuth && isSignedIn && (
               <>
                 <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" className="w-full justify-start">
+                  <Button variant="outline" className="w-full justify-start min-h-[44px]">
                     <LayoutDashboard className="h-4 w-4 mr-2" />
                     Dashboard
                   </Button>
                 </Link>
                 <Link href="/dashboard/profile" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start">
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">
                     <User className="h-4 w-4 mr-2" />
                     Profile
                   </Button>
                 </Link>
                 <Link href="/dashboard/saved-routes" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start">
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">
                     <Heart className="h-4 w-4 mr-2" />
                     Saved Routes
                   </Button>
                 </Link>
                 <Link href="/dashboard/loyalty" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start">
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">
                     <Gift className="h-4 w-4 mr-2" />
                     Loyalty Points
                   </Button>
                 </Link>
                 {isAdmin && (
                   <Link href="/admin" onClick={() => setMobileMenuOpen(false)}>
-                    <Button variant="outline" className="w-full justify-start">
+                    <Button variant="outline" className="w-full justify-start min-h-[44px]">
                       <Shield className="h-4 w-4 mr-2" />
                       Admin Dashboard
                     </Button>
@@ -343,14 +347,14 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                 )}
                 {isStaff && (
                   <Link href="/staff" onClick={() => setMobileMenuOpen(false)}>
-                    <Button variant="outline" className="w-full justify-start">
+                    <Button variant="outline" className="w-full justify-start min-h-[44px]">
                       <Users className="h-4 w-4 mr-2" />
                       Staff Dashboard
                     </Button>
                   </Link>
                 )}
                 <Link href="/sign-out" className="w-full">
-                  <Button variant="ghost" className="w-full">
+                  <Button variant="ghost" className="w-full min-h-[44px]">
                     <LogOut className="h-4 w-4 mr-2" />
                     Sign Out
                   </Button>
@@ -360,10 +364,10 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
             {showAuth && !isSignedIn && (
               <>
                 <Link href="/sign-in" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" className="w-full">Sign In</Button>
+                  <Button variant="outline" className="w-full min-h-[44px]">Sign In</Button>
                 </Link>
                 <Link href="/sign-up" onClick={() => setMobileMenuOpen(false)}>
-                  <Button className="w-full">Sign Up</Button>
+                  <Button className="w-full min-h-[44px]">Sign Up</Button>
                 </Link>
               </>
             )}

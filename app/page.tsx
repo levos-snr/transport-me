@@ -63,20 +63,20 @@ function HomeContent() {
   return (
     <div className="min-h-screen bg-background">
       {/* Hero Section with Search */}
-      <section className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24">
+      <section className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-16 xl:py-24">
         <div className="text-center max-w-4xl mx-auto">
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-foreground mb-6">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-bold tracking-tight text-foreground mb-4 sm:mb-6 break-words">
             Book Your Journey with Ease
           </h1>
-          <p className="text-lg sm:text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
+          <p className="text-base sm:text-lg lg:text-xl xl:text-2xl text-muted-foreground mb-6 sm:mb-8 max-w-2xl mx-auto px-2">
             Experience convenient online booking for all your travel needs across Kenya.
             Book your matatu tickets in minutes from anywhere, anytime.
           </p>
           
           {/* Search Form */}
-          <Card className="mb-8">
-            <CardContent className="pt-6">
-              <div className="grid md:grid-cols-4 gap-4">
+          <Card className="mb-6 sm:mb-8">
+            <CardContent className="pt-4 sm:pt-6 p-4 sm:p-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-2">From</label>
                   <Select
@@ -123,7 +123,7 @@ function HomeContent() {
               </div>
               <Button 
                 size="lg" 
-                className="w-full mt-4"
+                className="w-full mt-4 min-h-[44px] sm:min-h-[48px]"
                 onClick={handleSearch}
                 disabled={!origin || !destination}
               >
@@ -133,9 +133,9 @@ function HomeContent() {
             </CardContent>
           </Card>
 
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/routes">
-              <Button size="lg" variant="outline" className="w-full sm:w-auto">View All Routes</Button>
+          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center px-2">
+            <Link href="/routes" className="w-full sm:w-auto">
+              <Button size="lg" variant="outline" className="w-full sm:w-auto min-h-[44px] sm:min-h-[48px]">View All Routes</Button>
             </Link>
             <Link href="/search">
               <Button size="lg" variant="outline" className="w-full sm:w-auto">Search Booking</Button>

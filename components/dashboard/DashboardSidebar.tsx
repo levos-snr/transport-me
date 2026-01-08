@@ -18,13 +18,21 @@ import {
   LogOut,
   Bus,
   Heart,
-  Gift
+  Gift,
+  Menu,
+  X
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ViewSwitcher, useViewMode } from "@/components/admin/ViewSwitcher";
 import { cn } from "@/lib/utils";
+import { useState, useEffect } from "react";
+import {
+  Sheet,
+  SheetContent,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 
 interface NavItem {
   title: string;
@@ -64,6 +72,18 @@ export function DashboardSidebar() {
   const pathname = usePathname();
   const { role, isAdmin, isStaff } = useAuth();
   const viewMode = useViewMode();
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+
+  // Detect mobile screen size
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
 
   const getNavItems = () => {
     // If admin is viewing as user or staff, show those views instead
@@ -106,16 +126,18 @@ export function DashboardSidebar() {
 
   const navItems = getNavItems();
 
-  return (
-    <div className="hidden md:flex h-screen w-64 flex-col border-r border-border bg-sidebar">
+  const SidebarContent = () => (
+    <>
       {/* Logo */}
-      <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-6">
-        <Bus className="h-6 w-6 text-sidebar-primary" />
-        <span className="text-lg font-bold text-sidebar-foreground">Kitui Travellers</span>
+      <div className="flex h-14 sm:h-16 items-center gap-2 border-b border-sidebar-border px-4 sm:px-6">
+        <Bus className="h-5 w-5 sm:h-6 sm:w-6 text-sidebar-primary flex-shrink-0" />
+        <span className="text-base sm:text-lg font-bold text-sidebar-foreground truncate">
+          Kitui Travellers
+        </span>
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 space-y-1 p-4">
+      <nav className="flex-1 space-y-1 p-2 sm:p-4 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
           // Active link detection: exact match or sub-page
@@ -146,18 +168,22 @@ export function DashboardSidebar() {
           const isActive = isExactMatch || isSubPage;
           
           return (
-            <Link key={item.href} href={item.href}>
+            <Link 
+              key={item.href} 
+              href={item.href}
+              onClick={() => setIsMobileOpen(false)}
+            >
               <Button
                 variant={isActive ? "default" : "ghost"}
                 className={cn(
-                  "w-full justify-start gap-3 transition-colors",
+                  "w-full justify-start gap-2 sm:gap-3 transition-colors min-h-[44px] text-sm sm:text-base",
                   isActive 
                     ? "bg-primary text-primary-foreground font-medium shadow-sm" 
                     : "hover:bg-accent hover:text-accent-foreground"
                 )}
               >
-                <Icon className={cn("h-4 w-4", isActive && "text-primary-foreground")} />
-                {item.title}
+                <Icon className={cn("h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0", isActive && "text-primary-foreground")} />
+                <span className="truncate">{item.title}</span>
               </Button>
             </Link>
           );
@@ -165,25 +191,59 @@ export function DashboardSidebar() {
       </nav>
 
       {/* Bottom Actions */}
-      <div className="border-t border-sidebar-border p-4 space-y-2">
+      <div className="border-t border-sidebar-border p-2 sm:p-4 space-y-2">
         {isAdmin && (
           <div className="mb-2">
             <ViewSwitcher />
           </div>
         )}
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-sidebar-foreground/70">Theme</span>
+        <div className="flex items-center justify-between px-2">
+          <span className="text-xs sm:text-sm text-sidebar-foreground/70">Theme</span>
           <ThemeToggle />
         </div>
         <Button
           variant="ghost"
-          className="w-full justify-start gap-3 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          className="w-full justify-start gap-2 sm:gap-3 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-[44px] text-sm sm:text-base"
           onClick={() => window.location.href = "/sign-out"}
         >
-          <LogOut className="h-4 w-4" />
-          Sign Out
+          <LogOut className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
+          <span className="truncate">Sign Out</span>
         </Button>
       </div>
+    </>
+  );
+
+  // Mobile Sidebar
+  if (isMobile) {
+    return (
+      <>
+        <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>
+          <SheetTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden fixed top-20 left-4 z-40 h-12 w-12 rounded-full bg-sidebar border border-sidebar-border shadow-lg min-h-[48px] min-w-[48px]"
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="w-64 sm:w-72 p-0 bg-sidebar border-sidebar-border">
+            <div className="flex h-full flex-col">
+              <SidebarContent />
+            </div>
+          </SheetContent>
+        </Sheet>
+        {/* Spacer for mobile menu button */}
+        <div className="md:hidden h-0 w-0" />
+      </>
+    );
+  }
+
+  // Desktop Sidebar
+  return (
+    <div className="hidden md:flex h-screen w-56 lg:w-64 flex-col border-r border-border bg-sidebar flex-shrink-0">
+      <SidebarContent />
     </div>
   );
 }

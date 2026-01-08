@@ -37,7 +37,7 @@ export default function DashboardLayout({
     <ConvexProvider client={convex}>
       <div className="flex h-screen overflow-hidden bg-background">
         <DashboardSidebar />
-        <div className="flex-1 flex flex-col overflow-hidden w-full md:w-auto">
+        <div className="flex-1 flex flex-col overflow-hidden w-full min-w-0">
           <main className="flex-1 overflow-y-auto">
             {children}
           </main>
