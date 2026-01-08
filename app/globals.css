@@ -335,6 +335,16 @@ html, body {
   max-width: 100vw;
 }
 
+/* Prevent extra space at bottom of pages */
+main {
+  min-height: fit-content;
+}
+
+/* Dashboard specific fixes */
+[data-dashboard-content] {
+  min-height: fit-content;
+}
+
 /* Smooth scrolling */
 html {
   scroll-behavior: smooth;

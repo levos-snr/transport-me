@@ -160,7 +160,7 @@ function DashboardContent() {
   ];
 
   return (
-    <div className="bg-background min-h-full">
+    <div className="bg-background w-full min-h-0">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 max-w-7xl 2xl:max-w-[1920px] 2xl:mx-auto">
         {/* Page Title Section */}
         <div className="mb-4 sm:mb-6 lg:mb-8">

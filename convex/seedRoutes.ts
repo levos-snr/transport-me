@@ -1,8 +1,10 @@
 import { mutation } from "./_generated/server";
+import { v } from "convex/values";
 
 /**
  * Seed routes for Kitui Travellers
  * Run this mutation once to populate the database with production routes
+ * This is a public mutation accessible to admins
  */
 export const seedRoutes = mutation({
   args: {},
@@ -516,17 +518,42 @@ export const seedRoutes = mutation({
       },
     ];
     
-    // Insert all routes
+    // Insert all routes with schema validation
     const insertedIds = [];
+    let skipped = 0;
+    
     for (const route of routes) {
-      const id = await ctx.db.insert("routes", route);
-      insertedIds.push(id);
+      try {
+        // Ensure all required fields are present and match schema exactly
+        const routeData = {
+          origin: route.origin,
+          destination: route.destination,
+          distance: route.distance,
+          duration: route.duration,
+          fare: route.fare,
+          stops: Array.isArray(route.stops) ? route.stops : [],
+          amenities: Array.isArray(route.amenities) ? route.amenities : [],
+          isActive: route.isActive !== undefined ? route.isActive : true,
+          vehicleType: route.vehicleType || undefined,
+          departureLocation: route.departureLocation || undefined,
+          arrivalLocation: route.arrivalLocation || undefined,
+          createdAt: route.createdAt || now,
+          updatedAt: route.updatedAt || now,
+        };
+        
+        const id = await ctx.db.insert("routes", routeData);
+        insertedIds.push(id);
+      } catch (error) {
+        console.error("Error inserting route:", route.origin, "→", route.destination, error);
+        skipped++;
+      }
     }
     
     return {
       success: true,
       count: insertedIds.length,
-      message: `Successfully seeded ${insertedIds.length} routes`,
+      skipped,
+      message: `Successfully seeded ${insertedIds.length} routes${skipped > 0 ? `, ${skipped} skipped` : ""}`,
     };
   },
 });
