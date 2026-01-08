@@ -1,62 +1,33 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
-import { api } from "@/convex/_generated/api";
 import { useUser } from "@clerk/nextjs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { User, Mail, Phone, Save } from "lucide-react";
-import { useState, useEffect } from "react";
+import { Form, FormInputField, FormSubmitButton } from "@/components/forms/NextForm";
+import { User, Mail, Phone } from "lucide-react";
+import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { useActionState } from "react";
+import { updateProfileAction } from "@/app/actions/profile";
 import posthog from "posthog-js";
 
 export default function ProfilePage() {
   const { user } = useUser();
   const { userProfile } = useAuth();
-  const updateUser = useMutation(api.users.updateProfile);
-  
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [state, formAction] = useActionState(updateProfileAction, null);
 
   useEffect(() => {
-    if (user) {
-      setFullName(userProfile?.fullName || user.firstName + " " + (user.lastName || "") || "");
-      setPhone(userProfile?.phone || "");
-      setEmail(userProfile?.email || user.primaryEmailAddress?.emailAddress || "");
-    }
-  }, [user, userProfile]);
-
-  const handleSave = async () => {
-    if (!user) return;
-
-    setIsLoading(true);
-    try {
-      await updateUser({
-        clerkUserId: user.id,
-        fullName,
-        phone,
-        email,
-      });
-
+    if (state?.success) {
       // PostHog: Track profile update
       posthog.capture("profile_updated", {
-        has_phone: !!phone,
+        has_phone: !!userProfile?.phone,
         role: userProfile?.role || "user",
       });
-
       alert("Profile updated successfully!");
-    } catch (error) {
-      console.error("Update error:", error);
-      // PostHog: Track profile update error
-      posthog.captureException(error);
+    } else if (state?.success === false && state.errors?._form) {
+      posthog.captureException(new Error(state.errors._form));
       alert("Failed to update profile");
-    } finally {
-      setIsLoading(false);
     }
-  };
+  }, [state, userProfile]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -75,78 +46,67 @@ export default function ProfilePage() {
               Update your profile information
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Full Name
-              </label>
-              <div className="relative">
-                <User className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="pl-10"
-                  placeholder="Enter your full name"
-                />
-              </div>
-            </div>
+          <CardContent>
+            <Form action={formAction} className="space-y-4">
+              {state?.errors?._form && (
+                <div className="p-3 rounded-md bg-destructive/10 text-destructive text-sm">
+                  {state.errors._form}
+                </div>
+              )}
 
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Email Address
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="pl-10"
-                  placeholder="Enter your email"
-                />
-              </div>
-            </div>
+              <FormInputField
+                name="fullName"
+                label="Full Name"
+                type="text"
+                required
+                icon={<User className="h-4 w-4" />}
+                placeholder="Enter your full name"
+                defaultValue={userProfile?.fullName || (user ? user.firstName + " " + (user.lastName || "") : "")}
+                error={state?.errors?.fullName}
+              />
 
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Phone Number
-              </label>
-              <div className="relative">
-                <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="pl-10"
-                  placeholder="Enter your phone number"
-                />
-              </div>
-            </div>
+              <FormInputField
+                name="email"
+                label="Email Address"
+                type="email"
+                required
+                icon={<Mail className="h-4 w-4" />}
+                placeholder="Enter your email"
+                defaultValue={userProfile?.email || user?.primaryEmailAddress?.emailAddress}
+                error={state?.errors?.email}
+              />
 
-            {userProfile && (
-              <div>
-                <label className="block text-sm font-medium mb-2">
-                  Account Role
-                </label>
-                <Input
-                  value={userProfile.role}
-                  disabled
-                  className="bg-muted"
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Your role is managed by administrators
-                </p>
-              </div>
-            )}
+              <FormInputField
+                name="phone"
+                label="Phone Number"
+                type="tel"
+                icon={<Phone className="h-4 w-4" />}
+                placeholder="Enter your phone number"
+                defaultValue={userProfile?.phone}
+                error={state?.errors?.phone}
+              />
 
-            <Button 
-              onClick={handleSave} 
-              disabled={isLoading}
-              className="w-full"
-            >
-              <Save className="h-4 w-4 mr-2" />
-              {isLoading ? "Saving..." : "Save Changes"}
-            </Button>
+              {userProfile && (
+                <div>
+                  <label className="block text-sm font-medium mb-2">
+                    Account Role
+                  </label>
+                  <input
+                    type="text"
+                    value={userProfile.role}
+                    disabled
+                    className="w-full px-3 py-2 border rounded-md bg-muted text-muted-foreground"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Your role is managed by administrators
+                  </p>
+                </div>
+              )}
+
+              <FormSubmitButton className="w-full min-h-[44px] sm:min-h-[48px]">
+                Save Changes
+              </FormSubmitButton>
+            </Form>
           </CardContent>
         </Card>
       </div>

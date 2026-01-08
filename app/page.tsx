@@ -1,27 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { Form, FormInputField, FormSelectField, FormSubmitButton } from "@/components/forms/NextForm";
 import { Bus, Clock, MapPin, Shield, Search, Calendar, Users } from "lucide-react";
-import { useState, useMemo, Suspense } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, Suspense } from "react";
 import { useQuery } from "convex/react";
 import { ConvexProvider } from "convex/react";
 import { convex } from "@/lib/convex";
 import { api } from "@/convex/_generated/api";
 import { format } from "date-fns";
 import { usePostHogPageView, trackEvent } from "@/lib/posthog";
+import { searchRoutesAction } from "@/app/actions/search";
 
 function HomeContent() {
-  const router = useRouter();
   const routes = useQuery(api.routes.getActive);
-  const [origin, setOrigin] = useState("");
-  const [destination, setDestination] = useState("");
-  const [travelDate, setTravelDate] = useState(format(new Date(), "yyyy-MM-dd"));
-  const [passengers, setPassengers] = useState(1);
 
   // Track page view
   usePostHogPageView();
@@ -36,24 +29,6 @@ function HomeContent() {
     if (!routes) return [];
     return Array.from(new Set(routes.map(r => r.destination))).sort();
   }, [routes]);
-
-  const handleSearch = () => {
-    const params = new URLSearchParams();
-    if (origin) params.set("origin", origin);
-    if (destination) params.set("destination", destination);
-    if (travelDate) params.set("date", travelDate);
-    if (passengers > 1) params.set("passengers", passengers.toString());
-
-    // PostHog: Track route search
-    trackEvent("route_searched", {
-      origin,
-      destination,
-      travel_date: travelDate,
-      passengers,
-    });
-
-    router.push(`/routes?${params.toString()}`);
-  };
 
   // Get featured routes (first 3 active routes)
   const featuredRoutes = useMemo(() => {
@@ -76,60 +51,43 @@ function HomeContent() {
           {/* Search Form */}
           <Card className="mb-6 sm:mb-8">
             <CardContent className="pt-4 sm:pt-6 p-4 sm:p-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-2">From</label>
-                  <Select
-                    value={origin}
-                    onChange={(e) => setOrigin(e.target.value)}
-                  >
-                    <option value="">Select origin</option>
-                    {origins.map((o) => (
-                      <option key={o} value={o}>{o}</option>
-                    ))}
-                  </Select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-2">To</label>
-                  <Select
-                    value={destination}
-                    onChange={(e) => setDestination(e.target.value)}
-                  >
-                    <option value="">Select destination</option>
-                    {destinations.map((d) => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </Select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-2">Travel Date</label>
-                  <Input
+              <Form action={searchRoutesAction} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                  <FormSelectField
+                    name="origin"
+                    label="From"
+                    required
+                    placeholder="Select origin"
+                    options={origins.map((o) => ({ value: o, label: o }))}
+                  />
+                  <FormSelectField
+                    name="destination"
+                    label="To"
+                    required
+                    placeholder="Select destination"
+                    options={destinations.map((d) => ({ value: d, label: d }))}
+                  />
+                  <FormInputField
+                    name="travelDate"
+                    label="Travel Date"
                     type="date"
-                    value={travelDate}
-                    onChange={(e) => setTravelDate(e.target.value)}
+                    defaultValue={format(new Date(), "yyyy-MM-dd")}
                     min={format(new Date(), "yyyy-MM-dd")}
                   />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-2">Passengers</label>
-                  <Input
+                  <FormInputField
+                    name="passengers"
+                    label="Passengers"
                     type="number"
                     min="1"
                     max="10"
-                    value={passengers}
-                    onChange={(e) => setPassengers(parseInt(e.target.value) || 1)}
+                    defaultValue="1"
                   />
                 </div>
-              </div>
-              <Button 
-                size="lg" 
-                className="w-full mt-4 min-h-[44px] sm:min-h-[48px]"
-                onClick={handleSearch}
-                disabled={!origin || !destination}
-              >
-                <Search className="h-4 w-4 mr-2" />
-                Search Routes
-              </Button>
+                <FormSubmitButton className="w-full min-h-[44px] sm:min-h-[48px]">
+                  <Search className="h-4 w-4 mr-2" />
+                  Search Routes
+                </FormSubmitButton>
+              </Form>
             </CardContent>
           </Card>
 

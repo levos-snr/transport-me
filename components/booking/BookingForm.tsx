@@ -1,16 +1,11 @@
 "use client";
 
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { bookingFormSchema, type BookingFormData } from "@/lib/validations";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Form, FormInputField, FormTextareaField, FormSelectField, FormCheckboxField, FormSubmitButton } from "@/components/forms/NextForm";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { User, Phone, Mail, AlertCircle, MessageSquare, Package, MapPin, Shield } from "lucide-react";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { bookingFormSchema, type BookingFormData } from "@/lib/validations";
+import { useActionState, useEffect } from "react";
+import { createBookingAction } from "@/app/actions/bookings";
 
 interface BookingFormProps {
   onSubmit: (data: BookingFormData) => void;
@@ -23,19 +18,13 @@ interface BookingFormProps {
 }
 
 export function BookingForm({ onSubmit, defaultValues, isLoading, route }: BookingFormProps) {
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-    setValue,
-    watch,
-  } = useForm<BookingFormData>({
-    resolver: zodResolver(bookingFormSchema),
-    defaultValues,
-  });
+  const [state, formAction] = useActionState(createBookingAction, null);
 
-  // Watch the insurance field to get its current value
-  const insuranceIncluded = watch("insuranceIncluded");
+  useEffect(() => {
+    if (state?.success && onSubmit) {
+      onSubmit(state.data);
+    }
+  }, [state, onSubmit]);
 
   return (
     <Card>
@@ -46,207 +35,136 @@ export function BookingForm({ onSubmit, defaultValues, isLoading, route }: Booki
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-2">
-              <User className="h-4 w-4 inline mr-2" />
-              Full Name
-            </label>
-            <Input
-              {...register("passengerName")}
-              placeholder="John Doe"
-              className={errors.passengerName ? "border-destructive" : ""}
-            />
-            {errors.passengerName && (
-              <p className="text-sm text-destructive mt-1">
-                {errors.passengerName.message}
-              </p>
-            )}
-          </div>
+        <Form action={formAction} className="space-y-4">
+          {state?.errors?._form && (
+            <div className="p-3 rounded-md bg-destructive/10 text-destructive text-sm">
+              {state.errors._form}
+            </div>
+          )}
+          <FormInputField
+            name="passengerName"
+            label="Full Name"
+            type="text"
+            required
+            icon={<User className="h-4 w-4" />}
+            placeholder="John Doe"
+            defaultValue={defaultValues?.passengerName}
+            error={state?.errors?.passengerName}
+          />
 
-          <div>
-            <label className="block text-sm font-medium mb-2">
-              <Phone className="h-4 w-4 inline mr-2" />
-              Phone Number
-            </label>
-            <Input
-              {...register("passengerPhone")}
-              placeholder="+254 712 345 678"
-              className={errors.passengerPhone ? "border-red-500" : ""}
-            />
-            {errors.passengerPhone && (
-              <p className="text-sm text-red-500 mt-1">
-                {errors.passengerPhone.message}
-              </p>
-            )}
-          </div>
+          <FormInputField
+            name="passengerPhone"
+            label="Phone Number"
+            type="tel"
+            required
+            icon={<Phone className="h-4 w-4" />}
+            placeholder="+254 712 345 678"
+            defaultValue={defaultValues?.passengerPhone}
+            error={state?.errors?.passengerPhone}
+          />
 
-          <div>
-            <label className="block text-sm font-medium mb-2">
-              <Mail className="h-4 w-4 inline mr-2" />
-              Email Address
-            </label>
-            <Input
-              {...register("passengerEmail")}
-              type="email"
-              placeholder="john@example.com"
-              className={errors.passengerEmail ? "border-red-500" : ""}
-            />
-            {errors.passengerEmail && (
-              <p className="text-sm text-red-500 mt-1">
-                {errors.passengerEmail.message}
-              </p>
-            )}
-          </div>
+          <FormInputField
+            name="passengerEmail"
+            label="Email Address"
+            type="email"
+            required
+            icon={<Mail className="h-4 w-4" />}
+            placeholder="john@example.com"
+            defaultValue={defaultValues?.passengerEmail}
+            error={state?.errors?.passengerEmail}
+          />
 
-          <div>
-            <label className="block text-sm font-medium mb-2">
-              <MessageSquare className="h-4 w-4 inline mr-2" />
-              Special Requests (Optional)
-            </label>
-            <Textarea
-              {...register("specialRequests")}
-              placeholder="Any special requirements or requests..."
-              rows={3}
-              className={errors.specialRequests ? "border-red-500" : ""}
-            />
-            {errors.specialRequests && (
-              <p className="text-sm text-red-500 mt-1">
-                {errors.specialRequests.message}
-              </p>
-            )}
-          </div>
+          <FormTextareaField
+            name="specialRequests"
+            label="Special Requests (Optional)"
+            icon={<MessageSquare className="h-4 w-4" />}
+            placeholder="Any special requirements or requests..."
+            rows={3}
+            defaultValue={defaultValues?.specialRequests}
+            error={state?.errors?.specialRequests}
+          />
 
-          {/* Luggage Type */}
-          <div>
-            <label className="block text-sm font-medium mb-2">
-              <Package className="h-4 w-4 inline mr-2" />
-              Luggage Type
-            </label>
-            <Select
-              onValueChange={(value) => setValue("luggageType", value as "standard" | "extra")}
-              defaultValue={defaultValues?.luggageType}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select luggage type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="standard">Standard (Included)</SelectItem>
-                <SelectItem value="extra">Extra Luggage (+KES 200)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <FormSelectField
+            name="luggageType"
+            label="Luggage Type"
+            icon={<Package className="h-4 w-4" />}
+            placeholder="Select luggage type"
+            options={[
+              { value: "standard", label: "Standard (Included)" },
+              { value: "extra", label: "Extra Luggage (+KES 200)" },
+            ]}
+            defaultValue={defaultValues?.luggageType}
+            error={state?.errors?.luggageType}
+          />
 
-          {/* Pickup Point */}
           {route?.pickupPoints && route.pickupPoints.length > 0 && (
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                <MapPin className="h-4 w-4 inline mr-2" />
-                Pickup Point
-              </label>
-              <Select
-                onValueChange={(value) => setValue("pickupPoint", value)}
-                defaultValue={defaultValues?.pickupPoint}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select pickup point" />
-                </SelectTrigger>
-                <SelectContent>
-                  {route.pickupPoints.map((point) => (
-                    <SelectItem key={point} value={point}>
-                      {point}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {/* Drop-off Point */}
-          {route?.dropOffPoints && route.dropOffPoints.length > 0 && (
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                <MapPin className="h-4 w-4 inline mr-2" />
-                Drop-off Point
-              </label>
-              <Select
-                onValueChange={(value) => setValue("dropOffPoint", value)}
-                defaultValue={defaultValues?.dropOffPoint}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select drop-off point" />
-                </SelectTrigger>
-                <SelectContent>
-                  {route.dropOffPoints.map((point) => (
-                    <SelectItem key={point} value={point}>
-                      {point}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {/* Travel Insurance */}
-          <div className="flex items-center space-x-2 p-4 border rounded-lg">
-            <Checkbox
-              id="insurance"
-              checked={insuranceIncluded}
-              onCheckedChange={(checked) => setValue("insuranceIncluded", !!checked)}
+            <FormSelectField
+              name="pickupPoint"
+              label="Pickup Point"
+              icon={<MapPin className="h-4 w-4" />}
+              placeholder="Select pickup point"
+              options={route.pickupPoints.map((point) => ({ value: point, label: point }))}
+              defaultValue={defaultValues?.pickupPoint}
+              error={state?.errors?.pickupPoint}
             />
-            <Label htmlFor="insurance" className="flex-1 cursor-pointer">
-              <div className="flex items-center gap-2">
-                <Shield className="h-4 w-4" />
-                <span>Add Travel Insurance (+KES 500)</span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Coverage for trip cancellation, medical emergencies, and baggage loss
-              </p>
-            </Label>
-          </div>
+          )}
+
+          {route?.dropOffPoints && route.dropOffPoints.length > 0 && (
+            <FormSelectField
+              name="dropOffPoint"
+              label="Drop-off Point"
+              icon={<MapPin className="h-4 w-4" />}
+              placeholder="Select drop-off point"
+              options={route.dropOffPoints.map((point) => ({ value: point, label: point }))}
+              defaultValue={defaultValues?.dropOffPoint}
+              error={state?.errors?.dropOffPoint}
+            />
+          )}
+
+          <FormCheckboxField
+            name="insuranceIncluded"
+            label="Add Travel Insurance (+KES 500)"
+            description="Coverage for trip cancellation, medical emergencies, and baggage loss"
+            defaultValue={defaultValues?.insuranceIncluded}
+            error={state?.errors?.insuranceIncluded}
+          />
 
           <div className="border-t pt-4">
             <h3 className="text-sm font-semibold mb-3">Emergency Contact (Optional)</h3>
             <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium mb-2">
-                  <User className="h-4 w-4 inline mr-2" />
-                  Emergency Contact Name
-                </label>
-                <Input
-                  {...register("emergencyContactName")}
-                  placeholder="Contact person name"
-                  className={errors.emergencyContactName ? "border-red-500" : ""}
-                />
-                {errors.emergencyContactName && (
-                  <p className="text-sm text-red-500 mt-1">
-                    {errors.emergencyContactName.message}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-2">
-                  <AlertCircle className="h-4 w-4 inline mr-2" />
-                  Emergency Contact Phone
-                </label>
-                <Input
-                  {...register("emergencyContactPhone")}
-                  placeholder="+254 712 345 678"
-                  className={errors.emergencyContactPhone ? "border-red-500" : ""}
-                />
-                {errors.emergencyContactPhone && (
-                  <p className="text-sm text-red-500 mt-1">
-                    {errors.emergencyContactPhone.message}
-                  </p>
-                )}
-              </div>
+              <FormInputField
+                name="emergencyContactName"
+                label="Emergency Contact Name"
+                type="text"
+                icon={<User className="h-4 w-4" />}
+                placeholder="Contact person name"
+                defaultValue={defaultValues?.emergencyContactName}
+                error={state?.errors?.emergencyContactName}
+              />
+              <FormInputField
+                name="emergencyContactPhone"
+                label="Emergency Contact Phone"
+                type="tel"
+                icon={<AlertCircle className="h-4 w-4" />}
+                placeholder="+254 712 345 678"
+                defaultValue={defaultValues?.emergencyContactPhone}
+                error={state?.errors?.emergencyContactPhone}
+              />
             </div>
           </div>
 
-          <Button type="submit" className="w-full" disabled={isLoading}>
-            {isLoading ? "Processing..." : "Continue to Payment"}
-          </Button>
-        </form>
+          {/* Hidden fields for required data */}
+          {defaultValues?.travelDate && (
+            <input type="hidden" name="travelDate" value={defaultValues.travelDate} />
+          )}
+          {defaultValues?.seatNumber && (
+            <input type="hidden" name="seatNumber" value={defaultValues.seatNumber} />
+          )}
+
+          <FormSubmitButton className="w-full min-h-[44px] sm:min-h-[48px]" disabled={isLoading}>
+            Continue to Payment
+          </FormSubmitButton>
+        </Form>
       </CardContent>
     </Card>
   );
