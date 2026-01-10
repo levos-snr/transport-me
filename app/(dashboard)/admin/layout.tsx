@@ -1,53 +1,63 @@
-"use client";
+"use client"
 
-import { ConvexProvider } from "convex/react";
-import { convex } from "@/lib/convex";
-import { useAuth } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
-import { useAuth as useAppAuth } from "@/hooks/useAuth";
+import type React from "react"
+
+import { ConvexProvider } from "convex/react"
+import { convex } from "@/lib/convex"
+import { useAuth } from "@clerk/nextjs"
+import { useRouter } from "next/navigation"
+import { useEffect } from "react"
+import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar"
+import { useAuth as useAppAuth } from "@/hooks/useAuth"
 
 export default function AdminLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: React.ReactNode
 }) {
-  const { isSignedIn, isLoaded } = useAuth();
-  const { isAdmin } = useAppAuth();
-  const router = useRouter();
+  const { isSignedIn, isLoaded } = useAuth()
+  const { isAdmin } = useAppAuth()
+  const router = useRouter()
 
   useEffect(() => {
     if (isLoaded && !isSignedIn) {
-      router.push("/sign-in");
+      router.push("/sign-in")
     } else if (isLoaded && isSignedIn && !isAdmin) {
-      router.push("/dashboard");
+      router.push("/dashboard")
     }
-  }, [isLoaded, isSignedIn, isAdmin, router]);
+  }, [isLoaded, isSignedIn, isAdmin, router])
 
   if (!isLoaded) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
       </div>
-    );
+    )
   }
 
   if (!isSignedIn || !isAdmin) {
-    return null;
+    return null
   }
 
   return (
     <ConvexProvider client={convex}>
-      <div className="flex h-screen overflow-hidden bg-background">
-        <DashboardSidebar />
-        <div className="flex-1 flex flex-col overflow-hidden w-full min-w-0">
-          <main className="flex-1 overflow-y-auto">
-            {children}
-          </main>
+      <div className="flex h-screen bg-background">
+        {/* Fixed Sidebar */}
+        <div className="hidden md:block md:w-56 lg:w-64 flex-shrink-0 h-screen overflow-y-auto fixed left-0 top-0 z-40">
+          <DashboardSidebar />
+        </div>
+
+        {/* Mobile Sidebar - overlaid */}
+        <div className="md:hidden">
+          <DashboardSidebar />
+        </div>
+
+        {/* Main Content Area */}
+        <div className="flex-1 flex flex-col w-full md:ml-56 lg:ml-64">
+          {/* Scrollable Content Area */}
+          <main className="flex-1 overflow-y-auto overflow-x-hidden w-full pb-8">{children}</main>
         </div>
       </div>
     </ConvexProvider>
-  );
+  )
 }
-
