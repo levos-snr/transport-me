@@ -1,14 +1,27 @@
-"use client";
+"use client"
 
-import Link from "next/link";
-import { useUser } from "@clerk/nextjs";
-import { usePathname } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Bus, Menu, X, Shield, Users, User, LogOut, Settings, LayoutDashboard, Heart, Gift, ChevronRight, Home } from "lucide-react";
-import { useState } from "react";
-import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
-import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { useAuth } from "@/hooks/useAuth";
+import Link from "next/link"
+import { useUser } from "@clerk/nextjs"
+import { usePathname } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import {
+  Bus,
+  Menu,
+  X,
+  Shield,
+  Users,
+  User,
+  LogOut,
+  Settings,
+  LayoutDashboard,
+  Heart,
+  Gift,
+  ChevronRight,
+} from "lucide-react"
+import { useState } from "react"
+import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher"
+import { NotificationBell } from "@/components/notifications/NotificationBell"
+import { useAuth } from "@/hooks/useAuth"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,75 +29,76 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { cn } from "@/lib/utils";
+} from "@/components/ui/dropdown-menu"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { cn } from "@/lib/utils"
 
 interface HeaderProps {
-  showAuth?: boolean;
+  showAuth?: boolean
 }
 
 function HeaderContent({ showAuth = true }: HeaderProps) {
-  const { isSignedIn, user } = useUser();
-  const { isAdmin, isStaff, userProfile } = useAuth();
-  const pathname = usePathname();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  
+  const { isSignedIn, user } = useUser()
+  const { isAdmin, isStaff, userProfile } = useAuth()
+  const pathname = usePathname()
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
   // Determine if we're on a dashboard page (hide header nav links on dashboard)
-  const isDashboardPage = pathname?.startsWith("/dashboard") || 
-                          pathname?.startsWith("/admin") || 
-                          pathname?.startsWith("/staff");
-  
+  const isDashboardPage =
+    pathname?.startsWith("/dashboard") || pathname?.startsWith("/admin") || pathname?.startsWith("/staff")
+
   // Get user initials for avatar
-  const userInitials = user?.firstName?.[0] || user?.emailAddresses?.[0]?.emailAddress?.[0]?.toUpperCase() || "U";
-  const userName = user?.firstName || user?.emailAddresses?.[0]?.emailAddress || "User";
+  const userInitials = user?.firstName?.[0] || user?.emailAddresses?.[0]?.emailAddress?.[0]?.toUpperCase() || "U"
+  const userName = user?.firstName || user?.emailAddresses?.[0]?.emailAddress || "User"
 
   // Generate breadcrumbs
   const getBreadcrumbs = () => {
-    if (!pathname) return [];
-    const segments = pathname.split("/").filter(Boolean);
-    const breadcrumbs = [{ label: "Home", href: "/" }];
-    
+    if (!pathname) return []
+    const segments = pathname.split("/").filter(Boolean)
+    const breadcrumbs = [{ label: "Home", href: "/" }]
+
     // Map common segments to better labels
     const labelMap: Record<string, string> = {
-      "dashboard": "Dashboard",
-      "bookings": "My Bookings",
-      "profile": "Profile",
-      "settings": "Settings",
+      dashboard: "Dashboard",
+      bookings: "My Bookings",
+      profile: "Profile",
+      settings: "Settings",
       "saved-routes": "Saved Routes",
-      "loyalty": "Loyalty Points",
-      "admin": "Admin",
-      "staff": "Staff",
-      "routes": "Routes",
-      "vehicles": "Vehicles",
-      "schedules": "Schedules",
-      "reports": "Reports",
-      "analytics": "Analytics",
-      "revenue": "Revenue",
-      "system": "System Settings",
-    };
-    
-    let currentPath = "";
+      loyalty: "Loyalty Points",
+      admin: "Admin",
+      staff: "Staff",
+      routes: "Routes",
+      vehicles: "Vehicles",
+      schedules: "Schedules",
+      reports: "Reports",
+      analytics: "Analytics",
+      revenue: "Revenue",
+      system: "System Settings",
+    }
+
+    let currentPath = ""
     segments.forEach((segment, index) => {
-      currentPath += `/${segment}`;
+      currentPath += `/${segment}`
       // Skip numeric IDs and common params
       if (!/^\d+$/.test(segment) && !["edit", "receipt", "invite"].includes(segment)) {
-        const label = labelMap[segment] || segment
-          .split("-")
-          .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-          .join(" ");
-        breadcrumbs.push({ label, href: currentPath });
+        const label =
+          labelMap[segment] ||
+          segment
+            .split("-")
+            .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+            .join(" ")
+        breadcrumbs.push({ label, href: currentPath })
       }
-    });
-    
-    return breadcrumbs;
-  };
+    })
 
-  const breadcrumbs = getBreadcrumbs();
-  const showBreadcrumbs = isDashboardPage && breadcrumbs.length > 1;
+    return breadcrumbs
+  }
+
+  const breadcrumbs = getBreadcrumbs()
+  const showBreadcrumbs = isDashboardPage && breadcrumbs.length > 1
 
   return (
-    <header className="border-b border-border bg-card sticky top-0 z-50 backdrop-blur-sm bg-opacity-95">
+    <header className="border-b border-border bg-card sticky top-0 z-40 backdrop-blur-sm bg-opacity-95">
       <nav className="container mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
         <div className="flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
@@ -94,7 +108,7 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                 Kitui Travellers
               </span>
             </Link>
-            
+
             {/* Breadcrumbs for dashboard pages */}
             {showBreadcrumbs && (
               <div className="hidden lg:flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground overflow-x-auto">
@@ -104,10 +118,7 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                     {index === breadcrumbs.length - 1 ? (
                       <span className="text-foreground font-medium whitespace-nowrap">{crumb.label}</span>
                     ) : (
-                      <Link 
-                        href={crumb.href} 
-                        className="hover:text-foreground transition-colors whitespace-nowrap"
-                      >
+                      <Link href={crumb.href} className="hover:text-foreground transition-colors whitespace-nowrap">
                         {crumb.label}
                       </Link>
                     )}
@@ -122,34 +133,22 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
             {!isDashboardPage && (
               <>
                 <Link href="/routes">
-                  <Button 
-                    variant="ghost" 
-                    className={cn(pathname === "/routes" && "bg-accent")}
-                  >
+                  <Button variant="ghost" className={cn(pathname === "/routes" && "bg-accent")}>
                     Routes
                   </Button>
                 </Link>
                 <Link href="/about">
-                  <Button 
-                    variant="ghost"
-                    className={cn(pathname === "/about" && "bg-accent")}
-                  >
+                  <Button variant="ghost" className={cn(pathname === "/about" && "bg-accent")}>
                     About
                   </Button>
                 </Link>
                 <Link href="/contact">
-                  <Button 
-                    variant="ghost"
-                    className={cn(pathname === "/contact" && "bg-accent")}
-                  >
+                  <Button variant="ghost" className={cn(pathname === "/contact" && "bg-accent")}>
                     Contact
                   </Button>
                 </Link>
                 <Link href="/faq">
-                  <Button 
-                    variant="ghost"
-                    className={cn(pathname === "/faq" && "bg-accent")}
-                  >
+                  <Button variant="ghost" className={cn(pathname === "/faq" && "bg-accent")}>
                     FAQ
                   </Button>
                 </Link>
@@ -191,8 +190,8 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" className="relative h-9 w-9 sm:h-10 sm:w-10 rounded-full p-0">
                           <Avatar className="h-9 w-9 sm:h-10 sm:w-10">
-                            <AvatarImage 
-                              src={user?.imageUrl} 
+                            <AvatarImage
+                              src={user?.imageUrl || "/placeholder.svg"}
                               alt={userName}
                               className="object-cover"
                             />
@@ -304,23 +303,31 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
             {!isDashboardPage && (
               <>
                 <Link href="/routes" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">Routes</Button>
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">
+                    Routes
+                  </Button>
                 </Link>
                 <Link href="/about" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">About</Button>
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">
+                    About
+                  </Button>
                 </Link>
                 <Link href="/contact" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">Contact</Button>
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">
+                    Contact
+                  </Button>
                 </Link>
                 <Link href="/faq" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">FAQ</Button>
+                  <Button variant="ghost" className="w-full justify-start min-h-[44px]">
+                    FAQ
+                  </Button>
                 </Link>
               </>
             )}
             {showAuth && isSignedIn && (
               <>
                 <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" className="w-full justify-start min-h-[44px]">
+                  <Button variant="outline" className="w-full justify-start min-h-[44px] bg-transparent">
                     <LayoutDashboard className="h-4 w-4 mr-2" />
                     Dashboard
                   </Button>
@@ -345,7 +352,7 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                 </Link>
                 {isAdmin && (
                   <Link href="/admin" onClick={() => setMobileMenuOpen(false)}>
-                    <Button variant="outline" className="w-full justify-start min-h-[44px]">
+                    <Button variant="outline" className="w-full justify-start min-h-[44px] bg-transparent">
                       <Shield className="h-4 w-4 mr-2" />
                       Admin Dashboard
                     </Button>
@@ -353,7 +360,7 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
                 )}
                 {isStaff && (
                   <Link href="/staff" onClick={() => setMobileMenuOpen(false)}>
-                    <Button variant="outline" className="w-full justify-start min-h-[44px]">
+                    <Button variant="outline" className="w-full justify-start min-h-[44px] bg-transparent">
                       <Users className="h-4 w-4 mr-2" />
                       Staff Dashboard
                     </Button>
@@ -370,7 +377,9 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
             {showAuth && !isSignedIn && (
               <>
                 <Link href="/sign-in" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" className="w-full min-h-[44px]">Sign In</Button>
+                  <Button variant="outline" className="w-full min-h-[44px] bg-transparent">
+                    Sign In
+                  </Button>
                 </Link>
                 <Link href="/sign-up" onClick={() => setMobileMenuOpen(false)}>
                   <Button className="w-full min-h-[44px]">Sign Up</Button>
@@ -381,9 +390,9 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
         )}
       </nav>
     </header>
-  );
+  )
 }
 
 export function Header({ showAuth = true }: HeaderProps) {
-  return <HeaderContent showAuth={showAuth} />;
+  return <HeaderContent showAuth={showAuth} />
 }

@@ -8,6 +8,7 @@ import { useAuth } from "@clerk/nextjs"
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar"
+import { Header } from "@/components/layout/Header"
 
 export default function DashboardLayout({
   children,
@@ -37,9 +38,11 @@ export default function DashboardLayout({
 
   return (
     <ConvexProvider client={convex}>
-      <div className="flex h-screen bg-background">
+      <Header showAuth={false} />
+
+      <div className="flex h-[calc(100vh-var(--header-height,64px))] bg-background">
         {/* Fixed Sidebar */}
-        <div className="hidden md:block md:w-56 lg:w-64 flex-shrink-0 h-screen overflow-y-auto fixed left-0 top-0 z-40">
+        <div className="hidden md:block md:w-56 lg:w-64 flex-shrink-0 h-full overflow-y-auto fixed left-0 top-16 md:top-20 z-40">
           <DashboardSidebar />
         </div>
 
