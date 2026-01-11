@@ -112,12 +112,6 @@ export function DashboardSidebar() {
 
   const SidebarContent = () => (
     <>
-      {/* Logo */}
-      <div className="flex h-14 sm:h-16 items-center gap-2 border-b border-sidebar-border px-4 sm:px-6">
-        <Bus className="h-5 w-5 sm:h-6 sm:w-6 text-sidebar-primary flex-shrink-0" />
-        <span className="text-base sm:text-lg font-bold text-sidebar-foreground truncate">Kitui Travellers</span>
-      </div>
-
       {/* Navigation */}
       <nav className="flex-1 space-y-1 p-2 sm:p-4 overflow-y-auto">
         {navItems.map((item) => {

@@ -109,7 +109,6 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
               </span>
             </Link>
 
-            {/* Breadcrumbs for dashboard pages */}
             {showBreadcrumbs && (
               <div className="hidden lg:flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground overflow-x-auto">
                 {breadcrumbs.map((crumb, index) => (
