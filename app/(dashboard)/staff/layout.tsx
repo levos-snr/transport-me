@@ -42,24 +42,23 @@ export default function StaffLayout({
 
   return (
     <ConvexProvider client={convex}>
-      <div className="flex flex-col h-screen">
+      <div className="relative h-screen bg-background">
         <Header showAuth={false} />
 
-        <div className="flex flex-1 overflow-hidden">
-          {/* Fixed Sidebar - doesn't scroll */}
-          <div className="hidden md:block flex-shrink-0 overflow-y-auto bg-sidebar border-r border-sidebar-border">
+        {/* Main content area with header offset */}
+        <div className="flex h-[calc(100vh-64px)] mt-16">
+          <aside className="hidden md:flex w-56 lg:w-64 flex-shrink-0 border-r border-sidebar-border bg-sidebar overflow-y-auto">
             <DashboardSidebar />
-          </div>
+          </aside>
 
-          {/* Mobile Sidebar - overlay */}
-          <div className="md:hidden">
-            <DashboardSidebar />
-          </div>
-
-          {/* Scrollable Content Area - only this scrolls */}
           <main className="flex-1 overflow-y-auto overflow-x-hidden">
             <div className="p-4 sm:p-6 lg:p-8">{children}</div>
           </main>
+        </div>
+
+        {/* Mobile menu - sidebar overlay */}
+        <div className="md:hidden">
+          <DashboardSidebar />
         </div>
       </div>
     </ConvexProvider>

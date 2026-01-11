@@ -98,9 +98,9 @@ function HeaderContent({ showAuth = true }: HeaderProps) {
   const showBreadcrumbs = isDashboardPage && breadcrumbs.length > 1
 
   return (
-    <header className="border-b border-border bg-card sticky top-0 z-40 backdrop-blur-sm bg-opacity-95">
-      <nav className="container mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
-        <div className="flex items-center justify-between gap-2 sm:gap-4">
+    <header className="fixed top-0 left-0 right-0 z-50 border-b border-border bg-card/95 backdrop-blur-md supports-[backdrop-filter]:bg-card/60 h-16">
+      <nav className="container mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 h-full flex items-center">
+        <div className="flex items-center justify-between gap-2 sm:gap-4 w-full">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
             <Link href="/" className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <Bus className="h-5 w-5 sm:h-6 sm:w-6 text-primary flex-shrink-0" />
