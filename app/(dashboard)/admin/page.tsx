@@ -7,7 +7,7 @@ import { convex } from "@/lib/convex"
 import { EnhancedStatsCard } from "@/components/dashboard/EnhancedStatsCard"
 import { ModernCard } from "@/components/dashboard/ModernCard"
 import { Button } from "@/components/ui/button"
-import { Calendar, Route, Users, TrendingUp, Shield, Settings, Database } from "lucide-react"
+import { Calendar, Route, Users, TrendingUp, Shield, Settings, Database, Sparkles, ArrowRight } from "lucide-react"
 import Link from "next/link"
 import { ViewSwitcher } from "@/components/admin/ViewSwitcher"
 
@@ -26,16 +26,31 @@ function AdminDashboardContent() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 max-w-7xl 2xl:max-w-[1920px]">
-        {/* Header - improved responsive layout */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sm:gap-6 mb-6 sm:mb-8">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent break-words">
+    <div className="bg-gradient-to-b from-background via-background to-accent/5 min-h-screen w-full">
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute -top-40 -right-40 w-80 h-80 bg-primary/10 rounded-full blur-3xl animate-pulse"></div>
+        <div
+          className="absolute top-20 -left-32 w-64 h-64 bg-accent/5 rounded-full blur-3xl animate-pulse"
+          style={{ animationDelay: "2s" }}
+        ></div>
+      </div>
+
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 max-w-7xl 2xl:max-w-[1920px] relative z-10">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-6 sm:gap-8 mb-8 sm:mb-12 lg:mb-16">
+          <div className="flex-1">
+            <div className="flex items-center gap-2 mb-3 sm:mb-4">
+              <div className="p-2 bg-primary/20 rounded-lg">
+                <Sparkles className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
+              </div>
+              <span className="text-xs sm:text-sm font-semibold text-primary uppercase tracking-wider">
+                System Control
+              </span>
+            </div>
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-bold bg-gradient-to-br from-foreground to-foreground/60 bg-clip-text text-transparent mb-2 sm:mb-3 leading-tight">
               Admin Dashboard
             </h1>
-            <p className="text-muted-foreground mt-1 sm:mt-2 text-sm sm:text-base lg:text-lg">
-              Manage your transport system
+            <p className="text-base sm:text-lg text-muted-foreground max-w-2xl">
+              Manage your transport system, track revenue, and control all operations seamlessly.
             </p>
           </div>
           <div className="flex-shrink-0">
@@ -43,8 +58,7 @@ function AdminDashboardContent() {
           </div>
         </div>
 
-        {/* Stats Grid - responsive 5-column grid that adapts to mobile */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 lg:gap-6 mb-6 sm:mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-5 lg:gap-6 mb-10 sm:mb-14 lg:mb-16">
           <EnhancedStatsCard
             title="Total Bookings"
             value={stats.totalCalendar}
@@ -88,31 +102,40 @@ function AdminDashboardContent() {
           />
         </div>
 
-        {/* Quick Actions - improved 3-column responsive layout with consistent heights */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
           <ModernCard
             title="System Management"
+            description="Control and configure system settings"
             headerPattern="purple"
             action={<Settings className="h-5 w-5 text-white" />}
-            className="h-full lg:min-h-[280px]"
+            className="h-full min-h-[300px] flex flex-col"
           >
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2 flex-1 justify-center">
               <Link href="/admin/staff">
-                <Button className="w-full justify-start">
-                  <Users className="h-4 w-4 mr-2" />
-                  Manage Staff
+                <Button className="w-full justify-between group hover:bg-primary/90">
+                  <span className="flex items-center gap-2">
+                    <Users className="h-4 w-4" />
+                    Manage Staff
+                  </span>
+                  <ArrowRight className="h-4 w-4 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </Button>
               </Link>
               <Link href="/admin/system">
-                <Button className="w-full justify-start bg-transparent" variant="outline">
-                  <Shield className="h-4 w-4 mr-2" />
-                  System Settings
+                <Button className="w-full justify-between bg-transparent hover:bg-muted/50 group" variant="outline">
+                  <span className="flex items-center gap-2">
+                    <Shield className="h-4 w-4" />
+                    System Settings
+                  </span>
+                  <ArrowRight className="h-4 w-4 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </Button>
               </Link>
               <Link href="/admin/seed-routes">
-                <Button className="w-full justify-start bg-transparent" variant="outline">
-                  <Database className="h-4 w-4 mr-2" />
-                  Seed Routes
+                <Button className="w-full justify-between bg-transparent hover:bg-muted/50 group" variant="outline">
+                  <span className="flex items-center gap-2">
+                    <Database className="h-4 w-4" />
+                    Seed Routes
+                  </span>
+                  <ArrowRight className="h-4 w-4 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </Button>
               </Link>
             </div>
@@ -120,30 +143,42 @@ function AdminDashboardContent() {
 
           <ModernCard
             title="Route Management"
+            description="Manage all active routes"
             headerPattern="blue"
             action={<Route className="h-5 w-5 text-white" />}
-            className="h-full lg:min-h-[280px]"
+            className="h-full min-h-[300px] flex flex-col"
           >
-            <Link href="/staff/routes">
-              <Button className="w-full justify-start bg-transparent" variant="outline">
-                <Route className="h-4 w-4 mr-2" />
-                Manage Routes
-              </Button>
-            </Link>
+            <div className="flex-1 flex flex-col justify-center">
+              <Link href="/staff/routes">
+                <Button className="w-full justify-between group hover:bg-primary/90">
+                  <span className="flex items-center gap-2">
+                    <Route className="h-4 w-4" />
+                    Manage Routes
+                  </span>
+                  <ArrowRight className="h-4 w-4 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </Button>
+              </Link>
+            </div>
           </ModernCard>
 
           <ModernCard
             title="Booking Management"
+            description="Monitor all bookings"
             headerPattern="green"
             action={<Calendar className="h-5 w-5 text-white" />}
-            className="h-full lg:min-h-[280px]"
+            className="h-full min-h-[300px] flex flex-col"
           >
-            <Link href="/staff/bookings">
-              <Button className="w-full justify-start bg-transparent" variant="outline">
-                <Calendar className="h-4 w-4 mr-2" />
-                View All Bookings
-              </Button>
-            </Link>
+            <div className="flex-1 flex flex-col justify-center">
+              <Link href="/staff/bookings">
+                <Button className="w-full justify-between group hover:bg-primary/90">
+                  <span className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4" />
+                    View All Bookings
+                  </span>
+                  <ArrowRight className="h-4 w-4 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </Button>
+              </Link>
+            </div>
           </ModernCard>
         </div>
       </div>
