@@ -84,4 +84,3 @@ export function NotificationList({ notifications, onClose }: NotificationListPro
     </div>
   );
 }
-

@@ -328,4 +328,3 @@ function VehiclesContent() {
 export default function VehiclesPage() {
   return <VehiclesContent />;
 }
-

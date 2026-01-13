@@ -59,4 +59,3 @@ export function RevenueChart({ days = 30 }: RevenueChartProps) {
     </Card>
   );
 }
-

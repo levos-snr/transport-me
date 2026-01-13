@@ -98,4 +98,3 @@ export default function ReceiptPage({
   const { bookingId } = use(params);
   return <ReceiptPageContent bookingId={bookingId} />;
 }
-

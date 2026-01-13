@@ -131,4 +131,3 @@ function ManageStaffContent() {
 export default function ManageStaffPage() {
   return <ManageStaffContent />;
 }
-

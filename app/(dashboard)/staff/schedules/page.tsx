@@ -258,4 +258,3 @@ function SchedulesContent() {
 export default function SchedulesPage() {
   return <SchedulesContent />;
 }
-

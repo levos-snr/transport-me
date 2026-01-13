@@ -145,4 +145,3 @@ export function MultiPassengerForm({ numberOfSeats, onSubmit, isLoading }: Multi
     </Card>
   );
 }
-

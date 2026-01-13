@@ -82,4 +82,3 @@ export function ReviewList({ reviews, showUserInfo = false }: ReviewListProps) {
     </div>
   );
 }
-

@@ -99,4 +99,3 @@ function AnalyticsContent() {
 export default function AnalyticsPage() {
   return <AnalyticsContent />;
 }
-
