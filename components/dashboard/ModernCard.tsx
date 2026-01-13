@@ -1,16 +1,16 @@
-"use client";
+"use client"
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
-import { ReactNode } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { cn } from "@/lib/utils"
+import type { ReactNode } from "react"
 
 interface ModernCardProps {
-  title?: string;
-  description?: string;
-  children: ReactNode;
-  className?: string;
-  headerPattern?: "purple" | "blue" | "green" | "orange" | "red" | "none";
-  action?: ReactNode;
+  title?: string
+  description?: string
+  children: ReactNode
+  className?: string
+  headerPattern?: "purple" | "blue" | "green" | "orange" | "red" | "none"
+  action?: ReactNode
 }
 
 const headerPatterns = {
@@ -20,9 +20,10 @@ const headerPatterns = {
   orange: "bg-gradient-to-br from-orange-400 via-orange-500 to-orange-600",
   red: "bg-gradient-to-br from-red-400 via-red-500 to-red-600",
   none: "",
-};
+}
 
-const patternSvg = "data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E";
+const patternSvg =
+  "data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fillRule='evenodd'%3E%3Cg fill='%23ffffff' fillOpacity='0.1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"
 
 export function ModernCard({
   title,
@@ -33,14 +34,14 @@ export function ModernCard({
   action,
 }: ModernCardProps) {
   return (
-    <Card className={cn("overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300", className)}>
+    <Card
+      className={cn(
+        "overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 h-full flex flex-col",
+        className,
+      )}
+    >
       {headerPattern !== "none" && (
-        <div
-          className={cn(
-            "h-24 relative",
-            headerPatterns[headerPattern]
-          )}
-        >
+        <div className={cn("h-20 sm:h-24 relative flex-shrink-0", headerPatterns[headerPattern])}>
           <div
             className="absolute inset-0 opacity-20"
             style={{
@@ -49,37 +50,32 @@ export function ModernCard({
             }}
           />
           {(title || action) && (
-            <div className="relative h-full flex items-center justify-between px-6">
+            <div className="relative h-full flex items-center justify-between px-4 sm:px-6 gap-3">
               {title && (
-                <div>
-                  <h3 className="text-lg font-bold text-white">{title}</h3>
-                  {description && (
-                    <p className="text-sm text-white/80 mt-1">{description}</p>
-                  )}
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-base sm:text-lg font-bold text-white truncate">{title}</h3>
+                  {description && <p className="text-xs sm:text-sm text-white/80 mt-1 truncate">{description}</p>}
                 </div>
               )}
-              {action && <div className="text-white">{action}</div>}
+              {action && <div className="text-white flex-shrink-0">{action}</div>}
             </div>
           )}
         </div>
       )}
-      
+
       {headerPattern === "none" && (title || description) && (
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              {title && <CardTitle>{title}</CardTitle>}
-              {description && <CardDescription>{description}</CardDescription>}
+        <CardHeader className="pb-3 sm:pb-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              {title && <CardTitle className="text-base sm:text-lg">{title}</CardTitle>}
+              {description && <CardDescription className="text-xs sm:text-sm">{description}</CardDescription>}
             </div>
-            {action && <div>{action}</div>}
+            {action && <div className="flex-shrink-0">{action}</div>}
           </div>
         </CardHeader>
       )}
-      
-      <CardContent className={cn(headerPattern !== "none" && !title ? "pt-6" : "")}>
-        {children}
-      </CardContent>
-    </Card>
-  );
-}
 
+      <CardContent className={cn("flex-1", headerPattern !== "none" && !title ? "pt-6" : "")}>{children}</CardContent>
+    </Card>
+  )
+}

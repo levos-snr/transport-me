@@ -181,4 +181,3 @@ function RevenueContent() {
 export default function RevenuePage() {
   return <RevenueContent />;
 }
-

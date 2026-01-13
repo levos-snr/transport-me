@@ -189,4 +189,3 @@ export function BookingConfirmation({ booking, route, schedule }: BookingConfirm
     </div>
   );
 }
-

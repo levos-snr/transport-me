@@ -304,4 +304,3 @@ function ManageCalendarContent() {
 export default function ManageCalendarPage() {
   return <ManageCalendarContent />;
 }
-

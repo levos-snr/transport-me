@@ -45,13 +45,13 @@ export function BookingDetailCard({
   }
 
   return (
-    <Card className="h-full shadow-lg hover:shadow-xl transition-all duration-300 flex flex-col">
+    <Card className="h-full min-h-[380px] shadow-lg hover:shadow-xl transition-all duration-300 flex flex-col">
       <CardHeader className="pb-3 sm:pb-4">
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3">
           <div className="min-w-0 flex-1">
-            <CardTitle className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-base sm:text-lg break-words">
-              <span>Booking Code:</span>
-              <span className="font-mono text-sm sm:text-base">{booking.bookingCode}</span>
+            <CardTitle className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-sm sm:text-base break-words">
+              <span className="text-xs sm:text-sm text-muted-foreground">Code:</span>
+              <span className="font-mono text-xs sm:text-sm">{booking.bookingCode}</span>
             </CardTitle>
             {route && (
               <CardDescription className="mt-1 text-xs sm:text-sm">
@@ -60,7 +60,7 @@ export function BookingDetailCard({
             )}
           </div>
           <span
-            className={`px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap flex-shrink-0 ${getStatusColor(booking.status)}`}
+            className={`px-2.5 sm:px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap flex-shrink-0 ${getStatusColor(booking.status)}`}
           >
             {booking.status.charAt(0).toUpperCase() + booking.status.slice(1)}
           </span>
@@ -68,50 +68,47 @@ export function BookingDetailCard({
       </CardHeader>
 
       <CardContent className="flex-1 flex flex-col">
-        <div className="space-y-3 sm:space-y-4 flex-1">
-          {/* Route Information */}
+        <div className="space-y-2 sm:space-y-3 flex-1">
           {route && (
-            <div className="flex items-start gap-2 p-2 sm:p-3 bg-muted/50 rounded-lg">
+            <div className="flex items-start gap-2 p-2.5 sm:p-3 bg-muted/50 rounded-lg">
               <MapPin className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
-                <p className="font-semibold text-sm sm:text-base break-words">
+                <p className="font-semibold text-xs sm:text-sm break-words">
                   {route.origin} → {route.destination}
                 </p>
-                <p className="text-xs sm:text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {route.distance} km • {route.duration} min
                 </p>
               </div>
             </div>
           )}
 
-          {/* Passenger Information */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
-            <div className="flex items-start gap-2 p-2 sm:p-3 bg-muted/50 rounded-lg">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
+            <div className="flex items-start gap-2 p-2.5 sm:p-3 bg-muted/50 rounded-lg">
               <User className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Passenger</p>
-                <p className="font-semibold text-sm break-words">{booking.passengerName}</p>
+                <p className="font-semibold text-xs sm:text-sm break-words">{booking.passengerName}</p>
               </div>
             </div>
-            <div className="flex items-start gap-2 p-2 sm:p-3 bg-muted/50 rounded-lg">
+            <div className="flex items-start gap-2 p-2.5 sm:p-3 bg-muted/50 rounded-lg">
               <Phone className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Phone</p>
-                <p className="font-semibold text-sm">{booking.passengerPhone}</p>
+                <p className="font-semibold text-xs sm:text-sm truncate">{booking.passengerPhone}</p>
               </div>
             </div>
           </div>
 
-          {/* Payment Information */}
-          <div className="flex items-center justify-between border-t pt-3 sm:pt-4 mt-3 sm:mt-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-t pt-2.5 sm:pt-3 mt-2.5 sm:mt-3">
             <div className="flex items-center gap-2">
               <CreditCard className="h-4 w-4 text-muted-foreground flex-shrink-0" />
               <div>
                 <p className="text-xs text-muted-foreground">Amount</p>
-                <p className="font-semibold text-sm sm:text-base">KES {booking.amount.toLocaleString()}</p>
+                <p className="font-semibold text-xs sm:text-sm">KES {booking.amount.toLocaleString()}</p>
               </div>
             </div>
-            <div className="text-right">
+            <div className="text-left sm:text-right">
               <p className="text-xs text-muted-foreground">Payment</p>
               <p
                 className={`font-semibold text-xs sm:text-sm ${
@@ -126,42 +123,39 @@ export function BookingDetailCard({
               </p>
             </div>
           </div>
-
-          {/* Actions */}
-          {showActions && (
-            <div className="flex flex-wrap gap-2 pt-3 sm:pt-4 border-t mt-auto">
-              {canEdit && onEdit && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={onEdit}
-                  className="flex-1 min-w-[80px] text-xs sm:text-sm h-8 sm:h-9 bg-transparent"
-                >
-                  <Edit className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
-                  <span className="hidden sm:inline">Edit</span>
-                  <span className="sm:hidden">Edit</span>
-                </Button>
-              )}
-              {canEdit && onCancel && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={onCancel}
-                  className="flex-1 min-w-[80px] text-xs sm:text-sm h-8 sm:h-9"
-                >
-                  <X className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
-                  <span className="hidden sm:inline">Cancel</span>
-                  <span className="sm:hidden">X</span>
-                </Button>
-              )}
-              <Link href={`/dashboard/bookings/${booking._id}`} className="flex-1 min-w-[80px]">
-                <Button variant="outline" size="sm" className="w-full text-xs sm:text-sm h-8 sm:h-9 bg-transparent">
-                  View
-                </Button>
-              </Link>
-            </div>
-          )}
         </div>
+
+        {showActions && (
+          <div className="flex flex-wrap gap-2 pt-3 sm:pt-4 border-t mt-auto">
+            {canEdit && onEdit && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onEdit}
+                className="flex-1 min-w-[70px] text-xs sm:text-sm h-8 sm:h-9 bg-transparent"
+              >
+                <Edit className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
+                <span>Edit</span>
+              </Button>
+            )}
+            {canEdit && onCancel && (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={onCancel}
+                className="flex-1 min-w-[70px] text-xs sm:text-sm h-8 sm:h-9"
+              >
+                <X className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
+                <span>Cancel</span>
+              </Button>
+            )}
+            <Link href={`/dashboard/bookings/${booking._id}`} className="flex-1 min-w-[70px]">
+              <Button variant="outline" size="sm" className="w-full text-xs sm:text-sm h-8 sm:h-9 bg-transparent">
+                View
+              </Button>
+            </Link>
+          </div>
+        )}
       </CardContent>
     </Card>
   )

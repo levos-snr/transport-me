@@ -61,4 +61,3 @@ export function QRCode({ bookingCode, size = 200 }: QRCodeProps) {
     </Card>
   );
 }
-

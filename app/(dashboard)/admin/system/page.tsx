@@ -184,4 +184,3 @@ function SystemManagementContent() {
 export default function SystemManagementPage() {
   return <SystemManagementContent />;
 }
-

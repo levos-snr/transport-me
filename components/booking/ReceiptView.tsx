@@ -107,4 +107,3 @@ export function ReceiptView({ booking, route, schedule, payment }: ReceiptViewPr
     </Card>
   );
 }
-

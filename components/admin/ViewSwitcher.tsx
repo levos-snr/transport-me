@@ -127,4 +127,3 @@ export function useViewMode(): ViewMode {
 
   return viewMode;
 }
-
