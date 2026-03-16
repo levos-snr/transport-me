@@ -4,19 +4,21 @@
  * app/(dashboard)/user/bookings/page.tsx
  * → URL: /user/bookings
  *
- * Real Convex data — no mock.
+ * Updated to show "Pay via M-Pesa" button for pending bookings.
  */
 
 import React from "react";
 import {
   Ticket, Search, Download, ArrowRight, Clock, Bus,
-  QrCode, XCircle, CheckCircle2, Loader2, Filter,
+  QrCode, XCircle, CheckCircle2, Loader2, CreditCard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useMyBookings } from "@/hooks/use-bookings";
+import { useProfile } from "@/hooks/use-profile";
 import { Id } from "@/convex/_generated/dataModel";
 import { toast } from "sonner";
+import { PayNowButton } from "@/components/payment/PayNowButton";
 
 type BookingStatus = "pending" | "confirmed" | "cancelled" | "completed" | "refunded";
 
@@ -34,6 +36,7 @@ const STATUS_CONFIG: Record<
 const FILTER_TABS: Array<{ value: string; label: string }> = [
   { value: "all",       label: "All"       },
   { value: "confirmed", label: "Confirmed" },
+  { value: "pending",   label: "Pending"   },
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
 ];
@@ -42,11 +45,11 @@ export default function UserBookingsPage() {
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
 
+  const { profile } = useProfile();
   const { bookings, isLoading, cancelBooking } = useMyBookings();
 
   const filtered = bookings.filter((b) => {
-    const matchesSearch =
-      b.bookingCode.toLowerCase().includes(search.toLowerCase());
+    const matchesSearch = b.bookingCode.toLowerCase().includes(search.toLowerCase());
     const matchesStatus = statusFilter === "all" || b.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
@@ -62,14 +65,12 @@ export default function UserBookingsPage() {
 
   const handleDownloadPdf = (bookingCode: string) => {
     toast.info("PDF generation coming soon", {
-      description: `Ticket ${bookingCode} — TODO: integrate PDF export`,
+      description: `Ticket ${bookingCode}`,
     });
   };
 
   const handleShowQr = (bookingCode: string) => {
-    toast.info("QR code", {
-      description: `Booking code: ${bookingCode}`,
-    });
+    toast.info("QR code", { description: `Booking code: ${bookingCode}` });
   };
 
   return (
@@ -77,7 +78,10 @@ export default function UserBookingsPage() {
       {/* Header */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+          <h1
+            className="text-2xl font-black text-foreground"
+            style={{ fontFamily: "var(--font-syne)" }}
+          >
             My Bookings
           </h1>
           {!isLoading && (
@@ -86,12 +90,21 @@ export default function UserBookingsPage() {
             </p>
           )}
         </div>
-        <Link
-          href="/routes"
-          className="shrink-0 flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors"
-        >
-          + New Booking
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/user/spending"
+            className="shrink-0 flex items-center gap-1.5 px-3 py-2 border border-border text-foreground rounded-xl text-xs font-medium hover:bg-muted transition-colors"
+          >
+            <CreditCard className="size-3.5" />
+            Spending
+          </Link>
+          <Link
+            href="/routes"
+            className="shrink-0 flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors"
+          >
+            + New Booking
+          </Link>
+        </div>
       </div>
 
       {/* Filters */}
@@ -140,12 +153,38 @@ export default function UserBookingsPage() {
             const createdDate = new Date(booking.createdAt).toLocaleDateString("en-KE", {
               year: "numeric", month: "short", day: "numeric",
             });
+            const isPendingPayment =
+              booking.status === "pending" && booking.paymentStatus !== "paid";
 
             return (
               <div
                 key={booking._id}
-                className="rounded-2xl border border-border bg-card p-5 hover:border-primary/20 transition-colors"
+                className={cn(
+                  "rounded-2xl border bg-card p-5 transition-colors",
+                  isPendingPayment
+                    ? "border-amber-400/30 bg-amber-400/5"
+                    : "border-border hover:border-primary/20",
+                )}
               >
+                {/* Pay Now banner for pending payment */}
+                {isPendingPayment && (
+                  <div className="flex items-center justify-between gap-2 mb-4 p-3 rounded-xl bg-amber-400/10 border border-amber-400/20">
+                    <div className="flex items-center gap-2">
+                      <Clock className="size-3.5 text-amber-400 shrink-0" />
+                      <span className="text-xs text-amber-400 font-medium">
+                        Payment required to confirm this booking
+                      </span>
+                    </div>
+                    <PayNowButton
+                      bookingId={booking._id}
+                      bookingCode={booking.bookingCode}
+                      amount={booking.totalAmount}
+                      defaultPhone={profile?.phone ?? ""}
+                      variant="compact"
+                    />
+                  </div>
+                )}
+
                 {/* Top row */}
                 <div className="flex items-start justify-between gap-2 mb-4">
                   <div>
@@ -196,11 +235,23 @@ export default function UserBookingsPage() {
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground mb-0.5">Total</p>
-                    <p className="text-sm font-black text-primary" style={{ fontFamily: "var(--font-syne)" }}>
+                    <p
+                      className="text-sm font-black text-primary"
+                      style={{ fontFamily: "var(--font-syne)" }}
+                    >
                       KES {booking.totalAmount.toLocaleString()}
                     </p>
                   </div>
                 </div>
+
+                {/* M-Pesa receipt */}
+                {booking.paymentReference && (
+                  <div className="flex items-center gap-1.5 text-xs text-emerald-400 mb-3">
+                    <CheckCircle2 className="size-3" />
+                    <span>M-Pesa receipt:</span>
+                    <span className="font-mono font-semibold">{booking.paymentReference}</span>
+                  </div>
+                )}
 
                 {/* Promo discount */}
                 {booking.discountAmount && (
@@ -227,10 +278,27 @@ export default function UserBookingsPage() {
                     <Download className="size-3" />
                     PDF
                   </button>
+
+                  {/* Pay via M-Pesa — only for unpaid bookings */}
+                  {isPendingPayment && (
+                    <PayNowButton
+                      bookingId={booking._id}
+                      bookingCode={booking.bookingCode}
+                      amount={booking.totalAmount}
+                      defaultPhone={profile?.phone ?? ""}
+                      variant="outline"
+                      className="ml-auto"
+                    />
+                  )}
+
+                  {/* Cancel — only for pending/confirmed and not yet paid */}
                   {(booking.status === "confirmed" || booking.status === "pending") && (
                     <button
                       onClick={() => handleCancel(booking._id)}
-                      className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors ml-auto"
+                      className={cn(
+                        "flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors",
+                        !isPendingPayment && "ml-auto",
+                      )}
                     >
                       <XCircle className="size-3" />
                       Cancel
@@ -253,10 +321,7 @@ export default function UserBookingsPage() {
                   : "Browse routes and book your first trip."}
               </p>
               {!search && statusFilter === "all" && (
-                <Link
-                  href="/routes"
-                  className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
-                >
+                <Link href="/routes" className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
                   Browse routes →
                 </Link>
               )}

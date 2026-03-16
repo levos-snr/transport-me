@@ -3,13 +3,20 @@
 /**
  * app/(dashboard)/user/dashboard/page.tsx
  * → URL: /user/dashboard
+ *
+ * Updated with M-Pesa payment integration:
+ *  - "Pay via M-Pesa" button on pending bookings
+ *  - Spending summary card
  */
 
-import { Ticket, Map, Star, Clock, ArrowRight, Plus, Bus, Loader2, TrendingUp } from "lucide-react";
+import { Ticket, Map, Star, Clock, ArrowRight, Plus, Bus, Loader2, TrendingUp, Wallet } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useProfile } from "@/hooks/use-profile";
 import { useMyBookings } from "@/hooks/use-bookings";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { PayNowButton } from "@/components/payment/PayNowButton";
 
 const STATUS_CONFIG = {
   confirmed: "bg-emerald-400/10 text-emerald-400",
@@ -21,7 +28,8 @@ const STATUS_CONFIG = {
 
 export default function UserDashboard() {
   const { profile, isLoading: profileLoading, user } = useProfile();
-  const { bookings, isLoading: bookingsLoading }      = useMyBookings();
+  const { bookings, isLoading: bookingsLoading } = useMyBookings();
+  const spendingSummary = useQuery(api.payments.getMySpendingSummary);
 
   const firstName = user?.name?.split(" ")[0] ?? "there";
 
@@ -31,16 +39,16 @@ export default function UserDashboard() {
 
   const completedCount = bookings.filter((b) => b.status === "completed").length;
   const thisMonthCount = bookings.filter((b) => {
-    const d   = new Date(b.createdAt);
+    const d = new Date(b.createdAt);
     const now = new Date();
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
   }).length;
 
   const QUICK_STATS = [
-    { label: "Total Trips", value: bookingsLoading ? "—" : String(bookings.length),          icon: Bus,    color: "text-primary",     bg: "bg-primary/10"     },
-    { label: "This Month",  value: bookingsLoading ? "—" : String(thisMonthCount),            icon: Ticket, color: "text-blue-400",    bg: "bg-blue-400/10"    },
-    { label: "Completed",   value: bookingsLoading ? "—" : String(completedCount),            icon: Star,   color: "text-amber-400",   bg: "bg-amber-400/10"   },
-    { label: "Active",      value: bookingsLoading ? "—" : String(upcomingBookings.length),   icon: Clock,  color: "text-emerald-400", bg: "bg-emerald-400/10" },
+    { label: "Total Trips",   value: bookingsLoading ? "—" : String(bookings.length),        icon: Bus,    color: "text-primary",     bg: "bg-primary/10"     },
+    { label: "This Month",    value: bookingsLoading ? "—" : String(thisMonthCount),          icon: Ticket, color: "text-blue-400",    bg: "bg-blue-400/10"    },
+    { label: "Completed",     value: bookingsLoading ? "—" : String(completedCount),          icon: Star,   color: "text-amber-400",   bg: "bg-amber-400/10"   },
+    { label: "Active",        value: bookingsLoading ? "—" : String(upcomingBookings.length), icon: Clock,  color: "text-emerald-400", bg: "bg-emerald-400/10" },
   ];
 
   if (profileLoading) {
@@ -85,6 +93,43 @@ export default function UserDashboard() {
         ))}
       </div>
 
+      {/* Spending summary */}
+      {spendingSummary && spendingSummary.totalSpent > 0 && (
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-xl bg-primary/10 flex items-center justify-center">
+                <Wallet className="size-3.5 text-primary" />
+              </div>
+              <h2 className="font-bold text-foreground text-sm">M-Pesa Spending</h2>
+            </div>
+            <Link href="/user/spending" className="text-xs text-primary hover:text-primary/80 font-medium flex items-center gap-1">
+              Details <ArrowRight className="size-3" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <p className="text-xs text-muted-foreground mb-0.5">Total Spent</p>
+              <p className="font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+                KES {spendingSummary.totalSpent.toLocaleString()}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-0.5">This Month</p>
+              <p className="font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+                KES {spendingSummary.thisMonth.toLocaleString()}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-0.5">Trips Paid</p>
+              <p className="font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+                {spendingSummary.transactionCount}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Upcoming trips */}
       <div>
         <div className="flex items-center justify-between mb-4">
@@ -100,48 +145,73 @@ export default function UserDashboard() {
           </div>
         ) : upcomingBookings.length > 0 ? (
           <div className="space-y-3">
-            {upcomingBookings.map((booking) => (
-              <div key={booking._id} className="rounded-2xl border border-border bg-card p-5 hover:border-primary/20 transition-colors">
-                <div className="flex items-start justify-between mb-3 gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-mono text-muted-foreground mb-1">{booking.bookingCode}</p>
-                    <p className="font-bold text-foreground text-sm">
-                      {booking.passengers.length} passenger{booking.passengers.length > 1 ? "s" : ""}
-                    </p>
-                  </div>
-                  <span className={cn(
-                    "shrink-0 text-xs px-2.5 py-1 rounded-full capitalize font-medium",
-                    STATUS_CONFIG[booking.status as keyof typeof STATUS_CONFIG],
-                  )}>
-                    {booking.status}
-                  </span>
-                </div>
+            {upcomingBookings.map((booking) => {
+              const isPendingPayment =
+                booking.status === "pending" && booking.paymentStatus !== "paid";
 
-                <div className="flex items-center gap-2 text-xs text-muted-foreground mb-4">
-                  <Clock className="size-3" />
-                  {new Date(booking.createdAt).toLocaleDateString("en-KE", {
-                    weekday: "short", month: "short", day: "numeric",
-                  })}
-                  <span className="ml-auto font-bold text-foreground">
-                    KES {booking.totalAmount.toLocaleString()}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-2 pt-3 border-t border-border">
-                  <Link
-                    href={`/user/bookings/${booking._id}`}
-                    className="text-xs px-3 py-1.5 rounded-lg border border-border text-foreground hover:bg-muted transition-colors font-medium"
-                  >
-                    View Ticket
-                  </Link>
-                  {booking.status === "confirmed" && (
-                    <button className="text-xs px-3 py-1.5 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors font-medium">
-                      Cancel
-                    </button>
+              return (
+                <div
+                  key={booking._id}
+                  className={cn(
+                    "rounded-2xl border bg-card p-5 transition-colors",
+                    isPendingPayment
+                      ? "border-amber-400/30"
+                      : "border-border hover:border-primary/20",
                   )}
+                >
+                  <div className="flex items-start justify-between mb-3 gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-mono text-muted-foreground mb-1">{booking.bookingCode}</p>
+                      <p className="font-bold text-foreground text-sm">
+                        {booking.passengers.length} passenger{booking.passengers.length > 1 ? "s" : ""}
+                      </p>
+                    </div>
+                    <span className={cn(
+                      "shrink-0 text-xs px-2.5 py-1 rounded-full capitalize font-medium",
+                      STATUS_CONFIG[booking.status as keyof typeof STATUS_CONFIG],
+                    )}>
+                      {booking.status}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground mb-4">
+                    <Clock className="size-3" />
+                    {new Date(booking.createdAt).toLocaleDateString("en-KE", {
+                      weekday: "short", month: "short", day: "numeric",
+                    })}
+                    <span className="ml-auto font-bold text-foreground">
+                      KES {booking.totalAmount.toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 pt-3 border-t border-border">
+                    <Link
+                      href={`/user/bookings/${booking._id}`}
+                      className="text-xs px-3 py-1.5 rounded-lg border border-border text-foreground hover:bg-muted transition-colors font-medium"
+                    >
+                      View Ticket
+                    </Link>
+
+                    {/* Pay via M-Pesa for pending bookings */}
+                    {isPendingPayment && (
+                      <PayNowButton
+                        bookingId={booking._id}
+                        bookingCode={booking.bookingCode}
+                        amount={booking.totalAmount}
+                        defaultPhone={profile?.phone ?? ""}
+                        variant="compact"
+                      />
+                    )}
+
+                    {booking.status === "confirmed" && (
+                      <button className="text-xs px-3 py-1.5 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors font-medium">
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="text-center py-12 border border-dashed border-border rounded-2xl">
@@ -164,9 +234,9 @@ export default function UserDashboard() {
         <h2 className="font-bold text-foreground mb-4">Quick Actions</h2>
         <div className="grid sm:grid-cols-3 gap-3">
           {[
-            { href: "/routes",        icon: Map,        label: "Book New Trip", sub: "Browse 50+ routes",  color: "text-primary",     bg: "bg-primary/10"     },
-            { href: "/user/bookings", icon: Ticket,     label: "My Tickets",    sub: "View all bookings",  color: "text-blue-400",    bg: "bg-blue-400/10"    },
-            { href: "/user/profile",  icon: TrendingUp, label: "My Reviews",    sub: "Rate past trips",    color: "text-emerald-400", bg: "bg-emerald-400/10" },
+            { href: "/routes",         icon: Map,        label: "Book New Trip",   sub: "Browse 50+ routes",  color: "text-primary",     bg: "bg-primary/10"     },
+            { href: "/user/bookings",  icon: Ticket,     label: "My Tickets",      sub: "View all bookings",  color: "text-blue-400",    bg: "bg-blue-400/10"    },
+            { href: "/user/spending",  icon: Wallet,     label: "My Spending",     sub: "M-Pesa history",     color: "text-emerald-400", bg: "bg-emerald-400/10" },
           ].map(({ href, icon: Icon, label, sub, color, bg }) => (
             <Link key={href} href={href}
               className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-muted/30 transition-all group"

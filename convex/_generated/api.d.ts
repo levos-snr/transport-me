@@ -12,6 +12,8 @@ import type * as admin from "../admin.js";
 import type * as auth from "../auth.js";
 import type * as bookings from "../bookings.js";
 import type * as http from "../http.js";
+import type * as notifications from "../notifications.js";
+import type * as payments from "../payments.js";
 import type * as routes from "../routes.js";
 import type * as schedules from "../schedules.js";
 import type * as seed from "../seed.js";
@@ -28,6 +30,8 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   bookings: typeof bookings;
   http: typeof http;
+  notifications: typeof notifications;
+  payments: typeof payments;
   routes: typeof routes;
   schedules: typeof schedules;
   seed: typeof seed;

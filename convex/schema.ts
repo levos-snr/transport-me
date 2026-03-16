@@ -1,10 +1,10 @@
 /**
  * convex/schema.ts
  *
- * Changes from previous version:
- * - userProfiles gains isBanned, banReason, banExpiresAt
- *   (replaces the Better Auth admin plugin's ban fields)
- * Everything else unchanged.
+ * Added:
+ *  - payments table — tracks every M-Pesa STK Push attempt
+ *  - walletTransactions table — user's full money history (deposits, trips, refunds)
+ *  - Updated bookings to reference paymentId
  */
 
 import { defineSchema, defineTable } from "convex/server";
@@ -13,7 +13,7 @@ import { v } from "convex/values";
 export default defineSchema({
   // ── User profiles ────────────────────────────────────────────
   userProfiles: defineTable({
-    userId: v.string(),          // Better Auth user id
+    userId: v.string(),
     accountType: v.union(
       v.literal("user"),
       v.literal("driver"),
@@ -23,12 +23,12 @@ export default defineSchema({
     avatar: v.optional(v.string()),
     isOnboarded: v.boolean(),
 
-    // ── Ban management (replaces Better Auth admin plugin) ──────
+    // Ban management
     isBanned: v.optional(v.boolean()),
     banReason: v.optional(v.string()),
-    banExpiresAt: v.optional(v.number()), // timestamp ms, null = permanent
+    banExpiresAt: v.optional(v.number()),
 
-    // ── Driver-specific ─────────────────────────────────────────
+    // Driver-specific
     licenseNumber: v.optional(v.string()),
     vehicleType: v.optional(v.union(
       v.literal("bus"),
@@ -143,6 +143,8 @@ export default defineSchema({
     ),
     paymentMethod: v.optional(v.string()),
     paymentReference: v.optional(v.string()),
+    // Link to the payments table
+    paymentId: v.optional(v.id("payments")),
     notes: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -152,6 +154,76 @@ export default defineSchema({
     .index("by_bookingCode", ["bookingCode"])
     .index("by_status", ["status"])
     .index("by_paymentStatus", ["paymentStatus"]),
+
+  // ── Payments (M-Pesa STK Push) ────────────────────────────────
+  // One row per STK Push attempt. A booking may have multiple attempts
+  // (user cancels and retries, insufficient balance, etc.)
+  payments: defineTable({
+    userId: v.string(),
+    bookingId: v.id("bookings"),
+
+    // Amount charged (KES)
+    amount: v.number(),
+
+    // Phone number the STK push was sent to (254XXXXXXXXX)
+    phoneNumber: v.string(),
+
+    // Daraja response fields (set immediately after initiating STK push)
+    merchantRequestId: v.optional(v.string()),
+    checkoutRequestId: v.optional(v.string()),
+
+    // Overall payment state machine
+    // pending    → STK Push sent, waiting for user PIN
+    // processing → User entered PIN, Daraja is processing
+    // completed  → Payment confirmed by callback
+    // failed     → User cancelled, wrong PIN, timeout, insufficient funds
+    // refunded   → Money returned after booking cancellation
+    status: v.union(
+      v.literal("pending"),
+      v.literal("processing"),
+      v.literal("completed"),
+      v.literal("failed"),
+      v.literal("refunded"),
+    ),
+
+    // Populated by the Daraja callback
+    mpesaReceiptNumber: v.optional(v.string()),   // e.g. "QGR7LZJNK1"
+    mpesaTransactionDate: v.optional(v.number()),  // ms timestamp
+    resultCode: v.optional(v.number()),            // 0 = success
+    resultDesc: v.optional(v.string()),
+
+    // Failure tracking
+    failureReason: v.optional(v.string()),
+    attemptCount: v.number(),                      // how many STK pushes for this booking
+
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_bookingId", ["bookingId"])
+    .index("by_checkoutRequestId", ["checkoutRequestId"])
+    .index("by_status", ["status"])
+    .index("by_mpesaReceiptNumber", ["mpesaReceiptNumber"]),
+
+  // ── Wallet / money usage history ──────────────────────────────
+  // Every financial event for a user — shown on the "My Spending" page.
+  walletTransactions: defineTable({
+    userId: v.string(),
+    type: v.union(
+      v.literal("payment"),      // booking paid
+      v.literal("refund"),       // booking cancelled → money back
+      v.literal("failed"),       // STK Push failed (no debit)
+    ),
+    amount: v.number(),           // KES, always positive
+    description: v.string(),      // human-readable, e.g. "Kitui → Nairobi · TM-ABC12"
+    bookingId: v.optional(v.id("bookings")),
+    paymentId: v.optional(v.id("payments")),
+    mpesaReceiptNumber: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_bookingId", ["bookingId"])
+    .index("by_userId_createdAt", ["userId", "createdAt"]),
 
   // ── Promo codes ──────────────────────────────────────────────
   promoCodes: defineTable({
@@ -189,6 +261,7 @@ export default defineSchema({
       v.literal("booking_confirmed"),
       v.literal("booking_cancelled"),
       v.literal("payment_received"),
+      v.literal("payment_failed"),
       v.literal("trip_reminder"),
       v.literal("trip_started"),
       v.literal("trip_completed"),
