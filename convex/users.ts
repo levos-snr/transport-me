@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { authComponent } from "./auth";
+import { authComponent, createAuth } from "./auth";
 
 // ── Queries ──────────────────────────────────────────────────
 
@@ -8,12 +8,12 @@ import { authComponent } from "./auth";
 export const getMyProfile = query({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) return null;
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
 
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
 
     if (!profile) return null;
@@ -26,7 +26,6 @@ export const getMyProfile = query({
     ) {
       return {
         ...profile,
-        user,
         _banned: true,
         banReason: profile.banReason ?? "Violation of terms of service",
       };
@@ -42,7 +41,7 @@ export const getMyProfile = query({
       });
     }
 
-    return { ...profile, user };
+    return profile;
   },
 });
 
@@ -50,13 +49,13 @@ export const getMyProfile = query({
 export const getUserProfile = query({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
-    const currentUser = await authComponent.getAuthUser(ctx);
-    if (!currentUser) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
-    if (currentUser._id !== args.userId) {
+    if (identity.subject !== args.userId) {
       const currentProfile = await ctx.db
         .query("userProfiles")
-        .withIndex("by_userId", (q) => q.eq("userId", currentUser._id))
+        .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
         .first();
       if (!currentProfile || currentProfile.accountType !== "admin") {
         throw new Error("Forbidden");
@@ -80,12 +79,12 @@ export const listProfiles = query({
     )),
   },
   handler: async (ctx, args) => {
-    const currentUser = await authComponent.getAuthUser(ctx);
-    if (!currentUser) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const currentProfile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", currentUser._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!currentProfile || currentProfile.accountType !== "admin") {
       throw new Error("Forbidden");
@@ -119,14 +118,14 @@ export const completeOnboarding = mutation({
     vehicleCapacity: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const now = Date.now();
 
     const existing = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
 
     if (existing) {
@@ -145,7 +144,7 @@ export const completeOnboarding = mutation({
     }
 
     return ctx.db.insert("userProfiles", {
-      userId: user._id,
+      userId: identity.subject,
       accountType: args.accountType,
       phone: args.phone,
       licenseNumber: args.licenseNumber,
@@ -167,12 +166,12 @@ export const updateProfile = mutation({
     avatar: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!profile) throw new Error("Profile not found");
 
@@ -184,12 +183,12 @@ export const updateProfile = mutation({
 export const verifyDriver = mutation({
   args: { userId: v.string(), verified: v.boolean() },
   handler: async (ctx, args) => {
-    const currentUser = await authComponent.getAuthUser(ctx);
-    if (!currentUser) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const adminProfile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", currentUser._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!adminProfile || adminProfile.accountType !== "admin") {
       throw new Error("Forbidden: admin access required");
@@ -207,7 +206,7 @@ export const verifyDriver = mutation({
     });
 
     await ctx.db.insert("auditLogs", {
-      actorId: currentUser._id,
+      actorId: identity.subject,
       action: args.verified ? "driver_verified" : "driver_unverified",
       resource: "userProfiles",
       resourceId: driverProfile._id,
@@ -223,12 +222,12 @@ export const setAccountType = mutation({
     accountType: v.union(v.literal("user"), v.literal("driver"), v.literal("admin")),
   },
   handler: async (ctx, args) => {
-    const currentUser = await authComponent.getAuthUser(ctx);
-    if (!currentUser) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const adminProfile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", currentUser._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!adminProfile || adminProfile.accountType !== "admin") {
       throw new Error("Forbidden: admin access required");
@@ -246,12 +245,35 @@ export const setAccountType = mutation({
     });
 
     await ctx.db.insert("auditLogs", {
-      actorId: currentUser._id,
+      actorId: identity.subject,
       action: "account_type_changed",
       resource: "userProfiles",
       resourceId: targetProfile._id,
       details: { newAccountType: args.accountType },
       createdAt: Date.now(),
+    });
+  },
+});
+
+/** Update user password */
+export const updateUserPassword = mutation({
+  args: {
+    currentPassword: v.string(),
+    newPassword: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+
+    // Get auth component to call Better Auth's changePassword API
+    const { auth, headers } = await authComponent.getAuth(createAuth, ctx);
+    
+    await auth.api.changePassword({
+      body: {
+        currentPassword: args.currentPassword,
+        newPassword: args.newPassword,
+      },
+      headers,
     });
   },
 });

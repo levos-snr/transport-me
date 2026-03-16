@@ -1,10 +1,9 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { authComponent } from "./auth";
 
 // ── Queries ───────────────────────────────────────────────────
 
-/** Get all active routes (public) */
+/** Get all active routes (public — no auth required) */
 export const getActiveRoutes = query({
   args: {
     origin: v.optional(v.string()),
@@ -43,12 +42,12 @@ export const getActiveRoutes = query({
 export const getAllRoutes = query({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!profile || profile.accountType !== "admin") {
       throw new Error("Forbidden");
@@ -82,12 +81,12 @@ export const createRoute = mutation({
     amenities: v.array(v.string()),
   },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!profile || profile.accountType !== "admin") {
       throw new Error("Forbidden: admin access required");
@@ -97,13 +96,13 @@ export const createRoute = mutation({
     const routeId = await ctx.db.insert("routes", {
       ...args,
       isActive: true,
-      createdBy: user._id,
+      createdBy: identity.subject,
       createdAt: now,
       updatedAt: now,
     });
 
     await ctx.db.insert("auditLogs", {
-      actorId: user._id,
+      actorId: identity.subject,
       action: "route_created",
       resource: "routes",
       resourceId: routeId,
@@ -131,12 +130,12 @@ export const updateRoute = mutation({
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!profile || profile.accountType !== "admin") {
       throw new Error("Forbidden");
@@ -146,7 +145,7 @@ export const updateRoute = mutation({
     await ctx.db.patch(routeId, { ...updates, updatedAt: Date.now() });
 
     await ctx.db.insert("auditLogs", {
-      actorId: user._id,
+      actorId: identity.subject,
       action: "route_updated",
       resource: "routes",
       resourceId: routeId,
@@ -160,12 +159,12 @@ export const updateRoute = mutation({
 export const deleteRoute = mutation({
   args: { routeId: v.id("routes") },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!profile || profile.accountType !== "admin") {
       throw new Error("Forbidden");
@@ -185,8 +184,9 @@ export const deleteRoute = mutation({
 
     await ctx.db.delete(args.routeId);
 
+    // FIX: use identity.subject — there was no `user` variable in scope here
     await ctx.db.insert("auditLogs", {
-      actorId: user._id,
+      actorId: identity.subject,
       action: "route_deleted",
       resource: "routes",
       resourceId: args.routeId,

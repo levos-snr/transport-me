@@ -3,16 +3,30 @@
 /**
  * app/auth/onboarding/page.tsx
  *
- * After completing onboarding, always redirect to /dashboard.
- * The server-side hub at app/dashboard/page.tsx will then
- * read the profile and redirect to the correct role dashboard.
+ * FIX for the redirect loop:
+ *
+ * The old version called router.push("/dashboard") immediately after the
+ * completeOnboarding mutation resolved. But the /dashboard server page calls
+ * fetchAuthQuery(getMyProfile), which is a snapshot fetch — it can return a
+ * stale null/incomplete row before Convex propagates the mutation write.
+ * That sent the user back to /auth/onboarding → loop.
+ *
+ * New approach:
+ *  1. Submit the form → call completeOnboarding mutation
+ *  2. Set a "submitted" flag locally
+ *  3. useQuery(getMyProfile) is a live Convex subscription — it will update
+ *     automatically when the mutation write is reflected in the DB
+ *  4. A useEffect watches for profile.isOnboarded === true, THEN redirects
+ *
+ * This guarantees we only navigate to /dashboard AFTER Convex confirms
+ * the profile is onboarded, preventing the stale-read loop.
  */
 
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { onboardingSchema } from "@/lib/validations";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import {
   Bus, Users, Loader2, ChevronRight, CheckCircle2,
@@ -25,26 +39,52 @@ import { toast } from "sonner";
 type AccountType = "user" | "driver";
 
 const VEHICLE_TYPES = [
-  { value: "bus",     label: "🚌 Bus",     desc: "30+ passengers"       },
-  { value: "minibus", label: "🚐 Minibus", desc: "14–29 passengers"     },
-  { value: "matatu",  label: "🚌 Matatu",  desc: "Up to 14 passengers"  },
-  { value: "coach",   label: "🚎 Coach",   desc: "Luxury · 40+ seats"   },
+  { value: "bus",     label: "🚌 Bus",     desc: "30+ passengers"      },
+  { value: "minibus", label: "🚐 Minibus", desc: "14–29 passengers"    },
+  { value: "matatu",  label: "🚌 Matatu",  desc: "Up to 14 passengers" },
+  { value: "coach",   label: "🚎 Coach",   desc: "Luxury · 40+ seats"  },
 ] as const;
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const [accountType, setAccountType] = React.useState<AccountType>("user");
-  const [isRedirecting, setIsRedirecting] = React.useState(false);
+  const [accountType, setAccountType]   = React.useState<AccountType>("user");
+  const [submitted, setSubmitted]       = React.useState(false);
 
-  const completeOnboarding = useMutation(api.users.completeOnboarding);
-  const profile = useQuery(api.users.getMyProfile);
+  // Use Convex auth state — safe to call Convex queries once this is true
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
 
-  // Already onboarded → go to the role-routing hub
+  // Redirect unauthenticated visitors to login
   React.useEffect(() => {
-    if (profile?.isOnboarded) {
+    if (!authLoading && !isAuthenticated) {
+      router.replace("/auth/login");
+    }
+  }, [authLoading, isAuthenticated, router]);
+
+  // Live subscription — updates automatically when completeOnboarding writes
+  const profile = useQuery(
+    api.users.getMyProfile,
+    !isAuthenticated ? "skip" : {},
+  );
+
+  /**
+   * KEY FIX: watch the live profile subscription.
+   * Only navigate to /dashboard AFTER Convex confirms isOnboarded=true.
+   * This breaks the loop caused by navigating before the write propagates.
+   */
+  React.useEffect(() => {
+    if (submitted && profile?.isOnboarded) {
       router.replace("/dashboard");
     }
-  }, [profile, router]);
+  }, [submitted, profile?.isOnboarded, router]);
+
+  // If already onboarded and we haven't just submitted, go straight to dashboard
+  React.useEffect(() => {
+    if (!submitted && profile?.isOnboarded) {
+      router.replace("/dashboard");
+    }
+  }, [submitted, profile?.isOnboarded, router]);
+
+  const completeOnboarding = useMutation(api.users.completeOnboarding);
 
   const {
     register,
@@ -67,16 +107,16 @@ export default function OnboardingPage() {
   };
 
   const onSubmit = async (data: unknown) => {
-    try {
-      const values = data as {
-        accountType: AccountType;
-        phone?: string;
-        licenseNumber?: string;
-        vehicleType?: "bus" | "minibus" | "matatu" | "coach";
-        vehicleNumber?: string;
-        vehicleCapacity?: number;
-      };
+    const values = data as {
+      accountType: AccountType;
+      phone?: string;
+      licenseNumber?: string;
+      vehicleType?: "bus" | "minibus" | "matatu" | "coach";
+      vehicleNumber?: string;
+      vehicleCapacity?: number;
+    };
 
+    try {
       await completeOnboarding({
         accountType: values.accountType,
         phone: values.phone?.trim() || undefined,
@@ -89,7 +129,7 @@ export default function OnboardingPage() {
       toast.success(
         values.accountType === "driver"
           ? "Driver profile submitted! 🚌"
-          : "Profile set up! Welcome aboard 🎉",
+          : "Welcome aboard! 🎉",
         {
           description:
             values.accountType === "driver"
@@ -98,27 +138,37 @@ export default function OnboardingPage() {
         },
       );
 
-      setIsRedirecting(true);
-      // Always go through /dashboard so the server-side hub
-      // routes to the correct role-specific dashboard.
-      router.push("/dashboard");
-      router.refresh();
+      // Mark as submitted — the useEffect above will redirect once
+      // the live Convex subscription reflects isOnboarded=true
+      setSubmitted(true);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Please try again.";
       toast.error("Setup failed", { description: message });
     }
   };
 
-  const isPending = isSubmitting || isRedirecting;
+  const isPending = isSubmitting || submitted;
 
-  // Loading while checking profile
-  if (profile === undefined) {
+  // Spinner while auth resolves or profile is loading
+  if (authLoading || (isAuthenticated && profile === undefined)) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Loader2 className="size-6 text-primary animate-spin" />
       </div>
     );
   }
+
+  // Waiting for Convex subscription to confirm isOnboarded after submit
+  if (submitted && !profile?.isOnboarded) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
+        <Loader2 className="size-6 text-primary animate-spin" />
+        <p className="text-sm text-muted-foreground">Setting up your dashboard…</p>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) return null;
 
   return (
     <div className="w-full space-y-7 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -144,74 +194,57 @@ export default function OnboardingPage() {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
-        {/* Account type cards */}
+        {/* Account type */}
         <div className="grid grid-cols-2 gap-3">
-          {/* Traveller */}
           <button
             type="button"
             onClick={() => handleAccountTypeChange("user")}
             disabled={isPending}
             className={cn(
-              "relative p-5 rounded-2xl border-2 text-left transition-all duration-200",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              "relative p-5 rounded-2xl border-2 text-left transition-all duration-200 disabled:opacity-60",
               accountType === "user"
                 ? "border-primary bg-primary/8 shadow-md shadow-primary/10"
-                : "border-border bg-card hover:border-primary/40 hover:bg-muted/20",
-              "disabled:opacity-60",
+                : "border-border bg-card hover:border-primary/40",
             )}
           >
             <div className={cn(
-              "absolute top-3 right-3 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200",
-              accountType === "user" ? "border-primary bg-primary scale-100" : "border-border scale-75 opacity-0",
+              "absolute top-3 right-3 w-5 h-5 rounded-full border-2 flex items-center justify-center",
+              accountType === "user" ? "border-primary bg-primary" : "border-border opacity-0",
             )}>
               <CheckCircle2 className="size-3 text-primary-foreground" />
             </div>
-            <Users className={cn("size-8 mb-3 transition-colors duration-200", accountType === "user" ? "text-primary" : "text-muted-foreground")} />
-            <p className={cn("font-bold text-sm mb-1 transition-colors", accountType === "user" ? "text-primary" : "text-foreground")}>
-              Traveller
-            </p>
-            <p className="text-xs text-muted-foreground leading-snug">
-              Browse routes, book tickets, manage trips
-            </p>
+            <Users className={cn("size-8 mb-3", accountType === "user" ? "text-primary" : "text-muted-foreground")} />
+            <p className={cn("font-bold text-sm mb-1", accountType === "user" ? "text-primary" : "text-foreground")}>Traveller</p>
+            <p className="text-xs text-muted-foreground leading-snug">Browse routes, book tickets, manage trips</p>
           </button>
 
-          {/* Driver */}
           <button
             type="button"
             onClick={() => handleAccountTypeChange("driver")}
             disabled={isPending}
             className={cn(
-              "relative p-5 rounded-2xl border-2 text-left transition-all duration-200",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              "relative p-5 rounded-2xl border-2 text-left transition-all duration-200 disabled:opacity-60",
               accountType === "driver"
                 ? "border-primary bg-primary/8 shadow-md shadow-primary/10"
-                : "border-border bg-card hover:border-primary/40 hover:bg-muted/20",
-              "disabled:opacity-60",
+                : "border-border bg-card hover:border-primary/40",
             )}
           >
             <div className={cn(
-              "absolute top-3 right-3 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200",
-              accountType === "driver" ? "border-primary bg-primary scale-100" : "border-border scale-75 opacity-0",
+              "absolute top-3 right-3 w-5 h-5 rounded-full border-2 flex items-center justify-center",
+              accountType === "driver" ? "border-primary bg-primary" : "border-border opacity-0",
             )}>
               <CheckCircle2 className="size-3 text-primary-foreground" />
             </div>
-            <Bus className={cn("size-8 mb-3 transition-colors duration-200", accountType === "driver" ? "text-primary" : "text-muted-foreground")} />
-            <p className={cn("font-bold text-sm mb-1 transition-colors", accountType === "driver" ? "text-primary" : "text-foreground")}>
-              Driver
-            </p>
-            <p className="text-xs text-muted-foreground leading-snug">
-              Manage routes, passengers &amp; earnings
-            </p>
+            <Bus className={cn("size-8 mb-3", accountType === "driver" ? "text-primary" : "text-muted-foreground")} />
+            <p className={cn("font-bold text-sm mb-1", accountType === "driver" ? "text-primary" : "text-foreground")}>Driver</p>
+            <p className="text-xs text-muted-foreground leading-snug">Manage routes, passengers &amp; earnings</p>
           </button>
         </div>
 
         {/* Phone */}
         <div className="space-y-1.5">
           <label htmlFor="phone" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Phone number{" "}
-            {accountType === "user" && (
-              <span className="normal-case font-normal text-muted-foreground/70">(optional)</span>
-            )}
+            Phone number{accountType === "user" && <span className="normal-case font-normal text-muted-foreground/70"> (optional)</span>}
           </label>
           <div className="relative">
             <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/60" />
@@ -219,162 +252,92 @@ export default function OnboardingPage() {
               id="phone" type="tel" inputMode="tel" placeholder="+254 700 000 000"
               disabled={isPending} {...register("phone")}
               className={cn(
-                "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm text-foreground font-mono",
+                "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm font-mono",
                 "placeholder:text-muted-foreground/50 placeholder:font-sans",
                 "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
-                "disabled:opacity-60 transition-all duration-200",
-                e["phone"] ? "border-destructive ring-1 ring-destructive/20" : "border-input",
+                "disabled:opacity-60 transition-all",
+                e["phone"] ? "border-destructive" : "border-input",
               )}
             />
           </div>
-          {e["phone"] && (
-            <p className="text-xs text-destructive font-medium flex items-center gap-1 animate-in fade-in duration-200">
-              <X className="size-3" />{e["phone"].message}
-            </p>
-          )}
+          {e["phone"] && <p className="text-xs text-destructive flex items-center gap-1"><X className="size-3" />{e["phone"].message}</p>}
         </div>
 
-        {/* Driver-only section */}
+        {/* Driver fields */}
         <div className={cn(
-          "overflow-hidden transition-all duration-500 ease-in-out",
+          "overflow-hidden transition-all duration-500",
           accountType === "driver" ? "max-h-[600px] opacity-100" : "max-h-0 opacity-0",
         )}>
           <div className="space-y-5 p-5 rounded-2xl border border-border bg-muted/20">
             <div className="flex items-center gap-2">
               <Bus className="size-4 text-primary" />
-              <h3 className="text-sm font-bold text-foreground">Vehicle &amp; License Details</h3>
+              <h3 className="text-sm font-bold">Vehicle &amp; License Details</h3>
             </div>
 
-            {/* License */}
             <div className="space-y-1.5">
-              <label htmlFor="licenseNumber" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                Driving License No.
-              </label>
+              <label htmlFor="licenseNumber" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">Driving License No.</label>
               <div className="relative">
                 <FileText className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/60" />
-                <input
-                  id="licenseNumber" type="text" placeholder="e.g. DL123456"
-                  disabled={isPending} {...register("licenseNumber")}
-                  className={cn(
-                    "w-full h-12 pl-10 pr-4 rounded-xl border bg-background text-sm text-foreground font-mono",
-                    "placeholder:text-muted-foreground/50 placeholder:font-sans",
-                    "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
-                    "disabled:opacity-60 transition-all duration-200",
-                    e["licenseNumber"] ? "border-destructive" : "border-input",
-                  )}
-                />
+                <input id="licenseNumber" type="text" placeholder="e.g. DL123456" disabled={isPending} {...register("licenseNumber")}
+                  className={cn("w-full h-12 pl-10 pr-4 rounded-xl border bg-background text-sm font-mono placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all", e["licenseNumber"] ? "border-destructive" : "border-input")} />
               </div>
-              {e["licenseNumber"] && (
-                <p className="text-xs text-destructive font-medium flex items-center gap-1">
-                  <X className="size-3" />{e["licenseNumber"].message}
-                </p>
-              )}
+              {e["licenseNumber"] && <p className="text-xs text-destructive flex items-center gap-1"><X className="size-3" />{e["licenseNumber"].message}</p>}
             </div>
 
-            {/* Vehicle type */}
             <div className="space-y-2">
-              <label className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                Vehicle Type
-              </label>
+              <label className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">Vehicle Type</label>
               <div className="grid grid-cols-2 gap-2">
                 {VEHICLE_TYPES.map((vt) => {
                   const selected = selectedVehicleType === vt.value;
                   return (
-                    <button key={vt.value} type="button"
-                      onClick={() => setValue("vehicleType", vt.value, { shouldDirty: true })}
-                      disabled={isPending}
-                      className={cn(
-                        "p-3.5 rounded-xl border-2 text-left transition-all duration-200",
-                        selected ? "border-primary bg-primary/10" : "border-border bg-background hover:border-primary/30",
-                        "disabled:opacity-60",
-                      )}>
-                      <p className={cn("text-sm font-bold transition-colors", selected ? "text-primary" : "text-foreground")}>
-                        {vt.label}
-                      </p>
+                    <button key={vt.value} type="button" onClick={() => setValue("vehicleType", vt.value, { shouldDirty: true })} disabled={isPending}
+                      className={cn("p-3.5 rounded-xl border-2 text-left transition-all disabled:opacity-60", selected ? "border-primary bg-primary/10" : "border-border bg-background hover:border-primary/30")}>
+                      <p className={cn("text-sm font-bold", selected ? "text-primary" : "text-foreground")}>{vt.label}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">{vt.desc}</p>
                     </button>
                   );
                 })}
               </div>
-              {e["vehicleType"] && (
-                <p className="text-xs text-destructive font-medium flex items-center gap-1">
-                  <X className="size-3" />{e["vehicleType"].message}
-                </p>
-              )}
+              {e["vehicleType"] && <p className="text-xs text-destructive flex items-center gap-1"><X className="size-3" />{e["vehicleType"].message}</p>}
             </div>
 
-            {/* Reg + Capacity */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label htmlFor="vehicleNumber" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                  Reg. Number
-                </label>
+                <label htmlFor="vehicleNumber" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">Reg. Number</label>
                 <div className="relative">
                   <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/60" />
-                  <input id="vehicleNumber" type="text" placeholder="KCA 123A"
-                    disabled={isPending} {...register("vehicleNumber")}
-                    className={cn(
-                      "w-full h-12 pl-10 pr-3 rounded-xl border bg-background text-sm text-foreground font-mono uppercase",
-                      "placeholder:text-muted-foreground/50 placeholder:font-sans placeholder:normal-case",
-                      "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
-                      "disabled:opacity-60 transition-all duration-200",
-                      e["vehicleNumber"] ? "border-destructive" : "border-input",
-                    )}
-                  />
+                  <input id="vehicleNumber" type="text" placeholder="KCA 123A" disabled={isPending} {...register("vehicleNumber")}
+                    className={cn("w-full h-12 pl-10 pr-3 rounded-xl border bg-background text-sm font-mono uppercase placeholder:normal-case placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all", e["vehicleNumber"] ? "border-destructive" : "border-input")} />
                 </div>
-                {e["vehicleNumber"] && (
-                  <p className="text-xs text-destructive font-medium">{e["vehicleNumber"].message}</p>
-                )}
+                {e["vehicleNumber"] && <p className="text-xs text-destructive">{e["vehicleNumber"].message}</p>}
               </div>
-
               <div className="space-y-1.5">
-                <label htmlFor="vehicleCapacity" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                  Seat Count
-                </label>
-                <input id="vehicleCapacity" type="number" inputMode="numeric" min={1} max={100} placeholder="14"
-                  disabled={isPending} {...register("vehicleCapacity", { valueAsNumber: true })}
-                  className={cn(
-                    "w-full h-12 px-4 rounded-xl border bg-background text-sm text-foreground font-mono",
-                    "placeholder:text-muted-foreground/50 placeholder:font-sans",
-                    "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
-                    "disabled:opacity-60 transition-all duration-200",
-                    e["vehicleCapacity"] ? "border-destructive" : "border-input",
-                  )}
-                />
-                {e["vehicleCapacity"] && (
-                  <p className="text-xs text-destructive font-medium">{e["vehicleCapacity"].message}</p>
-                )}
+                <label htmlFor="vehicleCapacity" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">Seat Count</label>
+                <input id="vehicleCapacity" type="number" inputMode="numeric" min={1} max={100} placeholder="14" disabled={isPending} {...register("vehicleCapacity", { valueAsNumber: true })}
+                  className={cn("w-full h-12 px-4 rounded-xl border bg-background text-sm font-mono placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all", e["vehicleCapacity"] ? "border-destructive" : "border-input")} />
+                {e["vehicleCapacity"] && <p className="text-xs text-destructive">{e["vehicleCapacity"].message}</p>}
               </div>
             </div>
 
             <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-400/8 border border-amber-400/20">
               <AlertTriangle className="size-4 text-amber-400 shrink-0 mt-0.5" />
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Your license and vehicle details will be reviewed by our team.{" "}
+                Your details will be reviewed by our team.{" "}
                 <span className="text-amber-400 font-medium">Expect a response within 24 hours.</span>
               </p>
             </div>
           </div>
         </div>
 
-        {/* Submit */}
-        <button
-          type="submit" disabled={isPending}
+        <button type="submit" disabled={isPending}
           className={cn(
-            "relative w-full h-12 rounded-xl font-bold text-sm overflow-hidden",
-            "bg-primary text-primary-foreground",
-            "hover:bg-primary/90 active:scale-[0.98]",
+            "relative w-full h-12 rounded-xl font-bold text-sm overflow-hidden flex items-center justify-center gap-2",
+            "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98]",
             "disabled:opacity-70 disabled:cursor-not-allowed disabled:scale-100",
-            "transition-all duration-200 shadow-lg shadow-primary/25",
-            "flex items-center justify-center gap-2",
-          )}
-        >
-          {isPending && <span className="absolute inset-0 animate-shimmer pointer-events-none" />}
+            "transition-all shadow-lg shadow-primary/25",
+          )}>
           {isPending ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              {isRedirecting ? "Taking you to your dashboard…" : "Saving…"}
-            </>
+            <><Loader2 className="size-4 animate-spin" />Setting up…</>
           ) : (
             <>Finish Setup <ChevronRight className="size-4" /></>
           )}

@@ -27,14 +27,13 @@ export const getMyBookings = query({
     )),
   },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
-    let q = ctx.db
+    const bookings = await ctx.db
       .query("bookings")
-      .withIndex("by_userId", (q) => q.eq("userId", user._id));
-
-    const bookings = await q.collect();
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
+      .collect();
 
     if (args.status) {
       return bookings.filter((b) => b.status === args.status);
@@ -47,17 +46,17 @@ export const getMyBookings = query({
 export const getBooking = query({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const booking = await ctx.db.get(args.bookingId);
     if (!booking) return null;
 
     // Only the owner or an admin can view a booking
-    if (booking.userId !== user._id) {
+    if (booking.userId !== identity.subject) {
       const profile = await ctx.db
         .query("userProfiles")
-        .withIndex("by_userId", (q) => q.eq("userId", user._id))
+        .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
         .first();
       if (!profile || profile.accountType !== "admin") {
         throw new Error("Forbidden");
@@ -81,12 +80,12 @@ export const getAllBookings = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!profile || profile.accountType !== "admin") {
       throw new Error("Forbidden");
@@ -123,8 +122,13 @@ export const createBooking = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    // FIX: use identity.subject (the Better Auth user ID string) consistently.
+    // authComponent.getAuthUser returns a user doc whose ._id is a Convex Doc ID,
+    // but the bookings table stores userId as a plain string (identity.subject).
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+
+    const userId = identity.subject;
 
     // Validate schedule exists and has availability
     const schedule = await ctx.db.get(args.scheduleId);
@@ -165,12 +169,11 @@ export const createBooking = mutation({
       }
       totalAmount = Math.max(0, totalAmount - discountAmount);
 
-      // Increment promo usage
       await ctx.db.patch(promo._id, { usedCount: promo.usedCount + 1 });
     }
 
     // Generate unique booking code
-    let bookingCode: string;
+    let bookingCode: string = "";
     let attempts = 0;
     do {
       bookingCode = generateBookingCode();
@@ -184,11 +187,11 @@ export const createBooking = mutation({
 
     const now = Date.now();
 
-    // Create the booking
+    // Create the booking — userId is identity.subject (string), not user._id
     const bookingId = await ctx.db.insert("bookings", {
-      userId: user._id,
+      userId,
       scheduleId: args.scheduleId,
-      bookingCode: bookingCode!,
+      bookingCode,
       status: "pending",
       passengers: args.passengers,
       totalAmount,
@@ -208,7 +211,7 @@ export const createBooking = mutation({
 
     // Create notification
     await ctx.db.insert("notifications", {
-      userId: user._id,
+      userId,
       type: "booking_confirmed",
       title: "Booking Created",
       message: `Your booking ${bookingCode} has been created. Complete payment to confirm.`,
@@ -225,17 +228,17 @@ export const createBooking = mutation({
 export const cancelBooking = mutation({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) throw new Error("Not authenticated");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
 
     const booking = await ctx.db.get(args.bookingId);
     if (!booking) throw new Error("Booking not found");
 
     // Check ownership or admin
-    if (booking.userId !== user._id) {
+    if (booking.userId !== identity.subject) {
       const profile = await ctx.db
         .query("userProfiles")
-        .withIndex("by_userId", (q) => q.eq("userId", user._id))
+        .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
         .first();
       if (!profile || profile.accountType !== "admin") {
         throw new Error("Forbidden");

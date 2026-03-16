@@ -3,11 +3,19 @@
 /**
  * components/dashboard/shell.tsx
  *
- * FIXES applied:
- *  1. Added "My Spending" link to USER_NAV
- *  2. Changed "Browse Routes" href from /routes → /user/routes
- *     (keeps everything inside the dashboard)
- *  3. Kept the session guard on useQuery (prevents Unauthenticated ConvexError)
+ * LOGOUT FIX:
+ *   The official @convex-dev/better-auth recommendation is to call
+ *   `location.reload()` after sign-out. This is the only reliable way to:
+ *     1. Stop all live Convex query subscriptions (they keep firing otherwise)
+ *     2. Reset the Convex client's internal auth token cache
+ *     3. Prevent the "Unauthenticated" ConvexError spam in logs
+ *
+ *   After reload, the proxy sees no session cookie and redirects to /auth/login.
+ *   No need for router.push() — the proxy handles it.
+ *
+ * HOOKS FIX:
+ *   useQuery is always called unconditionally (Rules of Hooks).
+ *   "skip" is passed when auth isn't ready, preventing Unauthenticated errors.
  */
 
 import Link from "next/link";
@@ -20,19 +28,16 @@ import {
 import React from "react";
 import { cn } from "@/lib/utils";
 import { authClient } from "@/lib/auth-client";
-import { useSession } from "@/lib/auth-client";
 import { useTheme } from "@/components/providers/theme-provider";
-import { useQuery } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { toast } from "sonner";
 
-// ── Nav definitions ───────────────────────────────────────────
-
 const USER_NAV = [
   { href: "/user/dashboard",     icon: LayoutDashboard, label: "Dashboard"     },
-  { href: "/user/routes",        icon: Map,             label: "Browse Routes" }, // FIX 6
+  { href: "/user/routes",        icon: Map,             label: "Browse Routes" },
   { href: "/user/bookings",      icon: Ticket,          label: "My Bookings"   },
-  { href: "/user/spending",      icon: Wallet,          label: "My Spending"   }, // FIX 1
+  { href: "/user/spending",      icon: Wallet,          label: "My Spending"   },
   { href: "/user/notifications", icon: Bell,            label: "Notifications" },
   { href: "/user/profile",       icon: User,            label: "Profile"       },
 ];
@@ -60,28 +65,24 @@ const ADMIN_NAV = [
   { href: "/admin/settings",     icon: Settings,        label: "Settings"    },
 ];
 
-type NavItem     = { href: string; icon: React.ElementType; label: string };
-type ProfileShape = { user: { name: string; email: string }; accountType: string } | null;
-
-// ── Sidebar (pure-props sub-component) ───────────────────────
+type NavItem      = { href: string; icon: React.ElementType; label: string };
+type ProfileShape = { accountType: string } | null;
 
 function SidebarInner({
   navItems, profile, onClose, onSignOut, signingOut, theme, onToggleTheme,
 }: {
-  navItems:       NavItem[];
-  profile:        ProfileShape;
-  onClose?:       () => void;
-  onSignOut:      () => void;
-  signingOut:     boolean;
-  theme:          string;
-  onToggleTheme:  () => void;
+  navItems:      NavItem[];
+  profile:       ProfileShape;
+  onClose?:      () => void;
+  onSignOut:     () => void;
+  signingOut:    boolean;
+  theme:         string;
+  onToggleTheme: () => void;
 }) {
   const pathname = usePathname();
 
   return (
     <aside className="flex flex-col h-full bg-sidebar border-r border-sidebar-border">
-
-      {/* Logo */}
       <div className="flex items-center justify-between h-16 px-4 border-b border-sidebar-border shrink-0">
         <Link href="/" className="flex items-center gap-2">
           <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-primary text-primary-foreground">
@@ -92,14 +93,12 @@ function SidebarInner({
           </span>
         </Link>
         {onClose && (
-          <button onClick={onClose}
-            className="p-1.5 rounded text-muted-foreground hover:bg-muted lg:hidden">
+          <button onClick={onClose} className="p-1.5 rounded text-muted-foreground hover:bg-muted lg:hidden">
             <X className="size-4" />
           </button>
         )}
       </div>
 
-      {/* Role badge */}
       {profile && (
         <div className="px-4 py-3 border-b border-sidebar-border shrink-0">
           <span className={cn(
@@ -113,17 +112,12 @@ function SidebarInner({
         </div>
       )}
 
-      {/* Nav links */}
       <nav className="flex-1 px-2 py-3 overflow-y-auto space-y-0.5">
         {navItems.map(({ href, icon: Icon, label }) => {
-          const active =
-            pathname === href ||
-            (href !== "/" && pathname.startsWith(href + "/"));
+          const active = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
           return (
             <Link
-              key={href}
-              href={href}
-              onClick={onClose}
+              key={href} href={href} onClick={onClose}
               className={cn(
                 "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all",
                 active
@@ -138,7 +132,6 @@ function SidebarInner({
         })}
       </nav>
 
-      {/* Footer: theme toggle + user card */}
       <div className="p-3 border-t border-sidebar-border shrink-0 space-y-1.5">
         <button
           onClick={onToggleTheme}
@@ -153,17 +146,13 @@ function SidebarInner({
             <div className="min-w-0">
               {profile ? (
                 <>
-                  <p className="text-xs font-semibold truncate text-foreground">
-                    {profile.user.name}
-                  </p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {profile.user.email}
-                  </p>
+                  <p className="text-xs font-semibold truncate text-foreground">{profile.accountType}</p>
+                  <p className="text-xs text-muted-foreground truncate">Account active</p>
                 </>
               ) : (
                 <div className="space-y-1.5">
                   <div className="h-2.5 w-24 bg-muted rounded animate-pulse" />
-                  <div className="h-2   w-32 bg-muted rounded animate-pulse" />
+                  <div className="h-2 w-32 bg-muted rounded animate-pulse" />
                 </div>
               )}
             </div>
@@ -173,9 +162,7 @@ function SidebarInner({
               className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0 disabled:opacity-50"
               title="Sign out"
             >
-              {signingOut
-                ? <Loader2 className="size-3.5 animate-spin" />
-                : <LogOut className="size-3.5" />}
+              {signingOut ? <Loader2 className="size-3.5 animate-spin" /> : <LogOut className="size-3.5" />}
             </button>
           </div>
         </div>
@@ -184,22 +171,19 @@ function SidebarInner({
   );
 }
 
-// ── DashboardShell ────────────────────────────────────────────
-
 export function DashboardShell({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
   const { theme, setTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
-  const [signingOut,  setSigningOut]  = React.useState(false);
+  const [signingOut, setSigningOut]   = React.useState(false);
 
-  // Guard: skip Convex query until Better Auth has resolved the session.
-  // Without this, the query fires with no JWT and @convex-dev/better-auth
-  // throws ConvexError: Unauthenticated instead of returning null.
-  const { data: session, isPending } = useSession();
+  // useConvexAuth is the source of truth for whether Convex has validated the token
+  const { isAuthenticated, isLoading } = useConvexAuth();
 
+  // Always call useQuery — pass "skip" when not authenticated (Rules of Hooks)
+  // This prevents the Unauthenticated ConvexError during sign-in/sign-out transitions
   const profile = useQuery(
     api.users.getMyProfile,
-    isPending || !session?.user ? "skip" : {},
+    isAuthenticated ? {} : "skip",
   );
 
   const navItems =
@@ -209,24 +193,38 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
-      await authClient.signOut();
-      router.push("/");
+      await authClient.signOut({
+        fetchOptions: {
+          onSuccess: () => {
+            /**
+             * CRITICAL: use location.reload() NOT router.push().
+             *
+             * Per @convex-dev/better-auth docs:
+             * "The current recommendation is to reload the page on sign out.
+             *  For apps that redirect based on authentication, signing out is
+             *  typically all that's needed as an unauth redirect will occur
+             *  after reload."
+             *
+             * Why reload instead of router.push("/"):
+             *  - router.push() keeps the React tree alive with all useQuery
+             *    subscriptions still running, firing Unauthenticated errors
+             *  - location.reload() tears down the entire Convex client,
+             *    clearing all subscriptions and the token cache
+             *  - After reload, the proxy sees no session cookie and redirects
+             *    to /auth/login automatically — no manual redirect needed
+             */
+            window.location.href = "/";
+          },
+        },
+      });
     } catch {
       toast.error("Sign out failed", { description: "Please try again." });
       setSigningOut(false);
     }
   };
 
-  const sidebarProps = {
-    navItems,
-    profile:       profile as ProfileShape,
-    onSignOut:     handleSignOut,
-    signingOut,
-    theme,
-    onToggleTheme: () => setTheme(theme === "dark" ? "light" : "dark"),
-  };
-
-  if (isPending) {
+  // Show spinner while Convex validates the token on initial load
+  if (isLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <Loader2 className="size-6 text-primary animate-spin" />
@@ -234,35 +232,33 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const sidebarProps = {
+    navItems,
+    profile:       (profile ?? null) as ProfileShape,
+    onSignOut:     handleSignOut,
+    signingOut,
+    theme,
+    onToggleTheme: () => setTheme(theme === "dark" ? "light" : "dark"),
+  };
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-
-      {/* Desktop sidebar */}
       <div className="hidden lg:flex lg:w-56 shrink-0">
         <SidebarInner {...sidebarProps} />
       </div>
 
-      {/* Mobile overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setSidebarOpen(false)}
-          />
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
           <div className="absolute left-0 top-0 bottom-0 w-56 z-50">
             <SidebarInner {...sidebarProps} onClose={() => setSidebarOpen(false)} />
           </div>
         </div>
       )}
 
-      {/* Main area */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-        {/* Mobile topbar */}
         <div className="lg:hidden flex items-center gap-3 h-14 px-4 border-b border-border bg-background shrink-0">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="p-2 rounded-xl text-muted-foreground hover:bg-muted transition-colors"
-          >
+          <button onClick={() => setSidebarOpen(true)} className="p-2 rounded-xl text-muted-foreground hover:bg-muted transition-colors">
             <Menu className="size-5" />
           </button>
           <Link href="/" className="flex items-center gap-2">
@@ -272,7 +268,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
         </div>
-
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>

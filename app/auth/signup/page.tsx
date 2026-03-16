@@ -1,5 +1,6 @@
 "use client";
 
+import React, { Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -102,8 +103,12 @@ function PasswordStrengthBar({ password }: { password: string }) {
 
 // ── Page ──────────────────────────────────────────────────────
 
-export default function SignupPage() {
+function SignupContent() {
   const router = useRouter();
+
+  // NOTE: proxy.ts middleware handles redirects for authenticated users
+  // trying to access /auth/signup, so we don't need to check session here
+
   const [showPassword, setShowPassword] = React.useState(false);
   const [showConfirm, setShowConfirm] = React.useState(false);
   const [isRedirecting, setIsRedirecting] = React.useState(false);
@@ -517,5 +522,19 @@ export default function SignupPage() {
         </Link>
       </p>
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="w-full flex items-center justify-center min-h-[60vh]">
+          <Loader2 className="size-6 text-primary animate-spin" />
+        </div>
+      }
+    >
+      <SignupContent />
+    </Suspense>
   );
 }

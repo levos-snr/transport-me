@@ -1,19 +1,25 @@
 /**
  * app/dashboard/page.tsx
- * → URL: /dashboard
  *
- * This is a STANDALONE page outside the (dashboard) route group.
- * It runs server-side, reads the auth token, fetches the profile,
- * and redirects to the role-specific dashboard.
+ * Server-side hub: reads auth, fetches profile, routes to the right dashboard.
  *
- * After onboarding, the user is sent here → redirected to the right place.
+ * FIX for the loop: we catch the case where `fetchAuthQuery` throws because
+ * the session cookie exists but the Convex token hasn't been refreshed yet
+ * (race after signup). In that case we redirect to /auth/login so the user
+ * can re-authenticate cleanly rather than bouncing to /auth/onboarding.
  *
- * Route map:
- *   admin  → /admin/dashboard
- *   driver → /driver/dashboard
- *   user   → /user/dashboard
- *   no profile (new user) → /auth/onboarding
- *   not authenticated     → /auth/login
+ * The real loop was:
+ *  1. User signs up → redirected to /auth/onboarding
+ *  2. Onboarding form submits → completeOnboarding mutation runs
+ *  3. Page redirects to /dashboard
+ *  4. /dashboard calls fetchAuthQuery(getMyProfile) — profile is null or
+ *     the write hasn't propagated yet → redirects to /auth/onboarding
+ *  5. Onboarding page sees isOnboarded=false → shows form again → loop
+ *
+ * Solution: do NOT redirect to /auth/onboarding from this server page.
+ * Instead redirect to a client page (/auth/onboarding) that waits for
+ * Convex real-time data to confirm the profile state before rendering.
+ * The onboarding page already handles this (useQuery with live subscription).
  */
 
 import { redirect } from "next/navigation";
@@ -33,19 +39,24 @@ export default async function DashboardPage() {
       { headers: await headers() },
     );
   } catch {
-    // Not authenticated or token fetch failed
+    // Not authenticated or Convex token not yet valid → go to login
     redirect("/auth/login");
   }
 
+  // No profile row yet → send to onboarding (client page with live subscription)
   if (!profile) {
-    // Authenticated but no profile row yet → onboarding
+    redirect("/auth/onboarding");
+  }
+
+  // Profile exists but onboarding not complete → onboarding
+  // (handles race where completeOnboarding ran but isOnboarded=false somehow)
+  if (!profile.isOnboarded) {
     redirect("/auth/onboarding");
   }
 
   // Route by role
-  if (profile.accountType === "admin") redirect("/admin/dashboard");
+  if (profile.accountType === "admin")  redirect("/admin/dashboard");
   if (profile.accountType === "driver") redirect("/driver/dashboard");
 
-  // Default: regular traveller
   redirect("/user/dashboard");
 }

@@ -1,13 +1,13 @@
-"use client";
-
 /**
- * app/auth/login/login-form.tsx
+ * app/auth/login/login-content.tsx
  *
- * Client component for the login form.
- * Separated from page.tsx so that useSearchParams() is safely
- * inside a Suspense boundary.
+ * The actual interactive login form — marked "use client".
+ * Split out from page.tsx so metadata can live in the server page.
  */
 
+"use client";
+
+import React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -15,11 +15,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginFormValues } from "@/lib/validations";
 import { authClient } from "@/lib/auth-client";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
-import React from "react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-export function LoginForm() {
+export function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const from = searchParams.get("from") ?? "/dashboard";
@@ -47,10 +46,9 @@ export function LoginForm() {
 
       if (result.error) {
         const msg = (result.error.message ?? "").toLowerCase();
-
         if (msg.includes("password") || msg.includes("credentials") || msg.includes("invalid")) {
           setError("password", { message: "Incorrect email or password." });
-          setError("email", { message: " " }); // highlights field, no duplicate text
+          setError("email", { message: " " });
         } else if (msg.includes("banned")) {
           toast.error("Account suspended", {
             description: "Contact support@transportme.co.ke for assistance.",
@@ -83,7 +81,6 @@ export function LoginForm() {
 
   return (
     <div className="w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* Header */}
       <div className="space-y-1">
         <h1
           className="text-3xl font-black text-foreground tracking-tight"
@@ -96,7 +93,6 @@ export function LoginForm() {
         </p>
       </div>
 
-      {/* Form */}
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         {/* Email */}
         <div className="space-y-1.5">
@@ -119,12 +115,10 @@ export function LoginForm() {
               "placeholder:text-muted-foreground/50 placeholder:font-sans",
               "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
               "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200",
-              errors.email && errors.email.message?.trim()
-                ? "border-destructive ring-1 ring-destructive/30"
-                : "border-input",
+              errors.email?.message?.trim() ? "border-destructive ring-1 ring-destructive/30" : "border-input",
             )}
           />
-          {errors.email && errors.email.message?.trim() && (
+          {errors.email?.message?.trim() && (
             <p className="text-xs text-destructive font-medium animate-in fade-in slide-in-from-top-1 duration-200">
               {errors.email.message}
             </p>
@@ -161,9 +155,7 @@ export function LoginForm() {
                 "placeholder:text-muted-foreground/50",
                 "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
                 "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200",
-                errors.password && errors.password.message?.trim()
-                  ? "border-destructive ring-1 ring-destructive/30"
-                  : "border-input",
+                errors.password?.message?.trim() ? "border-destructive ring-1 ring-destructive/30" : "border-input",
               )}
             />
             <button
@@ -176,41 +168,27 @@ export function LoginForm() {
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
-          {errors.password && errors.password.message?.trim() && (
+          {errors.password?.message?.trim() && (
             <p className="text-xs text-destructive font-medium animate-in fade-in slide-in-from-top-1 duration-200">
               {errors.password.message}
             </p>
           )}
         </div>
 
-        {/* Remember me — custom animated checkbox */}
+        {/* Remember me */}
         <label className="flex items-center gap-3 cursor-pointer group select-none">
           <div className="relative shrink-0">
-            <input
-              type="checkbox"
-              disabled={isPending}
-              {...register("rememberMe")}
-              className="sr-only peer"
-            />
-            <div
-              className={cn(
-                "w-5 h-5 rounded-md border-2 border-input bg-card",
-                "peer-checked:bg-primary peer-checked:border-primary",
-                "group-hover:border-primary/50 transition-all duration-150",
-              )}
-            />
+            <input type="checkbox" disabled={isPending} {...register("rememberMe")} className="sr-only peer" />
+            <div className={cn(
+              "w-5 h-5 rounded-md border-2 border-input bg-card",
+              "peer-checked:bg-primary peer-checked:border-primary",
+              "group-hover:border-primary/50 transition-all duration-150",
+            )} />
             <svg
               className="absolute inset-0 w-5 h-5 text-primary-foreground opacity-0 peer-checked:opacity-100 transition-opacity duration-150 pointer-events-none"
-              viewBox="0 0 20 20"
-              fill="none"
+              viewBox="0 0 20 20" fill="none"
             >
-              <path
-                d="M5 10l4 4 6-7"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+              <path d="M5 10l4 4 6-7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
           <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">
@@ -230,30 +208,21 @@ export function LoginForm() {
             "transition-all duration-200 shadow-lg shadow-primary/25",
           )}
         >
-          {isPending && (
-            <span className="absolute inset-0 animate-shimmer pointer-events-none" />
-          )}
+          {isPending && <span className="absolute inset-0 animate-shimmer pointer-events-none" />}
           <span className="relative flex items-center justify-center gap-2">
             {isPending ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                {isRedirecting ? "Redirecting…" : "Signing in…"}
-              </>
-            ) : (
-              "Sign In"
-            )}
+              <><Loader2 className="size-4 animate-spin" />{isRedirecting ? "Redirecting…" : "Signing in…"}</>
+            ) : "Sign In"}
           </span>
         </button>
       </form>
 
-      {/* Divider */}
       <div className="relative flex items-center gap-4">
         <div className="flex-1 h-px bg-border" />
         <span className="text-xs text-muted-foreground font-mono">NEW HERE?</span>
         <div className="flex-1 h-px bg-border" />
       </div>
 
-      {/* Create account */}
       <Link
         href="/auth/signup"
         className={cn(

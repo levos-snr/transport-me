@@ -1,15 +1,17 @@
 /**
  * app/auth/login/page.tsx
  *
- * FIX: useSearchParams() must be inside a <Suspense> boundary in Next.js 15+.
- * Without it, the entire page fails to render → 404.
+ * FIX: `export const metadata` cannot appear in a "use client" file.
+ * Solution: this file is a SERVER component (no "use client" directive)
+ * that exports metadata and renders the client LoginContent component.
  */
 
-import React, { Suspense } from "react";
-import { LoginForm } from "./login-form";
+import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
+import { LoginContent } from "./login-content";
 
-export const metadata = { title: "Sign In" };
+export const metadata: Metadata = { title: "Sign In" };
 
 export default function LoginPage() {
   return (
@@ -20,7 +22,7 @@ export default function LoginPage() {
         </div>
       }
     >
-      <LoginForm />
+      <LoginContent />
     </Suspense>
   );
 }

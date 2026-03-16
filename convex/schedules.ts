@@ -10,27 +10,27 @@ import { authComponent } from "./auth";
 // ── Helper ────────────────────────────────────────────────────
 
 async function requireAdmin(ctx: any) {
-  const user = await authComponent.getAuthUser(ctx);
-  if (!user) throw new Error("Not authenticated");
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("Not authenticated");
   const profile = await ctx.db
     .query("userProfiles")
-    .withIndex("by_userId", (q: any) => q.eq("userId", user._id))
+    .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
     .first();
   if (!profile || profile.accountType !== "admin")
     throw new Error("Forbidden: admin access required");
-  return { user, profile };
+  return { identity, profile };
 }
 
 async function requireAdminOrDriver(ctx: any) {
-  const user = await authComponent.getAuthUser(ctx);
-  if (!user) throw new Error("Not authenticated");
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("Not authenticated");
   const profile = await ctx.db
     .query("userProfiles")
-    .withIndex("by_userId", (q: any) => q.eq("userId", user._id))
+    .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
     .first();
   if (!profile || !["admin", "driver"].includes(profile.accountType))
     throw new Error("Forbidden");
-  return { user, profile };
+  return { identity, profile };
 }
 
 // ── Queries ───────────────────────────────────────────────────
@@ -86,10 +86,10 @@ export const getAllSchedules = query({
 export const getMySchedules = query({
   args: {},
   handler: async (ctx) => {
-    const { user } = await requireAdminOrDriver(ctx);
+    const { identity } = await requireAdminOrDriver(ctx);
     const schedules = await ctx.db
       .query("schedules")
-      .withIndex("by_driverId", (q: any) => q.eq("driverId", user._id))
+      .withIndex("by_driverId", (q: any) => q.eq("driverId", identity.subject))
       .collect();
     const enriched = await Promise.all(
       schedules.map(async (s: any) => {
@@ -186,10 +186,10 @@ export const updateMyScheduleStatus = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireAdminOrDriver(ctx);
+    const { identity } = await requireAdminOrDriver(ctx);
     const schedule = await ctx.db.get(args.scheduleId);
     if (!schedule) throw new Error("Schedule not found");
-    if (schedule.driverId !== user._id) throw new Error("Not your schedule");
+    if (schedule.driverId !== identity.subject) throw new Error("Not your schedule");
     await ctx.db.patch(args.scheduleId, {
       status:    args.status,
       updatedAt: Date.now(),
