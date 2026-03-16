@@ -439,3 +439,109 @@ export const getDriverProfiles = query({
     return drivers.sort((a, b) => b.createdAt - a.createdAt);
   },
 });
+
+// ── Promo codes ───────────────────────────────────────────────
+
+export const createPromoCode = mutation({
+  args: {
+    code:          v.string(),
+    discountType:  v.union(v.literal("percentage"), v.literal("fixed")),
+    discountValue: v.number(),
+    maxUses:       v.optional(v.number()),
+    expiresAt:     v.optional(v.string()), // ISO date string
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireAdmin(ctx);
+
+    // Check unique code
+    const existing = await ctx.db
+      .query("promoCodes")
+      .withIndex("by_code", (q) => q.eq("code", args.code.toUpperCase()))
+      .first();
+    if (existing) throw new Error("A promo code with this name already exists");
+
+    const expiresAt = args.expiresAt ? new Date(args.expiresAt).getTime() : undefined;
+
+    return ctx.db.insert("promoCodes", {
+      code:          args.code.toUpperCase().replace(/\s/g, ""),
+      discountType:  args.discountType,
+      discountValue: args.discountValue,
+      maxUses:       args.maxUses,
+      usedCount:     0,
+      expiresAt,
+      isActive:      true,
+      createdBy:     user._id,
+      createdAt:     Date.now(),
+    });
+  },
+});
+
+export const togglePromoCode = mutation({
+  args: { promoId: v.id("promoCodes"), isActive: v.boolean() },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    await ctx.db.patch(args.promoId, { isActive: args.isActive });
+  },
+});
+
+export const deletePromoCode = mutation({
+  args: { promoId: v.id("promoCodes") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    await ctx.db.delete(args.promoId);
+  },
+});
+
+export const listPromoCodes = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const codes = await ctx.db.query("promoCodes").collect();
+    return codes.sort((a, b) => b.createdAt - a.createdAt);
+  },
+});
+
+// ── Admin commission / earnings (fake B2C) ───────────────────
+// Admin earns 15% on every paid booking. Real B2C payout not yet wired.
+
+const ADMIN_COMMISSION_RATE = 0.15;
+
+export const getAdminEarnings = query({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const paidBookings = await ctx.db
+      .query("bookings")
+      .withIndex("by_paymentStatus", (q) => q.eq("paymentStatus", "paid"))
+      .collect();
+
+    const sorted = paidBookings.sort((a, b) => b.createdAt - a.createdAt);
+    const list   = args.limit ? sorted.slice(0, args.limit) : sorted;
+
+    const entries = list.map(b => ({
+      bookingId:       b._id,
+      bookingCode:     b.bookingCode,
+      totalFare:       b.totalAmount,
+      adminCommission: Math.round(b.totalAmount * ADMIN_COMMISSION_RATE),
+      driverPayout:    Math.round(b.totalAmount * (1 - ADMIN_COMMISSION_RATE)),
+      createdAt:       b.createdAt,
+      paymentReference: b.paymentReference,
+    }));
+
+    const totalCommission    = entries.reduce((s, e) => s + e.adminCommission, 0);
+    const totalDriverPayouts = entries.reduce((s, e) => s + e.driverPayout, 0);
+    const totalFares         = entries.reduce((s, e) => s + e.totalFare, 0);
+
+    return {
+      entries,
+      summary: {
+        totalFares,
+        totalCommission,
+        totalDriverPayouts,
+        commissionRate: ADMIN_COMMISSION_RATE,
+        transactionCount: entries.length,
+      },
+    };
+  },
+});
