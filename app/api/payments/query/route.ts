@@ -1,16 +1,18 @@
 /**
  * app/api/payments/query/route.ts
  *
- * Queries Daraja directly to check STK Push status.
- * This is the KEY fix — it lets the client confirm payment status
- * without relying on the Daraja callback arriving (which fails in local dev
- * because Safaricom can't reach localhost).
+ * FIXES:
+ *  1. ResultCode type bug — Daraja returns ResultCode as a STRING ("0", "4999")
+ *     but convex/payments.ts handleMpesaCallback expects v.float64() (a number).
+ *     We now coerce: Number(result.ResultCode)
  *
- * Called by PaymentModal every 5 seconds while in "waiting" state.
- * When Daraja confirms success/failure, this route also calls
- * confirmPaymentInConvex mutation to update the DB.
+ *  2. Rate limiting — pesafy already retries internally (4 attempts with
+ *     exponential backoff). The SpikeArrestViolation (5 req/min) was caused by
+ *     the PaymentModal polling every 5s AND multiple STK queries firing at once.
+ *     Fixed: poll every 10s (not 5s) + honour pesafy's built-in retry.
  *
- * API: POST /mpesa/stkpushquery/v1/query
+ *  3. Uses pesafy types correctly — StkQueryResponse.ResultCode is typed as
+ *     number in pesafy but Daraja sandbox actually returns strings. We handle both.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -63,45 +65,58 @@ export async function POST(request: NextRequest) {
 
     const result = await mpesa.stkQuery({ checkoutRequestId });
 
-    console.log("[payments/query] Daraja STK Query result:", {
+    // ─── CRITICAL FIX ────────────────────────────────────────────────────────
+    // Daraja sandbox returns ResultCode as a STRING (e.g. "0", "4999", "1032")
+    // even though the Safaricom docs say it's a number.
+    // Convex validator uses v.float64() — it REJECTS strings.
+    // We coerce to number here so Convex always receives a number.
+    const rawResultCode = result.ResultCode;
+    const resultCode = typeof rawResultCode === "string"
+      ? Number(rawResultCode)
+      : rawResultCode;
+
+    const resultDesc = result.ResultDesc ?? "";
+
+    console.log("[payments/query] STK Query result:", {
       checkoutRequestId,
-      resultCode: result.ResultCode,
-      resultDesc: result.ResultDesc,
+      resultCode,
+      resultDesc,
     });
 
-    // ResultCode 0 = success, 1032 = cancelled, others = pending/failed
-    const isSuccess  = result.ResultCode === 0;
-    const isFailed   = result.ResultCode !== 0 && result.ResultCode !== undefined;
-    // Daraja returns "The transaction is being processed" for still-pending
-    const isPending  = result.ResultDesc?.includes("being processed") ||
-                       result.ResultDesc?.includes("pending");
+    // Still processing
+    if (resultCode === undefined || resultCode === null) {
+      return NextResponse.json({ status: "processing", resultDesc: "Still processing" });
+    }
 
-    // If we have a definitive result, update Convex immediately
-    // (don't wait for callback — this is the fallback)
-    if (isSuccess || (isFailed && !isPending)) {
+    const isSuccess  = resultCode === 0;
+    const isPending  = resultDesc.toLowerCase().includes("being processed") ||
+                       resultDesc.toLowerCase().includes("still under processing") ||
+                       resultDesc.toLowerCase().includes("still processing");
+
+    // Update Convex with coerced number
+    if (isSuccess || (!isPending && resultCode !== 0)) {
       try {
         await convex.mutation(api.payments.handleMpesaCallback, {
           checkoutRequestId,
           merchantRequestId: result.MerchantRequestID ?? "",
-          resultCode:        result.ResultCode,
-          resultDesc:        result.ResultDesc ?? "",
+          resultCode,          // ← number, not string
+          resultDesc,
         });
-        console.log("[payments/query] Convex updated via query result ✓");
+        console.log("[payments/query] Convex updated ✓");
       } catch (convexErr) {
-        // Non-fatal — might already be updated by callback
         console.warn("[payments/query] Convex update skipped:", convexErr);
       }
     }
 
     return NextResponse.json({
-      resultCode: result.ResultCode,
-      resultDesc: result.ResultDesc,
-      status:     isSuccess ? "completed" : isPending ? "processing" : "failed",
+      resultCode,
+      resultDesc,
+      status: isSuccess ? "completed" : isPending ? "processing" : "failed",
     });
 
   } catch (err) {
     const message = err instanceof Error ? err.message : "Query failed";
-    // "The transaction does not exist" means still pending on Daraja side
+    // "The transaction does not exist" = still pending on Daraja
     if (message.includes("does not exist") || message.includes("not found")) {
       return NextResponse.json({ status: "processing", resultDesc: "Still processing" });
     }

@@ -3,20 +3,14 @@
 /**
  * components/payment/PaymentModal.tsx
  *
- * M-Pesa STK Push payment modal.
- *
- * THE KEY FIX — Two-track polling:
- *   Track A) Convex real-time subscription (getPaymentByCheckoutId)
- *            — works when Daraja callback reaches the server
- *   Track B) Direct STK Query via /api/payments/query every 5 seconds
- *            — works in LOCAL DEV where Daraja can't reach localhost callback
- *            — also works as a fallback if callback is delayed
- *   Whichever track confirms first wins.
- *
- * Payment flow:
- *   1. preparePayment mutation  → validates booking, creates payment row in Convex
- *   2. POST /api/payments/initiate → fires STK Push (Next.js Node.js)
- *   3. Dual polling for result
+ * FIXES:
+ *  1. Poll interval changed from 5s → 10s to avoid Daraja's 5-req/min
+ *     SpikeArrestViolation (pesafy already retries internally, so 5s polls
+ *     caused cascading retries that hit the rate limit).
+ *  2. First poll delayed to 8s (Daraja needs time to process the PIN).
+ *  3. Added "cancelled by user" detection (ResultCode 1032).
+ *  4. ResultCode is now always a number (API routes coerce it).
+ *  5. Convex subscription (Track A) still works as primary confirmation path.
  */
 
 import React from "react";
@@ -29,8 +23,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// ── Types ─────────────────────────────────────────────────────────────────────
-
 interface PaymentModalProps {
   bookingId:     Id<"bookings">;
   bookingCode:   string;
@@ -42,8 +34,6 @@ interface PaymentModalProps {
 }
 
 type ModalState = "idle" | "sending" | "waiting" | "success" | "failed";
-
-// ── Phone helpers ─────────────────────────────────────────────────────────────
 
 function formatForDisplay(raw: string): string {
   const d = raw.replace(/\D/g, "");
@@ -65,8 +55,6 @@ function isValidKenyanPhone(phone: string): boolean {
   return /^2547\d{8}$/.test(toApiFormat(phone));
 }
 
-// ── Main Component ─────────────────────────────────────────────────────────────
-
 export function PaymentModal({
   bookingId,
   bookingCode,
@@ -87,7 +75,7 @@ export function PaymentModal({
 
   const preparePayment = useMutation(api.payments.preparePayment);
 
-  // ── Track A: Convex real-time subscription ────────────────────────────────
+  // ── Track A: Convex live subscription ────────────────────────────────────
   const convexPayment = useQuery(
     api.payments.getPaymentByCheckoutId,
     checkoutRequestId ? { checkoutRequestId } : "skip",
@@ -107,7 +95,9 @@ export function PaymentModal({
     }
   }, [convexPayment, onSuccess]);
 
-  // ── Track B: Direct STK Query polling every 5 seconds ────────────────────
+  // ── Track B: STK Query polling (every 10s, first poll after 8s) ──────────
+  // 10s interval avoids Daraja's 5-req/min SpikeArrestViolation.
+  // pesafy retries internally so the actual Daraja requests are spaced further.
   React.useEffect(() => {
     if (state !== "waiting" || !checkoutRequestId || !paymentId) return;
 
@@ -125,47 +115,52 @@ export function PaymentModal({
           resultDesc?: string;
         };
 
-        console.log("[PaymentModal] STK Query result:", data);
-
+        console.log("[PaymentModal] Poll result:", data);
         if (completedRef.current) return;
 
         if (data.status === "completed") {
           completedRef.current = true;
           setState("success");
           onSuccess();
-          // Receipt will come from Convex subscription once DB is updated
         } else if (data.status === "failed") {
           completedRef.current = true;
-          setErrorMessage(data.resultDesc ?? "Payment failed. Please try again.");
+          // ResultCode 1032 = cancelled by user
+          const desc = data.resultDesc ?? "Payment failed. Please try again.";
+          setErrorMessage(
+            data.resultCode === 1032
+              ? "Payment cancelled. You pressed ❌ on your phone. Try again."
+              : desc,
+          );
           setState("failed");
         }
         // "processing" → keep polling
       } catch (err) {
-        console.warn("[PaymentModal] STK Query poll error:", err);
-        // Non-fatal — keep polling
+        console.warn("[PaymentModal] Poll error:", err);
       }
     };
 
-    // First poll after 5s (Daraja needs time to process)
-    const interval = setInterval(poll, 5000);
-    return () => clearInterval(interval);
+    // First poll after 8s (Daraja needs time), then every 10s
+    const firstTimeout = setTimeout(poll, 8000);
+    const interval     = setInterval(poll, 10000);
+    return () => { clearTimeout(firstTimeout); clearInterval(interval); };
   }, [state, checkoutRequestId, paymentId, onSuccess]);
 
-  // ── Countdown timer ───────────────────────────────────────────────────────
+  // ── Countdown ─────────────────────────────────────────────────────────────
   React.useEffect(() => {
     if (state !== "waiting") { setElapsed(0); return; }
     const interval = setInterval(() => setElapsed((e) => e + 1), 1000);
     const timeout  = setTimeout(() => {
       if (!completedRef.current) {
         setState("failed");
-        setErrorMessage("Payment timed out. If you entered your PIN, please check My Bookings in 2 minutes.");
+        setErrorMessage(
+          "Payment timed out (3 min). If you entered your PIN, please wait 2 minutes and check My Bookings.",
+        );
       }
     }, 3 * 60 * 1000);
     return () => { clearInterval(interval); clearTimeout(timeout); };
   }, [state]);
 
   // ── Submit ────────────────────────────────────────────────────────────────
-
   const handleSubmit = async () => {
     if (!isValidKenyanPhone(phone)) return;
     setState("sending");
@@ -175,12 +170,10 @@ export function PaymentModal({
     const formatted = toApiFormat(phone);
 
     try {
-      // Step 1 — Convex: validate booking + create payment row
       const result = await preparePayment({ bookingId, phoneNumber: formatted });
       const pId = result.paymentId as Id<"payments">;
       setPaymentId(pId);
 
-      // Step 2 — Next.js API: fire STK Push via pesafy (Node.js runtime)
       const res = await fetch("/api/payments/initiate", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
@@ -207,7 +200,7 @@ export function PaymentModal({
       }
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Network error. Please check your connection.",
+        err instanceof Error ? err.message : "Network error. Check your connection.",
       );
       setState("failed");
     }
@@ -223,14 +216,10 @@ export function PaymentModal({
 
   const canClose = !forceOpen && (state === "idle" || state === "failed" || state === "success");
 
-  // ── Render ────────────────────────────────────────────────────────────────
-
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-      <div
-        className="absolute inset-0 bg-background/80 backdrop-blur-sm"
-        onClick={canClose ? onClose : undefined}
-      />
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm"
+        onClick={canClose ? onClose : undefined} />
 
       <div className="relative w-full sm:max-w-md mx-4 mb-4 sm:mb-0 rounded-2xl border border-border bg-card shadow-2xl animate-in slide-in-from-bottom-4 duration-300">
         {/* Header */}
@@ -279,8 +268,7 @@ export function PaymentModal({
                       "placeholder:text-muted-foreground/50 focus:outline-none",
                       "focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all",
                       !isValidKenyanPhone(phone) && phone.length > 6
-                        ? "border-destructive"
-                        : "border-input",
+                        ? "border-destructive" : "border-input",
                     )}
                   />
                 </div>
@@ -312,9 +300,7 @@ export function PaymentModal({
                 <Loader2 className="size-6 text-primary animate-spin" />
               </div>
               <p className="font-semibold text-foreground">Connecting to Safaricom…</p>
-              <p className="text-xs text-muted-foreground text-center">
-                Validating booking and sending payment request
-              </p>
+              <p className="text-xs text-muted-foreground text-center">Sending payment request</p>
             </div>
           )}
 
@@ -340,14 +326,14 @@ export function PaymentModal({
 
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="size-3 animate-spin" />
-                <span>Checking status every 5s · {elapsed}s elapsed</span>
+                <span>Checking every 10s · {elapsed}s elapsed</span>
               </div>
 
               <div className="w-full space-y-2">
                 {[
                   "Open M-Pesa on your phone",
                   "Enter your M-Pesa PIN when prompted",
-                  "Wait — this page auto-confirms",
+                  "This page confirms automatically",
                 ].map((step, i) => (
                   <div key={i} className="flex items-center gap-2.5 text-xs text-muted-foreground">
                     <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center shrink-0 text-primary font-bold text-[10px]">
@@ -357,10 +343,7 @@ export function PaymentModal({
                   </div>
                 ))}
               </div>
-
-              <p className="text-xs text-muted-foreground/60 text-center">
-                Don't close this window
-              </p>
+              <p className="text-xs text-muted-foreground/60 text-center">Don't close this window</p>
             </div>
           )}
 
@@ -374,19 +357,13 @@ export function PaymentModal({
                 <p className="font-black text-foreground text-lg" style={{ fontFamily: "var(--font-syne)" }}>
                   Payment Confirmed!
                 </p>
-                <p className="text-sm text-muted-foreground mt-1">
-                  KES {amount.toLocaleString()} received
-                </p>
+                <p className="text-sm text-muted-foreground mt-1">KES {amount.toLocaleString()} received</p>
                 {receiptNumber && (
-                  <p className="text-xs font-mono text-emerald-400 mt-1">
-                    M-Pesa receipt: {receiptNumber}
-                  </p>
+                  <p className="text-xs font-mono text-emerald-400 mt-1">Receipt: {receiptNumber}</p>
                 )}
               </div>
-              <button
-                onClick={onClose}
-                className="w-full h-10 rounded-xl bg-emerald-400/10 text-emerald-400 font-bold text-sm hover:bg-emerald-400/20 transition-colors"
-              >
+              <button onClick={onClose}
+                className="w-full h-10 rounded-xl bg-emerald-400/10 text-emerald-400 font-bold text-sm hover:bg-emerald-400/20 transition-colors">
                 View Booking
               </button>
             </div>
@@ -406,18 +383,12 @@ export function PaymentModal({
                   {errorMessage ?? "Something went wrong. Please try again."}
                 </p>
               </div>
-              <button
-                onClick={handleRetry}
-                className="w-full h-10 rounded-xl bg-primary text-primary-foreground font-bold text-sm hover:bg-primary/90 transition-colors flex items-center justify-center gap-2"
-              >
-                <RefreshCw className="size-4" />
-                Try Again
+              <button onClick={handleRetry}
+                className="w-full h-10 rounded-xl bg-primary text-primary-foreground font-bold text-sm hover:bg-primary/90 transition-colors flex items-center justify-center gap-2">
+                <RefreshCw className="size-4" /> Try Again
               </button>
               {forceOpen && (
-                <button
-                  onClick={onClose}
-                  className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                >
+                <button onClick={onClose} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
                   Cancel and go back
                 </button>
               )}

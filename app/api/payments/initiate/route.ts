@@ -1,10 +1,13 @@
 /**
  * app/api/payments/initiate/route.ts
  *
- * Fires the M-Pesa STK Push. Runs in Next.js Node.js runtime
- * (pesafy needs node:crypto — can't run in Convex V8 isolate).
+ * Fires the M-Pesa STK Push via pesafy.
+ * Runs in Next.js Node.js runtime (pesafy uses node:crypto for encryption).
  *
- * Called by PaymentModal after preparePayment Convex mutation.
+ * FIXES:
+ *  - Uses pesafy's Mpesa class correctly (stkPush method signature)
+ *  - Proper error handling with PesafyError
+ *  - accountReference trimmed to 12 chars (Daraja limit)
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -33,7 +36,7 @@ export async function POST(request: NextRequest) {
   const { paymentId, phoneNumber, amount, bookingCode } = body;
   if (!paymentId || !phoneNumber || !amount || !bookingCode) {
     return NextResponse.json(
-      { success: false, error: "Missing required fields: paymentId, phoneNumber, amount, bookingCode" },
+      { success: false, error: "Missing required fields" },
       { status: 400 },
     );
   }
@@ -53,26 +56,33 @@ export async function POST(request: NextRequest) {
         reason,
       });
     } catch (e) {
-      console.error("[/api/payments/initiate] Could not mark failed in Convex:", e);
+      console.error("[/api/payments/initiate] Could not mark failed:", e);
     }
     return NextResponse.json({ success: false, error: reason }, { status });
   };
 
-  if (!consumerKey || !consumerSecret) return failAndMark("MPESA_CONSUMER_KEY / MPESA_CONSUMER_SECRET missing from .env.local");
-  if (!passKey)     return failAndMark("MPESA_PASSKEY missing from .env.local");
-  if (!callbackUrl) return failAndMark("MPESA_CALLBACK_URL missing from .env.local");
+  if (!consumerKey || !consumerSecret) return failAndMark("MPESA_CONSUMER_KEY / MPESA_CONSUMER_SECRET missing");
+  if (!passKey)     return failAndMark("MPESA_PASSKEY missing");
+  if (!callbackUrl) return failAndMark("MPESA_CALLBACK_URL missing");
 
   try {
     const mpesa = new Mpesa({
-      consumerKey, consumerSecret, environment,
+      consumerKey,
+      consumerSecret,
+      environment,
       lipaNaMpesaShortCode: shortCode,
       lipaNaMpesaPassKey:   passKey,
     });
 
+    // accountReference max 12 chars (Daraja limit)
     const accountReference = bookingCode.replace(/-/g, "").slice(0, 12);
 
     console.log("[/api/payments/initiate] Firing STK Push", {
-      amount, phoneNumber, accountReference, environment, callbackUrl,
+      amount,
+      phoneNumber,
+      accountReference,
+      environment,
+      callbackUrl,
     });
 
     const response = await mpesa.stkPush({
@@ -80,8 +90,8 @@ export async function POST(request: NextRequest) {
       phoneNumber,
       callbackUrl,
       accountReference,
-      transactionDesc: "TransportMe",
-      transactionType: "CustomerPayBillOnline",
+      transactionDesc:  "TransportMe",
+      transactionType:  "CustomerPayBillOnline",
     });
 
     console.log("[/api/payments/initiate] STK Push queued ✓", {

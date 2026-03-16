@@ -2,43 +2,35 @@
  * app/api/mpesa/callback/route.ts
  *
  * Receives Daraja M-Pesa STK Push callback POSTs.
- * Calls the Convex handleMpesaCallback mutation to update payment + booking.
  *
- * Daraja sends this to MPESA_CALLBACK_URL when the user completes/cancels
- * the STK Push on their phone.
+ * CRITICAL FIX: Daraja sends ResultCode as a NUMBER in callbacks (unlike
+ * STK Query which sends strings). We use pesafy's isStkCallbackSuccess()
+ * type guard and getCallbackValue() helpers for safe extraction.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
+import {
+  isStkCallbackSuccess,
+  getCallbackValue,
+  type StkPushCallback,
+} from "pesafy";
 
 const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
 
-interface DarajaCallback {
-  Body: {
-    stkCallback: {
-      MerchantRequestID:  string;
-      CheckoutRequestID:  string;
-      ResultCode:         number;
-      ResultDesc:         string;
-      CallbackMetadata?: {
-        Item: Array<{ Name: string; Value?: string | number }>;
-      };
-    };
-  };
-}
-
 export async function POST(request: NextRequest) {
-  let body: DarajaCallback;
+  let body: StkPushCallback;
 
   try {
-    body = (await request.json()) as DarajaCallback;
+    body = (await request.json()) as StkPushCallback;
   } catch {
     console.error("[mpesa/callback] Invalid JSON body");
+    // Always 200 Daraja — never retry
     return NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted" });
   }
 
-  const { stkCallback } = body.Body ?? {};
+  const { stkCallback } = body?.Body ?? {};
 
   if (!stkCallback) {
     console.error("[mpesa/callback] Missing stkCallback in body");
@@ -50,40 +42,36 @@ export async function POST(request: NextRequest) {
     CheckoutRequestID,
     ResultCode,
     ResultDesc,
-    CallbackMetadata,
   } = stkCallback;
 
-  console.log("[mpesa/callback] Received:", { CheckoutRequestID, ResultCode, ResultDesc });
+  // Coerce to number — Daraja can return strings in some environments
+  const resultCode = typeof ResultCode === "string" ? Number(ResultCode) : ResultCode;
 
-  // Extract metadata items (only present on success, ResultCode === 0)
+  console.log("[mpesa/callback] Received:", { CheckoutRequestID, resultCode, ResultDesc });
+
+  // Use pesafy type guard for safe metadata extraction
   let mpesaReceiptNumber: string | undefined;
   let amount: number | undefined;
   let phoneNumber: string | undefined;
   let transactionDate: number | undefined;
 
-  if (CallbackMetadata?.Item) {
-    for (const item of CallbackMetadata.Item) {
-      if (item.Name === "MpesaReceiptNumber" && item.Value) {
-        mpesaReceiptNumber = String(item.Value);
-      }
-      if (item.Name === "Amount" && item.Value) {
-        amount = Number(item.Value);
-      }
-      if (item.Name === "PhoneNumber" && item.Value) {
-        phoneNumber = String(item.Value);
-      }
-      if (item.Name === "TransactionDate" && item.Value) {
-        // Daraja sends date as YYYYMMDDHHmmss — convert to ms timestamp
-        const raw = String(item.Value);
-        if (raw.length === 14) {
-          const year  = Number(raw.slice(0, 4));
-          const month = Number(raw.slice(4, 6)) - 1;
-          const day   = Number(raw.slice(6, 8));
-          const hour  = Number(raw.slice(8, 10));
-          const min   = Number(raw.slice(10, 12));
-          const sec   = Number(raw.slice(12, 14));
-          transactionDate = new Date(year, month, day, hour, min, sec).getTime();
-        }
+  if (isStkCallbackSuccess(stkCallback)) {
+    mpesaReceiptNumber = getCallbackValue(body, "MpesaReceiptNumber") as string | undefined;
+    amount             = getCallbackValue(body, "Amount")             as number | undefined;
+    phoneNumber        = getCallbackValue(body, "PhoneNumber")        as string | undefined;
+
+    // TransactionDate from pesafy: number in YYYYMMDDHHmmss format
+    const rawDate = getCallbackValue(body, "TransactionDate");
+    if (rawDate) {
+      const raw = String(rawDate);
+      if (raw.length === 14) {
+        const year  = Number(raw.slice(0, 4));
+        const month = Number(raw.slice(4, 6)) - 1;
+        const day   = Number(raw.slice(6, 8));
+        const hour  = Number(raw.slice(8, 10));
+        const min   = Number(raw.slice(10, 12));
+        const sec   = Number(raw.slice(12, 14));
+        transactionDate = new Date(year, month, day, hour, min, sec).getTime();
       }
     }
   }
@@ -92,25 +80,23 @@ export async function POST(request: NextRequest) {
     await convex.mutation(api.payments.handleMpesaCallback, {
       checkoutRequestId:  CheckoutRequestID,
       merchantRequestId:  MerchantRequestID,
-      resultCode:         ResultCode,
-      resultDesc:         ResultDesc,
+      resultCode,          // ← always a number
+      resultDesc:          ResultDesc ?? "",
       mpesaReceiptNumber,
       amount,
-      phoneNumber,
+      phoneNumber:         phoneNumber ? String(phoneNumber) : undefined,
       transactionDate,
     });
 
-    console.log("[mpesa/callback] Convex updated successfully ✓", {
+    console.log("[mpesa/callback] Convex updated ✓", {
       CheckoutRequestID,
-      ResultCode,
+      resultCode,
       mpesaReceiptNumber,
     });
   } catch (err) {
-    // Log but still return 200 to Daraja — we don't want retries
     console.error("[mpesa/callback] Convex mutation failed:", err);
   }
 
-  // Daraja expects a 200 with this exact body shape
   return NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted" });
 }
 
