@@ -1,0 +1,196 @@
+import { mutation, query } from "./_generated/server";
+import { v } from "convex/values";
+import { authComponent } from "./auth";
+
+// ── Queries ───────────────────────────────────────────────────
+
+/** Get all active routes (public) */
+export const getActiveRoutes = query({
+  args: {
+    origin: v.optional(v.string()),
+    destination: v.optional(v.string()),
+    vehicleType: v.optional(v.string()),
+    maxPrice: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    let routes = await ctx.db
+      .query("routes")
+      .withIndex("by_active", (q) => q.eq("isActive", true))
+      .collect();
+
+    if (args.origin) {
+      routes = routes.filter((r) =>
+        r.origin.toLowerCase().includes(args.origin!.toLowerCase()),
+      );
+    }
+    if (args.destination) {
+      routes = routes.filter((r) =>
+        r.destination.toLowerCase().includes(args.destination!.toLowerCase()),
+      );
+    }
+    if (args.vehicleType) {
+      routes = routes.filter((r) => r.vehicleType === args.vehicleType);
+    }
+    if (args.maxPrice) {
+      routes = routes.filter((r) => r.basePrice <= args.maxPrice!);
+    }
+
+    return routes;
+  },
+});
+
+/** Get all routes – admin only */
+export const getAllRoutes = query({
+  args: {},
+  handler: async (ctx) => {
+    const user = await authComponent.getAuthUser(ctx);
+    if (!user) throw new Error("Not authenticated");
+
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .first();
+    if (!profile || profile.accountType !== "admin") {
+      throw new Error("Forbidden");
+    }
+
+    return ctx.db.query("routes").collect();
+  },
+});
+
+/** Get a single route by ID (public) */
+export const getRoute = query({
+  args: { routeId: v.id("routes") },
+  handler: async (ctx, args) => {
+    return ctx.db.get(args.routeId);
+  },
+});
+
+// ── Mutations ─────────────────────────────────────────────────
+
+/** Create a new route – admin only */
+export const createRoute = mutation({
+  args: {
+    name: v.string(),
+    origin: v.string(),
+    destination: v.string(),
+    stops: v.array(v.string()),
+    distanceKm: v.number(),
+    durationMinutes: v.number(),
+    basePrice: v.number(),
+    vehicleType: v.string(),
+    amenities: v.array(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const user = await authComponent.getAuthUser(ctx);
+    if (!user) throw new Error("Not authenticated");
+
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .first();
+    if (!profile || profile.accountType !== "admin") {
+      throw new Error("Forbidden: admin access required");
+    }
+
+    const now = Date.now();
+    const routeId = await ctx.db.insert("routes", {
+      ...args,
+      isActive: true,
+      createdBy: user._id,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await ctx.db.insert("auditLogs", {
+      actorId: user._id,
+      action: "route_created",
+      resource: "routes",
+      resourceId: routeId,
+      details: { name: args.name },
+      createdAt: now,
+    });
+
+    return routeId;
+  },
+});
+
+/** Update a route – admin only */
+export const updateRoute = mutation({
+  args: {
+    routeId: v.id("routes"),
+    name: v.optional(v.string()),
+    origin: v.optional(v.string()),
+    destination: v.optional(v.string()),
+    stops: v.optional(v.array(v.string())),
+    distanceKm: v.optional(v.number()),
+    durationMinutes: v.optional(v.number()),
+    basePrice: v.optional(v.number()),
+    vehicleType: v.optional(v.string()),
+    amenities: v.optional(v.array(v.string())),
+    isActive: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const user = await authComponent.getAuthUser(ctx);
+    if (!user) throw new Error("Not authenticated");
+
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .first();
+    if (!profile || profile.accountType !== "admin") {
+      throw new Error("Forbidden");
+    }
+
+    const { routeId, ...updates } = args;
+    await ctx.db.patch(routeId, { ...updates, updatedAt: Date.now() });
+
+    await ctx.db.insert("auditLogs", {
+      actorId: user._id,
+      action: "route_updated",
+      resource: "routes",
+      resourceId: routeId,
+      details: updates,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+/** Delete a route – admin only */
+export const deleteRoute = mutation({
+  args: { routeId: v.id("routes") },
+  handler: async (ctx, args) => {
+    const user = await authComponent.getAuthUser(ctx);
+    if (!user) throw new Error("Not authenticated");
+
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .first();
+    if (!profile || profile.accountType !== "admin") {
+      throw new Error("Forbidden");
+    }
+
+    // Check for active schedules
+    const activeSchedules = await ctx.db
+      .query("schedules")
+      .withIndex("by_routeId", (q) => q.eq("routeId", args.routeId))
+      .collect();
+    const hasActiveSchedules = activeSchedules.some((s) =>
+      ["scheduled", "boarding", "in_transit"].includes(s.status),
+    );
+    if (hasActiveSchedules) {
+      throw new Error("Cannot delete a route with active schedules");
+    }
+
+    await ctx.db.delete(args.routeId);
+
+    await ctx.db.insert("auditLogs", {
+      actorId: user._id,
+      action: "route_deleted",
+      resource: "routes",
+      resourceId: args.routeId,
+      createdAt: Date.now(),
+    });
+  },
+});
