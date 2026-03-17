@@ -1,7 +1,8 @@
 /**
  * convex/admin.ts
  *
- * All admin-only mutations — ban/unban, role changes, stats queries.
+ * All admin-only mutations — ban/unban, role changes, stats queries,
+ * promo codes, driver verification, audit logs.
  *
  * KEY CHANGE: Removed all calls to auth.api.banUser / auth.api.removeUser /
  * auth.api.setUserRole because those methods require the Better Auth admin
@@ -440,57 +441,45 @@ export const getDriverProfiles = query({
   },
 });
 
-// ── Promo codes ───────────────────────────────────────────────
-
-export const createPromoCode = mutation({
-  args: {
-    code:          v.string(),
-    discountType:  v.union(v.literal("percentage"), v.literal("fixed")),
-    discountValue: v.number(),
-    maxUses:       v.optional(v.number()),
-    expiresAt:     v.optional(v.string()), // ISO date string
-  },
+export const verifyDriver = mutation({
+  args: { userId: v.string(), isVerified: v.boolean() },
   handler: async (ctx, args) => {
-    const { user } = await requireAdmin(ctx);
+    const { user: admin } = await requireAdmin(ctx);
 
-    // Check unique code
-    const existing = await ctx.db
-      .query("promoCodes")
-      .withIndex("by_code", (q) => q.eq("code", args.code.toUpperCase()))
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .first();
-    if (existing) throw new Error("A promo code with this name already exists");
+    if (!profile) throw new Error("Driver profile not found");
+    if (profile.accountType !== "driver") throw new Error("User is not a driver");
 
-    const expiresAt = args.expiresAt ? new Date(args.expiresAt).getTime() : undefined;
+    await ctx.db.patch(profile._id, {
+      isVerifiedDriver: args.isVerified,
+      updatedAt: Date.now(),
+    });
 
-    return ctx.db.insert("promoCodes", {
-      code:          args.code.toUpperCase().replace(/\s/g, ""),
-      discountType:  args.discountType,
-      discountValue: args.discountValue,
-      maxUses:       args.maxUses,
-      usedCount:     0,
-      expiresAt,
-      isActive:      true,
-      createdBy:     user._id,
-      createdAt:     Date.now(),
+    await ctx.db.insert("notifications", {
+      userId: args.userId,
+      type: "system",
+      title: args.isVerified ? "Driver Account Verified ✓" : "Driver Verification Removed",
+      message: args.isVerified
+        ? "Your driver account has been verified by admin. You can now be assigned to routes."
+        : "Your driver verification status has been removed. Contact admin for details.",
+      isRead: false,
+      createdAt: Date.now(),
+    });
+
+    await ctx.db.insert("auditLogs", {
+      actorId: admin._id,
+      action: args.isVerified ? "driver_verified" : "driver_unverified",
+      resource: "userProfiles",
+      resourceId: args.userId,
+      createdAt: Date.now(),
     });
   },
 });
 
-export const togglePromoCode = mutation({
-  args: { promoId: v.id("promoCodes"), isActive: v.boolean() },
-  handler: async (ctx, args) => {
-    await requireAdmin(ctx);
-    await ctx.db.patch(args.promoId, { isActive: args.isActive });
-  },
-});
-
-export const deletePromoCode = mutation({
-  args: { promoId: v.id("promoCodes") },
-  handler: async (ctx, args) => {
-    await requireAdmin(ctx);
-    await ctx.db.delete(args.promoId);
-  },
-});
+// ── Promo codes ───────────────────────────────────────────────
 
 export const listPromoCodes = query({
   args: {},
@@ -501,8 +490,141 @@ export const listPromoCodes = query({
   },
 });
 
-// ── Admin commission / earnings (fake B2C) ───────────────────
-// Admin earns 15% on every paid booking. Real B2C payout not yet wired.
+export const createPromoCode = mutation({
+  args: {
+    code:          v.string(),
+    discountType:  v.union(v.literal("percentage"), v.literal("fixed")),
+    discountValue: v.number(),
+    description:   v.optional(v.string()),
+    maxUses:       v.optional(v.number()),
+    expiresAt:     v.optional(v.number()), // Unix ms timestamp
+  },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireAdmin(ctx);
+
+    const code = args.code.toUpperCase().trim();
+    const existing = await ctx.db
+      .query("promoCodes")
+      .withIndex("by_code", (q) => q.eq("code", code))
+      .first();
+    if (existing) throw new Error(`Promo code ${code} already exists`);
+
+    if (args.discountType === "percentage" && (args.discountValue <= 0 || args.discountValue > 100))
+      throw new Error("Percentage discount must be between 1 and 100");
+    if (args.discountType === "fixed" && args.discountValue <= 0)
+      throw new Error("Fixed discount must be positive");
+
+    return ctx.db.insert("promoCodes", {
+      code,
+      discountType:  args.discountType,
+      discountValue: args.discountValue,
+      description:   args.description,
+      maxUses:       args.maxUses,
+      expiresAt:     args.expiresAt,
+      usedCount:     0,
+      isActive:      true,
+      createdBy:     admin._id,
+      createdAt:     Date.now(),
+    });
+  },
+});
+
+export const updatePromoCode = mutation({
+  args: {
+    promoId:       v.id("promoCodes"),
+    code:          v.optional(v.string()),
+    discountType:  v.optional(v.union(v.literal("percentage"), v.literal("fixed"))),
+    discountValue: v.optional(v.number()),
+    description:   v.optional(v.string()),
+    maxUses:       v.optional(v.number()),
+    expiresAt:     v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const promo = await ctx.db.get(args.promoId);
+    if (!promo) throw new Error("Promo code not found");
+
+    const { promoId, ...updates } = args;
+    const patch: Record<string, any> = {};
+    for (const [k, val] of Object.entries(updates)) {
+      if (val !== undefined) patch[k] = val;
+    }
+    if (patch.code) patch.code = (patch.code as string).toUpperCase().trim();
+
+    await ctx.db.patch(promoId, patch);
+  },
+});
+
+export const togglePromoCode = mutation({
+  args: { promoId: v.id("promoCodes"), isActive: v.boolean() },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireAdmin(ctx);
+    await ctx.db.patch(args.promoId, { isActive: args.isActive });
+    await ctx.db.insert("auditLogs", {
+      actorId: admin._id,
+      action: args.isActive ? "promo_activated" : "promo_deactivated",
+      resource: "promoCodes",
+      resourceId: args.promoId,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const deletePromoCode = mutation({
+  args: { promoId: v.id("promoCodes") },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireAdmin(ctx);
+    const promo = await ctx.db.get(args.promoId);
+    if (!promo) throw new Error("Promo code not found");
+    await ctx.db.delete(args.promoId);
+    await ctx.db.insert("auditLogs", {
+      actorId: admin._id,
+      action: "promo_deleted",
+      resource: "promoCodes",
+      resourceId: args.promoId,
+      details: { code: promo.code },
+      createdAt: Date.now(),
+    });
+  },
+});
+
+// ── Validate promo code (for booking flow) ────────────────────
+
+export const validatePromoCode = query({
+  args: { code: v.string(), amount: v.number() },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+
+    const promo = await ctx.db
+      .query("promoCodes")
+      .withIndex("by_code", (q) => q.eq("code", args.code.toUpperCase()))
+      .first();
+
+    if (!promo)          return { valid: false, error: "Invalid promo code" };
+    if (!promo.isActive) return { valid: false, error: "This promo code is disabled" };
+    if (promo.expiresAt && promo.expiresAt < Date.now())
+                         return { valid: false, error: "This promo code has expired" };
+    if (promo.maxUses && promo.usedCount >= promo.maxUses)
+                         return { valid: false, error: "This promo code has been fully used" };
+
+    const discount =
+      promo.discountType === "percentage"
+        ? Math.round((args.amount * promo.discountValue) / 100)
+        : Math.min(promo.discountValue, args.amount);
+
+    return {
+      valid: true,
+      discount,
+      finalAmount: args.amount - discount,
+      discountType: promo.discountType,
+      discountValue: promo.discountValue,
+    };
+  },
+});
+
+// ── Admin commission / earnings ───────────────────────────────
 
 const ADMIN_COMMISSION_RATE = 0.15;
 
@@ -519,19 +641,27 @@ export const getAdminEarnings = query({
     const sorted = paidBookings.sort((a, b) => b.createdAt - a.createdAt);
     const list   = args.limit ? sorted.slice(0, args.limit) : sorted;
 
-    const entries = list.map(b => ({
-      bookingId:       b._id,
-      bookingCode:     b.bookingCode,
-      totalFare:       b.totalAmount,
-      adminCommission: Math.round(b.totalAmount * ADMIN_COMMISSION_RATE),
-      driverPayout:    Math.round(b.totalAmount * (1 - ADMIN_COMMISSION_RATE)),
-      createdAt:       b.createdAt,
+    const entries = list.map((b) => ({
+      bookingId:        b._id,
+      bookingCode:      b.bookingCode,
+      totalFare:        b.totalAmount,
+      adminCommission:  Math.round(b.totalAmount * ADMIN_COMMISSION_RATE),
+      driverPayout:     Math.round(b.totalAmount * (1 - ADMIN_COMMISSION_RATE)),
+      createdAt:        b.createdAt,
       paymentReference: b.paymentReference,
     }));
 
+    const totalFares         = entries.reduce((s, e) => s + e.totalFare, 0);
     const totalCommission    = entries.reduce((s, e) => s + e.adminCommission, 0);
     const totalDriverPayouts = entries.reduce((s, e) => s + e.driverPayout, 0);
-    const totalFares         = entries.reduce((s, e) => s + e.totalFare, 0);
+
+    const now = new Date();
+    const thisMonthFares = list
+      .filter((b) => {
+        const d = new Date(b.createdAt);
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      })
+      .reduce((s, b) => s + b.totalAmount, 0);
 
     return {
       entries,
@@ -539,9 +669,28 @@ export const getAdminEarnings = query({
         totalFares,
         totalCommission,
         totalDriverPayouts,
-        commissionRate: ADMIN_COMMISSION_RATE,
-        transactionCount: entries.length,
+        commissionRate:       ADMIN_COMMISSION_RATE,
+        transactionCount:     entries.length,
+        thisMonthRevenue:     thisMonthFares,
+        thisMonthCommission:  Math.round(thisMonthFares * ADMIN_COMMISSION_RATE),
       },
     };
+  },
+});
+
+// ── Audit log query ───────────────────────────────────────────
+
+export const getAuditLogs = query({
+  args: {
+    resource: v.optional(v.string()),
+    limit:    v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    let logs = await ctx.db.query("auditLogs").collect();
+    if (args.resource)
+      logs = logs.filter((l) => l.resource === args.resource);
+    const sorted = logs.sort((a, b) => b.createdAt - a.createdAt);
+    return args.limit ? sorted.slice(0, args.limit) : sorted.slice(0, 100);
   },
 });

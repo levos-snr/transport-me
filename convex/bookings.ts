@@ -277,3 +277,109 @@ export const cancelBooking = mutation({
     });
   },
 });
+
+/**
+ * Get all confirmed bookings for a specific schedule.
+ * Used by driver's passenger manifest page.
+ * Admin or the schedule's assigned driver can access this.
+ */
+export const getBookingsBySchedule = query({
+  args: { scheduleId: v.id("schedules") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+ 
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
+      .first();
+    if (!profile) throw new Error("Profile not found");
+ 
+    // Verify access: admin OR the assigned driver for this schedule
+    if (profile.accountType !== "admin") {
+      const schedule = await ctx.db.get(args.scheduleId);
+      if (!schedule || schedule.driverId !== identity.subject)
+        throw new Error("Forbidden");
+    }
+ 
+    const bookings = await ctx.db
+      .query("bookings")
+      .withIndex("by_scheduleId", (q) => q.eq("scheduleId", args.scheduleId))
+      .collect();
+ 
+    return bookings
+      .filter((b) => b.status === "confirmed")
+      .sort((a, b) => a.createdAt - b.createdAt);
+  },
+});
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

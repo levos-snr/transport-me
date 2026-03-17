@@ -1,85 +1,116 @@
 "use client";
 /**
- * app/(dashboard)/admin/promos/page.tsx → /admin/promos
+ * app/(dashboard)/admin/promos/page.tsx
+ * Kitui Travellers — Promo Codes Management
+ * Full CRUD from Convex. Admin-only.
  */
 import React from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { Tag, Plus, Trash2, ToggleLeft, ToggleRight, Loader2, X, Check, Copy } from "lucide-react";
+import { Tag, Plus, Loader2, X, Check, ToggleLeft, ToggleRight, Trash2, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useConvexAuth } from "convex/react";
+import { useRouter } from "next/navigation";
 
-function PromoModal({ onClose, onSave }: { onClose: () => void; onSave: (d: any) => Promise<void> }) {
-  const [form, setForm] = React.useState({ code: "", discountType: "percentage" as "percentage"|"fixed", discountValue: 10, maxUses: "", expiresAt: "" });
+function PromoModal({ mode, initial, onClose }: { mode: "create" | "edit"; initial?: any; onClose: () => void }) {
+  const createMut = useMutation(api.admin.createPromoCode);
+  const updateMut = useMutation(api.admin.updatePromoCode);
+  const [f, setF] = React.useState({
+    code:          initial?.code ?? "",
+    discountType:  (initial?.discountType ?? "percentage") as "percentage" | "fixed",
+    discountValue: initial?.discountValue ?? 10,
+    description:   initial?.description ?? "",
+    maxUses:       initial?.maxUses ?? "",
+    expiresAt:     initial?.expiresAt
+      ? new Date(initial.expiresAt).toISOString().split("T")[0]
+      : "",
+  });
   const [saving, setSaving] = React.useState(false);
-  const set = (k: string, v: any) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k: string, v: any) => setF((p) => ({ ...p, [k]: v }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.code || !form.discountValue) { toast.error("Fill required fields"); return; }
+    if (!f.code.trim()) { toast.error("Code is required"); return; }
+    if (!f.discountValue || Number(f.discountValue) <= 0) { toast.error("Discount value must be positive"); return; }
+    if (f.discountType === "percentage" && Number(f.discountValue) > 100) { toast.error("Percentage cannot exceed 100"); return; }
     setSaving(true);
     try {
-      await onSave({
-        code: form.code.toUpperCase().replace(/\s/g, ""),
-        discountType: form.discountType,
-        discountValue: Number(form.discountValue),
-        maxUses: form.maxUses ? Number(form.maxUses) : undefined,
-        expiresAt: form.expiresAt || undefined,
-      });
+      const args = {
+        code:          f.code.toUpperCase().trim().replace(/\s+/g, ""),
+        discountType:  f.discountType,
+        discountValue: Number(f.discountValue),
+        description:   f.description.trim() || undefined,
+        maxUses:       f.maxUses ? Number(f.maxUses) : undefined,
+        expiresAt:     f.expiresAt ? new Date(f.expiresAt).getTime() : undefined,
+      };
+      if (mode === "create") {
+        await createMut(args);
+        toast.success(`Promo code ${args.code} created ✓`);
+      } else {
+        await updateMut({ promoId: initial._id, ...args });
+        toast.success("Promo code updated ✓");
+      }
       onClose();
-    } catch (err) { toast.error(err instanceof Error ? err.message : "Failed"); }
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Save failed"); }
     finally { setSaving(false); }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-md bg-card border border-border rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-          <h2 className="font-bold">Create Promo Code</h2>
+      <div className="relative w-full max-w-md bg-card border border-border rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/30">
+          <h2 className="font-bold text-foreground">{mode === "create" ? "Create Promo Code" : `Edit ${initial?.code}`}</h2>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted"><X className="size-4 text-muted-foreground" /></button>
         </div>
-        <form onSubmit={submit} className="p-6 space-y-4">
+        <form onSubmit={submit} className="p-5 space-y-4">
           <div className="space-y-1.5">
             <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Code *</label>
-            <input value={form.code} onChange={e => set("code", e.target.value.toUpperCase())} required placeholder="SAVE20"
-              className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-primary/30" />
+            <input value={f.code} onChange={(e) => set("code", e.target.value.toUpperCase().replace(/\s/g, ""))}
+              placeholder="SAVE20" required className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm font-mono uppercase tracking-widest focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Description</label>
+            <input value={f.description} onChange={(e) => set("description", e.target.value)}
+              placeholder="e.g. Student discount, Festive offer…"
+              className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Type</label>
-              <select value={form.discountType} onChange={e => set("discountType", e.target.value)}
+              <select value={f.discountType} onChange={(e) => set("discountType", e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30">
                 <option value="percentage">Percentage (%)</option>
                 <option value="fixed">Fixed (KES)</option>
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Value *</label>
-              <input type="number" value={form.discountValue} onChange={e => set("discountValue", e.target.value)} required min={1}
+              <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                Value {f.discountType === "percentage" ? "(%)" : "(KES)"} *
+              </label>
+              <input type="number" value={f.discountValue} onChange={(e) => set("discountValue", e.target.value)}
+                min={1} max={f.discountType === "percentage" ? 100 : undefined} required
                 className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Max Uses</label>
-              <input type="number" value={form.maxUses} onChange={e => set("maxUses", e.target.value)} placeholder="Unlimited" min={1}
+              <input type="number" value={f.maxUses} onChange={(e) => set("maxUses", e.target.value)} min={1}
+                placeholder="Unlimited"
                 className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Expires</label>
-              <input type="date" value={form.expiresAt} onChange={e => set("expiresAt", e.target.value)}
+              <input type="date" value={f.expiresAt} onChange={(e) => set("expiresAt", e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
             </div>
           </div>
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl border border-border text-sm font-medium hover:bg-muted">Cancel</button>
+          <div className="flex gap-3 pt-1">
+            <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl border border-border text-sm hover:bg-muted">Cancel</button>
             <button type="submit" disabled={saving}
-              className="flex-1 h-10 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 flex items-center justify-center gap-2 disabled:opacity-70">
+              className="flex-1 h-10 rounded-xl bg-primary text-primary-foreground text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-70">
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-              Create Code
+              {mode === "create" ? "Create" : "Save"}
             </button>
           </div>
         </form>
@@ -89,117 +120,134 @@ function PromoModal({ onClose, onSave }: { onClose: () => void; onSave: (d: any)
 }
 
 export default function AdminPromosPage() {
+  const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
-  const [showModal, setShowModal] = React.useState(false);
+  const profile = useQuery(api.users.getMyProfile, !isAuthenticated ? "skip" : {});
+  const promos  = useQuery(api.admin.listPromoCodes, !isAuthenticated ? "skip" : {});
 
-  // Inline promo creation via Convex mutation
-  const createPromo = useMutation(api.admin.createPromoCode ?? (async () => toast.info("createPromoCode mutation not yet wired")));
+  const toggleMut = useMutation(api.admin.togglePromoCode);
+  const deleteMut = useMutation(api.admin.deletePromoCode);
 
-  // Fetch all promo codes
-  const promos = useQuery(api.admin.listPromoCodes ?? (() => null), !isAuthenticated ? "skip" : {}) ?? [];
+  const [showAdd, setShowAdd]   = React.useState(false);
+  const [editing, setEditing]   = React.useState<any>(null);
+  const [pending, setPending]   = React.useState<string | null>(null);
 
-  const handleCreate = async (data: any) => {
-    try {
-      await createPromo(data);
-      toast.success("Promo code created!");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create promo");
-    }
+  React.useEffect(() => {
+    if (profile && profile.accountType !== "admin") router.replace("/dashboard");
+  }, [profile, router]);
+
+  const doToggle = async (id: Id<"promoCodes">, isActive: boolean) => {
+    setPending(id); try {
+      await toggleMut({ promoId: id, isActive });
+      toast.success(isActive ? "Promo activated" : "Promo deactivated");
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Failed"); }
+    finally { setPending(null); }
   };
 
-  const copyCode = (code: string) => {
-    navigator.clipboard.writeText(code).then(() => toast.success(`Copied ${code}`));
+  const doDelete = async (id: Id<"promoCodes">, code: string) => {
+    if (!confirm(`Delete promo code ${code}?`)) return;
+    setPending(id); try {
+      await deleteMut({ promoId: id });
+      toast.success(`${code} deleted`);
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Failed"); }
+    finally { setPending(null); }
   };
-
-  // Fallback mock data while backend functions are wired
-  const MOCK_PROMOS = promos.length > 0 ? promos : [
-    { _id: "p1", code: "SAVE20", discountType: "percentage", discountValue: 20, usedCount: 15, maxUses: 100, isActive: true, expiresAt: Date.now() + 30*86400000, createdAt: Date.now() - 86400000 },
-    { _id: "p2", code: "KITUI100", discountType: "fixed", discountValue: 100, usedCount: 8, maxUses: 50, isActive: true, expiresAt: null, createdAt: Date.now() - 172800000 },
-    { _id: "p3", code: "WELCOME50", discountType: "percentage", discountValue: 50, usedCount: 50, maxUses: 50, isActive: false, expiresAt: Date.now() - 86400000, createdAt: Date.now() - 604800000 },
-  ];
 
   return (
-    <div className="p-5 lg:p-8 max-w-5xl mx-auto space-y-6 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between gap-4">
+    <div className="p-5 lg:p-8 max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>Promotions</h1>
-          <p className="text-sm text-muted-foreground">{MOCK_PROMOS.length} promo codes</p>
+          <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>Promo Codes</h1>
+          <p className="text-sm text-muted-foreground">{promos ? `${promos.length} codes` : "Loading…"}</p>
         </div>
-        <button onClick={() => setShowModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors">
-          <Plus className="size-4" /> New Code
+        <button onClick={() => setShowAdd(true)}
+          className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors shadow-sm shadow-primary/20">
+          <Plus className="size-4" /> Create Promo
         </button>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-4">
-        {[
-          { label: "Active Codes", value: MOCK_PROMOS.filter((p: any) => p.isActive).length, color: "text-emerald-400" },
-          { label: "Total Uses", value: MOCK_PROMOS.reduce((s: number, p: any) => s + p.usedCount, 0), color: "text-primary" },
-          { label: "Expired", value: MOCK_PROMOS.filter((p: any) => !p.isActive).length, color: "text-muted-foreground" },
-        ].map(({ label, value, color }) => (
-          <div key={label} className="rounded-2xl border border-border bg-card p-4 text-center">
-            <p className={cn("text-2xl font-black", color)} style={{ fontFamily: "var(--font-syne)" }}>{value}</p>
-            <p className="text-xs text-muted-foreground">{label}</p>
+      {promos === undefined ? (
+        <div className="flex items-center justify-center py-16"><Loader2 className="size-6 text-primary animate-spin" /></div>
+      ) : (
+        <div className="rounded-2xl border border-border bg-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/20">
+                  {["Code", "Description", "Discount", "Used / Limit", "Expires", "Status", "Actions"].map((h) => (
+                    <th key={h} className="text-left text-xs font-medium text-muted-foreground px-4 py-3 whitespace-nowrap">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {(promos ?? []).map((p) => {
+                  const expired    = p.expiresAt && p.expiresAt < Date.now();
+                  const exhausted  = p.maxUses && p.usedCount >= p.maxUses;
+                  const isPend     = pending === p._id;
+                  return (
+                    <tr key={p._id} className={cn("hover:bg-muted/20 transition-colors", !p.isActive && "opacity-60")}>
+                      <td className="px-4 py-3.5">
+                        <span className="font-mono font-black text-primary tracking-widest">{p.code}</span>
+                      </td>
+                      <td className="px-4 py-3.5 text-muted-foreground">{p.description ?? "—"}</td>
+                      <td className="px-4 py-3.5 font-semibold text-foreground">
+                        {p.discountType === "percentage" ? `${p.discountValue}%` : `KES ${p.discountValue.toLocaleString()}`}
+                      </td>
+                      <td className="px-4 py-3.5 text-muted-foreground">
+                        {p.usedCount} / {p.maxUses ?? "∞"}
+                      </td>
+                      <td className="px-4 py-3.5 text-muted-foreground">
+                        {p.expiresAt
+                          ? <span className={cn(expired && "text-destructive")}>
+                              {new Date(p.expiresAt).toLocaleDateString("en-KE")}
+                              {expired && " (expired)"}
+                            </span>
+                          : "Never"}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium",
+                          p.isActive && !expired && !exhausted
+                            ? "bg-emerald-400/10 text-emerald-400"
+                            : "bg-muted text-muted-foreground")}>
+                          {!p.isActive ? "Disabled" : expired ? "Expired" : exhausted ? "Exhausted" : "Active"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-1">
+                          <button onClick={() => setEditing(p)} title="Edit"
+                            className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
+                            <Pencil className="size-3.5" />
+                          </button>
+                          <button onClick={() => doToggle(p._id, !p.isActive)} disabled={isPend} title="Toggle"
+                            className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40">
+                            {isPend ? <Loader2 className="size-3.5 animate-spin" />
+                              : p.isActive ? <ToggleRight className="size-3.5 text-emerald-400" /> : <ToggleLeft className="size-3.5" />}
+                          </button>
+                          <button onClick={() => doDelete(p._id, p.code)} disabled={isPend} title="Delete"
+                            className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40">
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {(promos ?? []).length === 0 && (
+              <div className="text-center py-12">
+                <Tag className="size-7 text-muted-foreground mx-auto mb-2 opacity-40" />
+                <p className="text-sm text-muted-foreground">No promo codes yet. Create one to offer discounts to passengers.</p>
+              </div>
+            )}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
 
-      {/* Promo cards */}
-      <div className="grid sm:grid-cols-2 gap-4">
-        {MOCK_PROMOS.map((p: any) => {
-          const usagePct = p.maxUses ? (p.usedCount / p.maxUses) * 100 : 0;
-          const isExpired = p.expiresAt && p.expiresAt < Date.now();
-          return (
-            <div key={p._id} className={cn("rounded-2xl border bg-card p-5 space-y-4",
-              p.isActive && !isExpired ? "border-border" : "border-border/50 opacity-70")}>
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <button onClick={() => copyCode(p.code)}
-                      className="font-mono font-black text-lg text-primary hover:text-primary/80 transition-colors flex items-center gap-1.5 group">
-                      {p.code}
-                      <Copy className="size-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </button>
-                  </div>
-                  <p className="text-sm font-semibold text-foreground">
-                    {p.discountType === "percentage" ? `${p.discountValue}% off` : `KES ${p.discountValue} off`}
-                  </p>
-                </div>
-                <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium",
-                  p.isActive && !isExpired ? "bg-emerald-400/10 text-emerald-400" : "bg-muted text-muted-foreground")}>
-                  {isExpired ? "Expired" : p.isActive ? "Active" : "Inactive"}
-                </span>
-              </div>
-
-              {p.maxUses && (
-                <div>
-                  <div className="flex justify-between text-xs text-muted-foreground mb-1.5">
-                    <span>Usage</span>
-                    <span>{p.usedCount} / {p.maxUses}</span>
-                  </div>
-                  <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                    <div className={cn("h-full rounded-full transition-all duration-500",
-                      usagePct >= 90 ? "bg-destructive" : usagePct >= 70 ? "bg-amber-400" : "bg-primary")}
-                      style={{ width: `${usagePct}%` }} />
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Created {new Date(p.createdAt).toLocaleDateString("en-KE", { month: "short", day: "numeric" })}</span>
-                {p.expiresAt && (
-                  <span className={cn(isExpired ? "text-destructive" : "")}>
-                    {isExpired ? "Expired" : `Expires ${new Date(p.expiresAt).toLocaleDateString("en-KE", { month: "short", day: "numeric" })}`}
-                  </span>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {showModal && <PromoModal onClose={() => setShowModal(false)} onSave={handleCreate} />}
+      {(showAdd || editing) && (
+        <PromoModal mode={editing ? "edit" : "create"} initial={editing}
+          onClose={() => { setShowAdd(false); setEditing(null); }} />
+      )}
     </div>
   );
 }

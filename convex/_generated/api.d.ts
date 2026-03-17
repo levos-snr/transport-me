@@ -11,13 +11,16 @@
 import type * as admin from "../admin.js";
 import type * as auth from "../auth.js";
 import type * as bookings from "../bookings.js";
+import type * as driverEarnings from "../driverEarnings.js";
 import type * as http from "../http.js";
 import type * as notifications from "../notifications.js";
 import type * as payments from "../payments.js";
+import type * as reviews from "../reviews.js";
 import type * as routes from "../routes.js";
 import type * as schedules from "../schedules.js";
 import type * as seed from "../seed.js";
 import type * as users from "../users.js";
+import type * as vehicles from "../vehicles.js";
 
 import type {
   ApiFromModules,
@@ -29,13 +32,16 @@ declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   auth: typeof auth;
   bookings: typeof bookings;
+  driverEarnings: typeof driverEarnings;
   http: typeof http;
   notifications: typeof notifications;
   payments: typeof payments;
+  reviews: typeof reviews;
   routes: typeof routes;
   schedules: typeof schedules;
   seed: typeof seed;
   users: typeof users;
+  vehicles: typeof vehicles;
 }>;
 
 /**

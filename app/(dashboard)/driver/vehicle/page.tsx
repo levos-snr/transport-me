@@ -1,116 +1,140 @@
 "use client";
 /**
- * app/(dashboard)/driver/vehicle/page.tsx → /driver/vehicle
+ * app/(dashboard)/driver/vehicle/page.tsx
+ * Kitui Travellers — Driver's Assigned Vehicle
+ * Data from Convex api.vehicles.getMyVehicle — no mock data.
  */
 import React from "react";
-import { useQuery } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { useConvexAuth } from "convex/react";
-import { Bus, CheckCircle2, AlertCircle, Loader2, Tool, Calendar, Hash, Users } from "lucide-react";
+import { Loader2, Bus, AlertCircle, Check, Wrench, Calendar, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useRouter } from "next/navigation";
 
 export default function DriverVehiclePage() {
+  const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
   const profile = useQuery(api.users.getMyProfile, !isAuthenticated ? "skip" : {});
-  const isLoading = profile === undefined;
+  const vehicle = useQuery(api.vehicles.getMyVehicle, !isAuthenticated ? "skip" : {});
 
-  if (isLoading) return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
+  React.useEffect(() => {
+    if (profile && profile.accountType !== "driver") router.replace("/dashboard");
+  }, [profile, router]);
 
-  const typedProfile = profile as any;
+  if (!profile || vehicle === undefined) {
+    return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
+  }
 
-  if (!typedProfile?.vehicleNumber) {
+  const now = Date.now();
+  const serviceOverdue = vehicle?.nextMaintenanceDate && vehicle.nextMaintenanceDate < now;
+  const serviceSoon    = vehicle?.nextMaintenanceDate && vehicle.nextMaintenanceDate >= now
+    && vehicle.nextMaintenanceDate < now + 7 * 86400000;
+
+  if (!vehicle) {
     return (
-      <div className="p-5 lg:p-8 max-w-2xl mx-auto">
-        <h1 className="text-2xl font-black text-foreground mb-6" style={{ fontFamily: "var(--font-syne)" }}>My Vehicle</h1>
-        <div className="text-center py-16 border border-dashed border-border rounded-2xl">
-          <Bus className="size-10 text-muted-foreground mx-auto mb-3 opacity-50" />
-          <p className="font-semibold text-foreground mb-2">No vehicle registered</p>
-          <p className="text-sm text-muted-foreground">Your vehicle details will appear here after admin approval.</p>
+      <div className="p-5 lg:p-8 max-w-2xl mx-auto space-y-6">
+        <div>
+          <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>My Vehicle</h1>
+          <p className="text-sm text-muted-foreground">No vehicle assigned to your account yet</p>
+        </div>
+        <div className="flex flex-col items-center justify-center py-16 border border-dashed border-border rounded-2xl gap-4">
+          <Bus className="size-10 text-muted-foreground opacity-40" />
+          <div className="text-center">
+            <p className="font-semibold text-foreground">No Vehicle Assigned</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              Contact the admin to get a vehicle assigned to your account.
+            </p>
+          </div>
         </div>
       </div>
     );
   }
 
-  const VEHICLE_INFO = [
-    { label: "Registration Number", value: typedProfile.vehicleNumber, icon: Hash, mono: true },
-    { label: "Vehicle Type",         value: typedProfile.vehicleType,   icon: Bus,  capitalize: true },
-    { label: "Seating Capacity",      value: typedProfile.vehicleCapacity ? `${typedProfile.vehicleCapacity} passengers` : "—", icon: Users },
-    { label: "License Number",        value: typedProfile.licenseNumber ?? "—", icon: Hash, mono: true },
-  ];
-
   return (
-    <div className="p-5 lg:p-8 max-w-2xl mx-auto space-y-6 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>My Vehicle</h1>
-          <p className="text-sm text-muted-foreground">Your registered vehicle details</p>
-        </div>
-        <span className={cn("flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-semibold",
-          typedProfile.isVerifiedDriver
-            ? "bg-emerald-400/10 text-emerald-400 border border-emerald-400/20"
-            : "bg-amber-400/10 text-amber-400 border border-amber-400/20")}>
-          {typedProfile.isVerifiedDriver
-            ? <><CheckCircle2 className="size-3.5" /> Verified</>
-            : <><AlertCircle className="size-3.5" /> Pending Verification</>}
-        </span>
+    <div className="p-5 lg:p-8 max-w-2xl mx-auto space-y-6 animate-in fade-in duration-300">
+      <div>
+        <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>My Vehicle</h1>
+        <p className="text-sm text-muted-foreground">Vehicle details assigned to your account</p>
       </div>
 
-      {!typedProfile.isVerifiedDriver && (
-        <div className="flex items-start gap-3 p-4 rounded-2xl border border-amber-400/20 bg-amber-400/5">
-          <AlertCircle className="size-5 text-amber-400 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-semibold text-amber-400">Under Review</p>
-            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-              Your vehicle and license details are being reviewed by our team. This typically takes 24 hours.
-              You'll be notified once verified.
-            </p>
-          </div>
+      {serviceOverdue && (
+        <div className="flex items-center gap-3 p-4 rounded-2xl border border-destructive/20 bg-destructive/5">
+          <AlertCircle className="size-5 text-destructive shrink-0" />
+          <p className="text-sm font-medium text-destructive">Service is overdue — please notify admin immediately</p>
+        </div>
+      )}
+      {serviceSoon && !serviceOverdue && (
+        <div className="flex items-center gap-3 p-4 rounded-2xl border border-amber-400/20 bg-amber-400/5">
+          <Wrench className="size-5 text-amber-400 shrink-0" />
+          <p className="text-sm font-medium text-amber-400">Service due within 7 days</p>
         </div>
       )}
 
-      {/* Vehicle card */}
+      {/* Main card */}
       <div className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="flex items-center gap-4 p-6 border-b border-border bg-gradient-to-r from-primary/5 to-transparent">
-          <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center">
-            <Bus className="size-8 text-primary" />
+        <div className="bg-primary/5 border-b border-border px-5 py-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center">
+            <Bus className="size-5 text-primary" />
           </div>
           <div>
-            <p className="text-xl font-black text-foreground font-mono">{typedProfile.vehicleNumber}</p>
-            <p className="text-sm text-muted-foreground capitalize">{typedProfile.vehicleType ?? "Vehicle"}</p>
+            <p className="font-black text-lg text-foreground font-mono" style={{ fontFamily: "var(--font-syne)" }}>
+              {vehicle.registrationNumber}
+            </p>
+            <p className="text-xs text-muted-foreground capitalize">{vehicle.type} · {vehicle.make} {vehicle.model}</p>
           </div>
+          <span className={cn("ml-auto text-xs px-3 py-1 rounded-full font-medium",
+            vehicle.isActive ? "bg-emerald-400/10 text-emerald-400" : "bg-muted text-muted-foreground")}>
+            {vehicle.isActive ? "Active" : "Inactive"}
+          </span>
         </div>
-
-        <div className="grid sm:grid-cols-2 gap-0 divide-y sm:divide-y-0 sm:divide-x divide-border">
-          {VEHICLE_INFO.map(({ label, value, icon: Icon, mono, capitalize: cap }) => (
-            <div key={label} className="p-5">
-              <div className="flex items-center gap-2 mb-2">
-                <Icon className="size-4 text-muted-foreground" />
-                <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{label}</p>
-              </div>
-              <p className={cn("text-base font-bold text-foreground", mono && "font-mono", cap && "capitalize")}>
-                {value ?? "—"}
-              </p>
+        <div className="p-5 space-y-0 divide-y divide-border/50">
+          {[
+            { label: "Registration",   value: vehicle.registrationNumber },
+            { label: "Make & Model",   value: `${vehicle.make} ${vehicle.model}` },
+            { label: "Type",           value: vehicle.type,       cap: true },
+            { label: "Year",           value: String(vehicle.year) },
+            { label: "Seat Capacity",  value: `${vehicle.capacity} passengers` },
+            {
+              label: "Last Service",
+              value: vehicle.lastMaintenanceDate
+                ? new Date(vehicle.lastMaintenanceDate).toLocaleDateString("en-KE")
+                : "Not recorded",
+            },
+            {
+              label: "Next Service Due",
+              value: vehicle.nextMaintenanceDate
+                ? new Date(vehicle.nextMaintenanceDate).toLocaleDateString("en-KE")
+                : "Not scheduled",
+              highlight: serviceOverdue ? "text-destructive" : serviceSoon ? "text-amber-400" : undefined,
+            },
+          ].map(({ label, value, cap, highlight }) => (
+            <div key={label} className="flex items-center justify-between py-3">
+              <span className="text-sm text-muted-foreground">{label}</span>
+              <span className={cn("text-sm font-medium text-foreground", cap && "capitalize", highlight)}>
+                {value}
+              </span>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Maintenance note */}
-      <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
-        <h2 className="font-bold text-sm text-foreground flex items-center gap-2">
-          <Calendar className="size-4 text-primary" /> Maintenance
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Vehicle maintenance tracking will be available in a future update. 
-          Contact your fleet manager for maintenance scheduling.
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Need to update vehicle details?{" "}
-          <a href="mailto:drivers@transportme.co.ke" className="text-primary hover:underline">
-            Email drivers@transportme.co.ke
-          </a>
-        </p>
-      </div>
+      {/* Amenities */}
+      {vehicle.amenities.length > 0 && (
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Amenities</p>
+          <div className="flex flex-wrap gap-2">
+            {vehicle.amenities.map((a) => (
+              <span key={a} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/10 border border-primary/20 text-xs font-medium text-primary">
+                <Check className="size-3" /> {a}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <p className="text-xs text-muted-foreground text-center">
+        Contact admin if any details are incorrect or if you need a service date updated.
+      </p>
     </div>
   );
 }
