@@ -1,17 +1,18 @@
 "use client";
 /**
- * app/routes/RoutesClient.tsx
- * Kitui Travellers — Public Routes Browser
- * Real Convex data: routes + schedules + review ratings.
+ * app/routes/RoutesClient.tsx — REPLACE EXISTING
+ *
+ * FIX 1: When authenticated, "Book Now" links go to /user/booking/[routeId]
+ * so the booking flow stays inside the dashboard shell, not the public layout.
+ * When not authenticated, links go to /auth/login with redirect back.
  */
 import React from "react";
-import { useQuery } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Id } from "@/convex/_generated/dataModel";
 import Link from "next/link";
 import {
-  Bus, Clock, MapPin, Star, ArrowRight, Search, Filter,
-  Loader2, ChevronDown, ChevronUp, Users,
+  Bus, Clock, MapPin, Star, ArrowRight, Search,
+  Loader2, ChevronDown, ChevronUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +23,7 @@ function fmtDuration(mins: number) {
   return h > 0 ? `${h}h ${m > 0 ? `${m}m` : ""}`.trim() : `${m}m`;
 }
 
-function RouteCard({ route }: { route: any }) {
+function RouteCard({ route, isAuthenticated }: { route: any; isAuthenticated: boolean }) {
   const [expanded, setExpanded] = React.useState(false);
   const reviews   = useQuery(api.reviews.getRouteReviews, { routeId: route._id, limit: 3 });
   const schedules = useQuery(
@@ -34,18 +35,25 @@ function RouteCard({ route }: { route: any }) {
     ? Math.round((reviews.reduce((s: number, r: any) => s + r.rating, 0) / reviews.length) * 10) / 10
     : null;
 
-  const nextSchedule = schedules?.[0];
-  const availableSchedules = schedules?.filter((s: any) =>
-    ["scheduled", "boarding"].includes(s.status)
-  ) ?? [];
+  const availableSchedules = (schedules ?? []).filter((s: any) =>
+    ["scheduled", "boarding"].includes(s.status),
+  );
+
+  // FIX 1: booking href — inside dashboard if logged in, login redirect if not
+  const bookingHref = (scheduleId?: string) => {
+    if (!isAuthenticated) {
+      return `/auth/login?redirect=/user/booking/${route._id}${scheduleId ? `?schedule=${scheduleId}` : ""}`;
+    }
+    return scheduleId
+      ? `/user/booking/${route._id}?schedule=${scheduleId}`
+      : `/user/booking/${route._id}`;
+  };
 
   return (
     <div className="rounded-2xl border border-border bg-card hover:border-primary/30 transition-all duration-200 overflow-hidden">
-      {/* Main card */}
       <div className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
-            {/* Route name */}
             <div className="flex items-center gap-2 mb-1 flex-wrap">
               <span className="text-xs capitalize bg-muted px-2 py-0.5 rounded-lg text-muted-foreground">
                 {route.vehicleType}
@@ -57,7 +65,6 @@ function RouteCard({ route }: { route: any }) {
                 </span>
               )}
             </div>
-            {/* Route path */}
             <div className="flex items-center gap-2 mb-2">
               <span className="font-black text-lg text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
                 {route.origin}
@@ -67,7 +74,6 @@ function RouteCard({ route }: { route: any }) {
                 {route.destination}
               </span>
             </div>
-            {/* Meta */}
             <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
               <span className="flex items-center gap-1"><Clock className="size-3" />{fmtDuration(route.durationMinutes)}</span>
               <span className="flex items-center gap-1"><MapPin className="size-3" />{route.distanceKm}km</span>
@@ -87,7 +93,6 @@ function RouteCard({ route }: { route: any }) {
           </div>
         </div>
 
-        {/* Stops */}
         {route.stops.length > 0 && (
           <div className="mt-3 flex items-center gap-1 flex-wrap">
             {route.stops.map((stop: string, i: number) => (
@@ -99,9 +104,8 @@ function RouteCard({ route }: { route: any }) {
           </div>
         )}
 
-        {/* Actions */}
         <div className="flex items-center gap-2 mt-4">
-          <Link href={`/booking/${route._id}`}
+          <Link href={bookingHref()}
             className="flex-1 h-10 rounded-xl bg-primary text-primary-foreground text-sm font-bold flex items-center justify-center gap-2 hover:bg-primary/90 transition-colors shadow-sm shadow-primary/20">
             Book Now <ArrowRight className="size-4" />
           </Link>
@@ -112,10 +116,8 @@ function RouteCard({ route }: { route: any }) {
         </div>
       </div>
 
-      {/* Expanded: schedules + reviews */}
       {expanded && (
         <div className="border-t border-border">
-          {/* Schedules */}
           <div className="p-4">
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Departures</p>
             {schedules === undefined ? (
@@ -139,8 +141,9 @@ function RouteCard({ route }: { route: any }) {
                       <span className={cn("text-xs font-medium", s.availableSeats > 0 ? "text-emerald-400" : "text-destructive")}>
                         {s.availableSeats} left
                       </span>
-                      <Link href={`/booking/${route._id}?schedule=${s._id}`}
-                        className="text-xs text-primary hover:underline font-medium">Book</Link>
+                      <Link href={bookingHref(s._id)} className="text-xs text-primary hover:underline font-medium">
+                        Book
+                      </Link>
                     </div>
                   </div>
                 ))}
@@ -148,12 +151,9 @@ function RouteCard({ route }: { route: any }) {
             )}
           </div>
 
-          {/* Reviews */}
           {reviews && reviews.length > 0 && (
             <div className="p-4 border-t border-border">
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-                Passenger Reviews
-              </p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Passenger Reviews</p>
               <div className="space-y-3">
                 {(reviews as any[]).map((r) => (
                   <div key={r._id} className="space-y-1">
@@ -181,6 +181,7 @@ function RouteCard({ route }: { route: any }) {
 }
 
 export default function RoutesClient() {
+  const { isAuthenticated } = useConvexAuth();
   const [search,      setSearch]      = React.useState("");
   const [vehicleType, setVehicleType] = React.useState("all");
   const [maxPrice,    setMaxPrice]    = React.useState("");
@@ -200,17 +201,13 @@ export default function RoutesClient() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
-      {/* Hero */}
       <div className="text-center space-y-2">
         <h1 className="text-3xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
           Our Routes
         </h1>
-        <p className="text-muted-foreground">
-          Book your seat online — fast, simple, M-Pesa payment
-        </p>
+        <p className="text-muted-foreground">Book your seat online — fast, simple, M-Pesa payment</p>
       </div>
 
-      {/* Search + filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
@@ -230,7 +227,6 @@ export default function RoutesClient() {
           className="h-11 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 w-40" />
       </div>
 
-      {/* Results */}
       {routes === undefined ? (
         <div className="flex items-center justify-center py-16">
           <Loader2 className="size-6 text-primary animate-spin" />
@@ -245,7 +241,9 @@ export default function RoutesClient() {
       ) : (
         <div className="space-y-3">
           <p className="text-xs text-muted-foreground">{filtered.length} route{filtered.length !== 1 ? "s" : ""}</p>
-          {filtered.map((r) => <RouteCard key={r._id} route={r} />)}
+          {filtered.map((r) => (
+            <RouteCard key={r._id} route={r} isAuthenticated={isAuthenticated} />
+          ))}
         </div>
       )}
     </div>

@@ -194,3 +194,29 @@ export const deleteRoute = mutation({
     });
   },
 });
+
+
+// ── ADD THESE QUERIES to convex/routes.ts ────────────────────
+
+/** Public: single route with schedules + reviews summary */
+export const getRouteDetail = query({
+  args: { routeId: v.id("routes") },
+  handler: async (ctx, args) => {
+    const route = await ctx.db.get(args.routeId);
+    if (!route) return null;
+    const schedules = await ctx.db
+      .query("schedules")
+      .withIndex("by_routeId", (q) => q.eq("routeId", args.routeId))
+      .collect();
+    const available = schedules.filter((s) => ["scheduled","boarding"].includes(s.status));
+    const reviews   = await ctx.db
+      .query("reviews")
+      .withIndex("by_routeId", (q) => q.eq("routeId", args.routeId))
+      .collect();
+    const verified  = reviews.filter((r) => r.isVerified);
+    const avgRating = verified.length > 0
+      ? Math.round((verified.reduce((s, r) => s + r.rating, 0) / verified.length) * 10) / 10
+      : null;
+    return { ...route, schedules: available, reviews: verified.slice(0, 10), avgRating, reviewCount: verified.length };
+  },
+});

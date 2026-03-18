@@ -1,263 +1,228 @@
 "use client";
-
 /**
  * app/(dashboard)/user/bookings/[bookingId]/page.tsx
- * → URL: /user/bookings/:bookingId
- *
- * FIXES:
- *  - This file's existence fixes the 404 — Next.js needs the folder
- *    app/(dashboard)/user/bookings/[bookingId]/page.tsx
- *
- * Features:
- *  - Full ticket display (route, schedule, passengers, payment)
- *  - Pay Now button (M-Pesa STK Push) for unpaid bookings
- *  - Cancel booking with confirmation
- *  - QR boarding-pass visual
- *  - Download PDF placeholder
+ * Kitui Travellers — Single Booking Detail
+ * FIX 4: Deep-link from notifications → booking detail
  */
-
 import React from "react";
-import { useParams, useRouter } from "next/navigation";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import {
-  ArrowLeft, CheckCircle2, XCircle, Clock, Bus, Users,
-  CreditCard, QrCode, Download, Loader2, AlertCircle, MapPin,
-  User, Hash, RefreshCw, Receipt,
-} from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import {
+  ArrowLeft, Bus, MapPin, Clock, Users, CreditCard, Star,
+  CheckCircle2, XCircle, AlertCircle, Loader2, X, Check, QrCode,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useProfile } from "@/hooks/use-profile";
-import { PayNowButton } from "@/components/payment/PayNowButton";
 
-// ── Config maps ───────────────────────────────────────────────
+function fmt(n: number) { return `KES ${n.toLocaleString("en-KE")}`; }
 
-const BOOKING_STATUS = {
-  confirmed: { label: "Confirmed", icon: CheckCircle2, cls: "bg-emerald-400/10 text-emerald-400 border-emerald-400/25" },
-  completed: { label: "Completed", icon: CheckCircle2, cls: "bg-blue-400/10 text-blue-400 border-blue-400/25"         },
-  cancelled: { label: "Cancelled", icon: XCircle,      cls: "bg-destructive/10 text-destructive border-destructive/25" },
-  pending:   { label: "Pending",   icon: Clock,        cls: "bg-amber-400/10 text-amber-400 border-amber-400/25"      },
-  refunded:  { label: "Refunded",  icon: RefreshCw,    cls: "bg-muted text-muted-foreground border-border"            },
-} as const;
-
-const PAYMENT_STATUS = {
-  pending:  { label: "Awaiting payment", cls: "text-amber-400"  },
-  paid:     { label: "Paid",             cls: "text-emerald-400" },
-  failed:   { label: "Failed",           cls: "text-destructive" },
-  refunded: { label: "Refunded",         cls: "text-blue-400"   },
-} as const;
-
-// ── Simple QR visual ──────────────────────────────────────────
-
+// Placeholder QR — TODO: replace with react-qr-code
 function BookingQR({ code }: { code: string }) {
+  const chars = code.split("");
   return (
-    <div className="inline-flex flex-col items-center gap-2 p-4 rounded-2xl bg-white border border-border">
-      <div className="grid grid-cols-8 gap-px">
+    <div className="flex flex-col items-center gap-2 p-4 bg-white rounded-2xl border border-border shadow-sm">
+      <div className="w-36 h-36 grid grid-cols-8 gap-px bg-white rounded-xl overflow-hidden">
         {Array.from({ length: 64 }).map((_, i) => {
-          const dark = (code.charCodeAt(i % code.length) * (i + 1) * 31) % 3 === 0;
-          return (
-            <div key={i} className={cn("w-3.5 h-3.5 rounded-sm", dark ? "bg-black" : "bg-gray-100")} />
-          );
+          const cv = chars[i % chars.length]?.charCodeAt(0) ?? 0;
+          return <div key={i} className={((cv * (i + 1) * 7) % 17) < 9 ? "bg-gray-900" : "bg-white"} />;
         })}
       </div>
-      <p className="text-xs font-mono text-black font-bold tracking-widest">{code}</p>
+      <p className="font-mono text-sm font-black text-gray-900 tracking-widest">{code}</p>
+      <p className="text-[10px] text-gray-500 text-center">Show to conductor at boarding</p>
     </div>
   );
 }
 
-// ── Page ──────────────────────────────────────────────────────
+function ReviewModal({ bookingId, bookingCode, onClose }: {
+  bookingId: Id<"bookings">; bookingCode: string; onClose: () => void;
+}) {
+  const createReview = useMutation(api.reviews.createReview);
+  const [rating,  setRating]  = React.useState(5);
+  const [hover,   setHover]   = React.useState(0);
+  const [comment, setComment] = React.useState("");
+  const [saving,  setSaving]  = React.useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await createReview({ bookingId, rating, comment: comment.trim() || undefined });
+      toast.success("Review submitted ✓");
+      onClose();
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Failed"); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative w-full max-w-sm bg-card border border-border rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+          <h2 className="font-bold text-foreground text-sm">Rate Your Journey</h2>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted"><X className="size-4 text-muted-foreground" /></button>
+        </div>
+        <form onSubmit={submit} className="p-5 space-y-4">
+          <p className="text-xs text-muted-foreground">Booking <span className="font-mono font-bold text-foreground">{bookingCode}</span></p>
+          <div className="flex justify-center gap-2">
+            {[1,2,3,4,5].map((n) => (
+              <button key={n} type="button"
+                onMouseEnter={() => setHover(n)} onMouseLeave={() => setHover(0)}
+                onClick={() => setRating(n)}
+                className="p-1 transition-transform hover:scale-110">
+                <Star className={cn("size-8 transition-colors",
+                  n <= (hover || rating) ? "text-amber-400 fill-amber-400" : "text-muted-foreground/30")} />
+              </button>
+            ))}
+          </div>
+          <p className="text-center text-xs font-medium text-muted-foreground">
+            {["","Poor","Fair","Good","Very Good","Excellent"][rating]}
+          </p>
+          <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3}
+            placeholder="Share your experience…"
+            className="w-full px-3 py-2.5 rounded-xl border border-input bg-background text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          <div className="flex gap-3">
+            <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl border border-border text-sm hover:bg-muted">Skip</button>
+            <button type="submit" disabled={saving}
+              className="flex-1 h-10 rounded-xl bg-primary text-primary-foreground text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-70">
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Star className="size-4" />}
+              Submit
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+const STATUS_CFG = {
+  pending:   { icon: Clock,         color: "text-amber-400",   bg: "bg-amber-400/10",   label: "Pending Payment" },
+  confirmed: { icon: CheckCircle2,  color: "text-blue-400",    bg: "bg-blue-400/10",    label: "Confirmed" },
+  completed: { icon: CheckCircle2,  color: "text-emerald-400", bg: "bg-emerald-400/10", label: "Completed" },
+  cancelled: { icon: XCircle,       color: "text-muted-foreground", bg: "bg-muted",     label: "Cancelled" },
+  refunded:  { icon: AlertCircle,   color: "text-purple-400",  bg: "bg-purple-400/10",  label: "Refunded" },
+};
 
 export default function BookingDetailPage() {
   const params  = useParams();
   const router  = useRouter();
-  const { profile } = useProfile();
+  const { isAuthenticated } = useConvexAuth();
 
   const bookingId = params.bookingId as Id<"bookings">;
-
-  // Real-time reactive queries — Convex pushes updates when payment confirms
-  const booking  = useQuery(api.bookings.getBooking,   { bookingId });
-  const schedule = useQuery(
-    api.schedules.getSchedule,
-    booking?.scheduleId ? { scheduleId: booking.scheduleId } : "skip",
-  );
-  const route = useQuery(
-    api.routes.getRoute,
-    schedule?.routeId ? { routeId: schedule.routeId } : "skip",
-  );
-
-  const cancelMutation  = useMutation(api.bookings.cancelBooking);
+  const booking   = useQuery(api.bookings.getBookingDetail, !isAuthenticated ? "skip" : { bookingId });
+  const existing  = useQuery(api.reviews.getReviewForBooking, !isAuthenticated ? "skip" : { bookingId });
+  const cancelMut = useMutation(api.bookings.cancelBooking);
   const [cancelling, setCancelling] = React.useState(false);
-  const [showQR,     setShowQR]     = React.useState(false);
-
-  const handleCancel = async () => {
-    if (!confirm("Cancel this booking? This action cannot be undone.")) return;
-    setCancelling(true);
-    try {
-      await cancelMutation({ bookingId });
-      toast.success("Booking cancelled", {
-        description: "Your booking has been successfully cancelled.",
-      });
-    } catch (err) {
-      toast.error("Could not cancel booking", {
-        description: err instanceof Error ? err.message : "Please try again.",
-      });
-    } finally {
-      setCancelling(false);
-    }
-  };
-
-  // ── Loading / error states ────────────────────────────────────
+  const [showReview, setShowReview] = React.useState(false);
 
   if (booking === undefined) {
+    return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
+  }
+  if (!booking) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="size-6 text-primary animate-spin" />
+      <div className="p-8 text-center">
+        <AlertCircle className="size-8 text-muted-foreground mx-auto mb-3 opacity-50" />
+        <p className="font-semibold text-foreground">Booking not found</p>
+        <Link href="/user/bookings" className="text-sm text-primary hover:underline mt-2 block">← Back to bookings</Link>
       </div>
     );
   }
 
-  if (booking === null) {
-    return (
-      <div className="max-w-2xl mx-auto p-6 text-center py-20">
-        <AlertCircle className="size-10 text-muted-foreground mx-auto mb-4 opacity-40" />
-        <h2 className="font-bold text-foreground mb-2">Booking not found</h2>
-        <p className="text-sm text-muted-foreground mb-6">
-          This booking doesn't exist or you don't have permission to view it.
-        </p>
-        <Link href="/user/bookings"
-          className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
-          <ArrowLeft className="size-3.5" /> Back to my bookings
-        </Link>
-      </div>
-    );
-  }
+  const statusCfg = STATUS_CFG[booking.status as keyof typeof STATUS_CFG] ?? STATUS_CFG.pending;
+  const StatusIcon = statusCfg.icon;
+  const schedule = (booking as any).schedule;
+  const route    = (booking as any).route;
 
-  const bStatus   = BOOKING_STATUS[booking.status as keyof typeof BOOKING_STATUS]  ?? BOOKING_STATUS.pending;
-  const pStatus   = PAYMENT_STATUS[booking.paymentStatus as keyof typeof PAYMENT_STATUS];
-  const StatusIcon = bStatus.icon;
-  const canCancel  = ["pending", "confirmed"].includes(booking.status);
-  const needsPay   = booking.status === "pending" && booking.paymentStatus !== "paid";
-
-  const bookedOn = new Date(booking.createdAt).toLocaleDateString("en-KE", {
-    weekday: "short", year: "numeric", month: "short", day: "numeric",
-  });
+  const doCancel = async () => {
+    if (!confirm("Cancel this booking?")) return;
+    setCancelling(true);
+    try {
+      await cancelMut({ bookingId });
+      toast.success("Booking cancelled");
+      router.push("/user/bookings");
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Failed"); }
+    finally { setCancelling(false); }
+  };
 
   return (
-    <div className="p-5 lg:p-8 max-w-2xl mx-auto space-y-4 animate-in fade-in duration-400">
-
-      {/* ── Top bar ── */}
+    <div className="p-5 lg:p-8 max-w-2xl mx-auto space-y-6 animate-in fade-in duration-300">
+      {/* Header */}
       <div className="flex items-center gap-3">
-        <button
-          onClick={() => router.back()}
-          className="p-2 rounded-xl text-muted-foreground hover:bg-muted transition-colors shrink-0"
-        >
-          <ArrowLeft className="size-4" />
-        </button>
+        <Link href="/user/bookings" className="p-2 rounded-xl hover:bg-muted transition-colors shrink-0">
+          <ArrowLeft className="size-4 text-muted-foreground" />
+        </Link>
         <div className="flex-1 min-w-0">
-          <h1 className="text-xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
-            Ticket
-          </h1>
-          <p className="text-xs text-muted-foreground font-mono">{booking.bookingCode}</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-mono font-black text-primary text-lg">{booking.bookingCode}</span>
+            <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium flex items-center gap-1", statusCfg.bg, statusCfg.color)}>
+              <StatusIcon className="size-3" /> {statusCfg.label}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {new Date(booking.createdAt).toLocaleString("en-KE", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+          </p>
         </div>
-        <span className={cn(
-          "flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-semibold border shrink-0",
-          bStatus.cls,
-        )}>
-          <StatusIcon className="size-3" />
-          {bStatus.label}
-        </span>
       </div>
 
-      {/* ── Payment required banner ── */}
-      {needsPay && (
-        <div className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-amber-400/10 border border-amber-400/30">
-          <div className="flex items-center gap-3 min-w-0">
-            <AlertCircle className="size-5 text-amber-400 shrink-0" />
-            <div>
-              <p className="text-sm font-bold text-amber-400">Payment required</p>
-              <p className="text-xs text-muted-foreground">
-                Pay via M-Pesa to confirm your seat
-              </p>
-            </div>
+      {/* QR code — show for confirmed/completed */}
+      {["confirmed","completed"].includes(booking.status) && (
+        <div className="flex justify-center">
+          <BookingQR code={booking.bookingCode} />
+        </div>
+      )}
+
+      {/* Route + schedule */}
+      {route && (
+        <div className="rounded-2xl border border-border bg-card overflow-hidden">
+          <div className="bg-primary/5 border-b border-border px-5 py-3.5 flex items-center gap-2">
+            <Bus className="size-4 text-primary" />
+            <span className="font-bold text-sm text-foreground">{route.name}</span>
           </div>
-          <PayNowButton
-            bookingId={booking._id}
-            bookingCode={booking.bookingCode}
-            amount={booking.totalAmount}
-            defaultPhone={profile?.phone ?? ""}
-            variant="default"
-          />
+          <div className="p-5 space-y-3">
+            {[
+              { label: "From",     value: route.origin,         icon: MapPin },
+              { label: "To",       value: route.destination,    icon: MapPin },
+              schedule && { label: "Departure", value: schedule.departureTime, icon: Clock },
+              schedule && { label: "Arrival",   value: schedule.arrivalTime,   icon: Clock },
+              { label: "Duration", value: `${Math.floor(route.durationMinutes/60)}h ${route.durationMinutes%60}m`, icon: Clock },
+            ].filter(Boolean).map((row: any) => {
+              const Icon = row.icon;
+              return (
+                <div key={row.label} className="flex items-center gap-3 text-sm">
+                  <Icon className="size-4 text-muted-foreground shrink-0" />
+                  <span className="text-muted-foreground w-20">{row.label}</span>
+                  <span className="font-medium text-foreground">{row.value}</span>
+                </div>
+              );
+            })}
+            {/* Link to route detail */}
+            <Link href={`/user/routes/${route._id}`}
+              className="flex items-center gap-1 text-xs text-primary hover:underline mt-2">
+              View full route details →
+            </Link>
+          </div>
         </div>
       )}
 
-      {/* ── Route card ── */}
-      {(route || schedule) && (
-        <div className="rounded-2xl border border-border bg-card p-5">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-1.5">
-            <MapPin className="size-3.5 text-primary" /> Route
+      {/* Passengers */}
+      <div className="rounded-2xl border border-border bg-card overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+            <Users className="size-3.5" /> Passengers
           </p>
-          {route ? (
-            <>
-              <div
-                className="flex items-center gap-3 text-xl font-black text-foreground mb-2"
-                style={{ fontFamily: "var(--font-syne)" }}
-              >
-                <span>{route.origin}</span>
-                <span className="text-primary text-base">→</span>
-                <span>{route.destination}</span>
-              </div>
-              <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                <span className="capitalize bg-muted px-2 py-0.5 rounded-lg">{route.vehicleType}</span>
-                <span className="flex items-center gap-1"><Bus className="size-3" />{route.distanceKm} km</span>
-                <span className="flex items-center gap-1"><Clock className="size-3" />
-                  {Math.floor(route.durationMinutes / 60)}h
-                  {route.durationMinutes % 60 > 0 ? ` ${route.durationMinutes % 60}m` : ""}
-                </span>
-                {route.stops.length > 0 && (
-                  <span>{route.stops.length} stop{route.stops.length !== 1 ? "s" : ""}</span>
-                )}
-              </div>
-            </>
-          ) : (
-            <div className="h-4 w-48 bg-muted rounded animate-pulse" />
-          )}
-          {schedule && (
-            <div className="mt-3 pt-3 border-t border-border grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <p className="text-xs text-muted-foreground mb-0.5">Departure</p>
-                <p className="font-bold text-foreground">{schedule.departureTime}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground mb-0.5">Arrival</p>
-                <p className="font-bold text-foreground">{schedule.arrivalTime}</p>
-              </div>
-            </div>
-          )}
         </div>
-      )}
-
-      {/* ── Passengers ── */}
-      <div className="rounded-2xl border border-border bg-card p-5">
-        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-1.5">
-          <Users className="size-3.5 text-primary" />
-          Passengers ({booking.passengers.length})
-        </p>
-        <div className="space-y-2">
-          {booking.passengers.map((p, i) => (
-            <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-muted/30">
-              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <User className="size-3.5 text-primary" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-foreground truncate">{p.name}</p>
-                {p.idNumber && (
-                  <p className="text-xs text-muted-foreground font-mono">ID: {p.idNumber}</p>
-                )}
+        <div className="divide-y divide-border/50">
+          {booking.passengers.map((p: any, i: number) => (
+            <div key={i} className="flex items-center gap-3 px-5 py-3.5">
+              <div className="w-7 h-7 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-xs font-black text-primary shrink-0">{i+1}</div>
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-foreground">{p.name}</p>
+                {p.idNumber && <p className="text-xs text-muted-foreground font-mono">{p.idNumber}</p>}
               </div>
               {p.seatNumber && (
-                <span className="text-xs font-mono bg-primary/10 text-primary px-2 py-0.5 rounded-lg shrink-0">
+                <span className="text-xs font-mono font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full shrink-0">
                   Seat {p.seatNumber}
                 </span>
               )}
@@ -266,113 +231,66 @@ export default function BookingDetailPage() {
         </div>
       </div>
 
-      {/* ── Payment summary ── */}
-      <div className="rounded-2xl border border-border bg-card p-5">
-        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4 flex items-center gap-1.5">
-          <CreditCard className="size-3.5 text-primary" /> Payment
+      {/* Payment */}
+      <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+          <CreditCard className="size-3.5" /> Payment
         </p>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-          <div>
-            <p className="text-xs text-muted-foreground mb-0.5">Total</p>
-            <p className="font-black text-primary text-xl" style={{ fontFamily: "var(--font-syne)" }}>
-              KES {booking.totalAmount.toLocaleString()}
-            </p>
+        {[
+          { label: "Amount",     value: fmt(booking.totalAmount), bold: true },
+          booking.promoCode && { label: "Promo Code", value: booking.promoCode },
+          booking.discountAmount && { label: "Discount", value: `-${fmt(booking.discountAmount)}` },
+          { label: "Status",     value: booking.paymentStatus },
+          booking.paymentReference && { label: "M-Pesa Receipt", value: booking.paymentReference, mono: true, green: true },
+          booking.paymentMethod && { label: "Method", value: booking.paymentMethod },
+        ].filter(Boolean).map((row: any) => (
+          <div key={row.label} className="flex items-center justify-between text-sm">
+            <span className="text-muted-foreground">{row.label}</span>
+            <span className={cn("font-medium", row.bold && "font-black text-foreground", row.mono && "font-mono", row.green && "text-emerald-400")}>
+              {row.value}
+            </span>
           </div>
-          <div>
-            <p className="text-xs text-muted-foreground mb-0.5">Payment Status</p>
-            <p className={cn("font-semibold", pStatus?.cls)}>
-              {pStatus?.label ?? booking.paymentStatus}
-            </p>
-          </div>
-          {booking.paymentMethod && (
-            <div>
-              <p className="text-xs text-muted-foreground mb-0.5">Method</p>
-              <p className="font-medium capitalize text-foreground">{booking.paymentMethod}</p>
-            </div>
-          )}
-          <div>
-            <p className="text-xs text-muted-foreground mb-0.5">Booked On</p>
-            <p className="font-medium text-foreground text-xs">{bookedOn}</p>
-          </div>
-          {booking.discountAmount && booking.discountAmount > 0 && (
-            <div>
-              <p className="text-xs text-muted-foreground mb-0.5">Discount</p>
-              <p className="font-semibold text-emerald-400">
-                −KES {booking.discountAmount.toLocaleString()}
-              </p>
-            </div>
-          )}
-          {booking.promoCode && (
-            <div>
-              <p className="text-xs text-muted-foreground mb-0.5">Promo Code</p>
-              <p className="font-mono font-bold text-emerald-400">{booking.promoCode}</p>
-            </div>
-          )}
-          {booking.paymentReference && (
-            <div className="col-span-2">
-              <p className="text-xs text-muted-foreground mb-0.5 flex items-center gap-1">
-                <Receipt className="size-3" /> M-Pesa Receipt
-              </p>
-              <p className="font-mono font-bold text-emerald-400 text-sm">
-                {booking.paymentReference}
-              </p>
-            </div>
-          )}
-        </div>
+        ))}
       </div>
 
-      {/* ── QR Code ── */}
-      {showQR && (
-        <div className="rounded-2xl border border-border bg-card p-5 flex flex-col items-center gap-3">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            Boarding Pass
-          </p>
-          <BookingQR code={booking.bookingCode} />
-          <p className="text-xs text-muted-foreground text-center max-w-[220px]">
-            Show this to the driver when boarding your vehicle
-          </p>
+      {/* Review (completed) */}
+      {booking.status === "completed" && (
+        <div className="rounded-2xl border border-border bg-card p-5">
+          {existing ? (
+            <>
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Your Review</p>
+              <div className="flex gap-0.5 mb-1">
+                {[1,2,3,4,5].map((n) => (
+                  <Star key={n} className={cn("size-4", n <= existing.rating ? "text-amber-400 fill-amber-400" : "text-muted-foreground/30")} />
+                ))}
+              </div>
+              {existing.comment && <p className="text-sm text-muted-foreground">{existing.comment}</p>}
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-medium text-foreground mb-1">Rate your journey</p>
+              <p className="text-xs text-muted-foreground mb-3">Your feedback helps other travellers</p>
+              <button onClick={() => setShowReview(true)}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400/10 text-amber-400 text-sm font-bold hover:bg-amber-400/20 transition-colors">
+                <Star className="size-4" /> Leave a Review
+              </button>
+            </>
+          )}
         </div>
       )}
 
-      {/* ── Notes ── */}
-      {booking.notes && (
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Notes</p>
-          <p className="text-sm text-foreground">{booking.notes}</p>
-        </div>
+      {/* Actions */}
+      {["pending","confirmed"].includes(booking.status) && (
+        <button onClick={doCancel} disabled={cancelling}
+          className="w-full h-10 rounded-xl border border-destructive/30 text-destructive text-sm font-medium hover:bg-destructive/10 transition-colors flex items-center justify-center gap-2 disabled:opacity-50">
+          {cancelling ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />}
+          Cancel Booking
+        </button>
       )}
 
-      {/* ── Action buttons ── */}
-      <div className="flex flex-wrap gap-2 pb-6">
-        <button
-          onClick={() => setShowQR(!showQR)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-colors"
-        >
-          <QrCode className="size-4" />
-          {showQR ? "Hide QR" : "Show QR"}
-        </button>
-
-        <button
-          onClick={() => toast.info("PDF export coming soon")}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-colors"
-        >
-          <Download className="size-4" />
-          Download Ticket
-        </button>
-
-        {canCancel && (
-          <button
-            onClick={handleCancel}
-            disabled={cancelling}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-destructive/40 text-destructive text-sm font-medium hover:bg-destructive/10 transition-colors disabled:opacity-50 ml-auto"
-          >
-            {cancelling
-              ? <Loader2 className="size-4 animate-spin" />
-              : <XCircle className="size-4" />}
-            Cancel Booking
-          </button>
-        )}
-      </div>
+      {showReview && (
+        <ReviewModal bookingId={bookingId} bookingCode={booking.bookingCode} onClose={() => setShowReview(false)} />
+      )}
     </div>
   );
 }

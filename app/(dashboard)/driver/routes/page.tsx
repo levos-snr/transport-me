@@ -1,0 +1,20 @@
+"use client";
+/**
+ * app/(dashboard)/driver/routes/page.tsx
+ * Drivers can browse routes inside their dashboard shell.
+ */
+import { Suspense } from "react";
+import { Loader2 } from "lucide-react";
+import RoutesClient from "@/app/routes/RoutesClient";
+
+export default function DriverRoutesPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Loader2 className="size-6 text-primary animate-spin" />
+      </div>
+    }>
+      <RoutesClient />
+    </Suspense>
+  );
+}

@@ -1,62 +1,47 @@
-/**
- * app/dashboard/page.tsx
- *
- * Server-side hub: reads auth, fetches profile, routes to the right dashboard.
- *
- * FIX for the loop: we catch the case where `fetchAuthQuery` throws because
- * the session cookie exists but the Convex token hasn't been refreshed yet
- * (race after signup). In that case we redirect to /auth/login so the user
- * can re-authenticate cleanly rather than bouncing to /auth/onboarding.
- *
- * The real loop was:
- *  1. User signs up → redirected to /auth/onboarding
- *  2. Onboarding form submits → completeOnboarding mutation runs
- *  3. Page redirects to /dashboard
- *  4. /dashboard calls fetchAuthQuery(getMyProfile) — profile is null or
- *     the write hasn't propagated yet → redirects to /auth/onboarding
- *  5. Onboarding page sees isOnboarded=false → shows form again → loop
- *
- * Solution: do NOT redirect to /auth/onboarding from this server page.
- * Instead redirect to a client page (/auth/onboarding) that waits for
- * Convex real-time data to confirm the profile state before rendering.
- * The onboarding page already handles this (useQuery with live subscription).
- */
-
-import { redirect } from "next/navigation";
-import { fetchAuthQuery } from "@/lib/auth-server";
+"use client";
+import React from "react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { headers } from "next/headers";
+import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 
-export default async function DashboardPage() {
-  let profile: Awaited<
-    ReturnType<typeof fetchAuthQuery<typeof api.users.getMyProfile>>
-  > = null;
+export default function DashboardHubPage() {
+  const router = useRouter();
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const profile = useQuery(api.users.getMyProfile, isAuthenticated ? {} : "skip");
+  const syncMyProfile = useMutation(api.users.syncMyProfile);
 
-  try {
-    profile = await fetchAuthQuery(
-      api.users.getMyProfile,
-      {},
-      { headers: await headers() },
-    );
-  } catch {
-    // Not authenticated or Convex token not yet valid → go to login
-    redirect("/auth/login");
-  }
+  // Fire the sync mutation once when authenticated — handles backfill + ban-clear.
+  // Safe to call on every mount; it's a no-op when nothing needs writing.
+  React.useEffect(() => {
+    if (isAuthenticated) syncMyProfile();
+  }, [isAuthenticated]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // No profile row yet → send to onboarding (client page with live subscription)
-  if (!profile) {
-    redirect("/auth/onboarding");
-  }
+  React.useEffect(() => {
+    if (isLoading || profile === undefined) return;
 
-  // Profile exists but onboarding not complete → onboarding
-  // (handles race where completeOnboarding ran but isOnboarded=false somehow)
-  if (!profile.isOnboarded) {
-    redirect("/auth/onboarding");
-  }
+    if (!profile || !profile.isOnboarded) {
+      router.replace("/auth/onboarding");
+      return;
+    }
 
-  // Route by role
-  if (profile.accountType === "admin")  redirect("/admin/dashboard");
-  if (profile.accountType === "driver") redirect("/driver/dashboard");
+    if (profile.isBanned) {
+      router.replace("/user/dashboard");
+      return;
+    }
 
-  redirect("/user/dashboard");
+    if (profile.accountType === "admin") {
+      router.replace("/admin/dashboard");
+    } else if (profile.accountType === "driver") {
+      router.replace("/driver/dashboard");
+    } else {
+      router.replace("/user/dashboard");
+    }
+  }, [isLoading, profile, router]);
+
+  return (
+    <div className="flex h-screen items-center justify-center bg-background">
+      <Loader2 className="size-6 text-primary animate-spin" />
+    </div>
+  );
 }

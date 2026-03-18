@@ -2,20 +2,19 @@
 /**
  * components/dashboard/shell.tsx — REPLACE EXISTING
  *
- * CHANGES:
- *  - Brand name updated: "Kitui Travellers" (was "TransportMe")
- *  - Admin nav: added Bookings, Drivers, Settings links
- *  - Driver nav: added Schedule link (goes to driver schedule page)
- *  - User nav: added Routes link
- *  - Notification bell badge showing unread count
- *  - Phone number shown in sidebar user card
+ * FIXES:
+ *  1. User nav "Browse Routes" now points to /user/routes (not /routes)
+ *     so logged-in users stay inside the dashboard shell.
+ *  2. Driver nav also gets /driver/routes for route browsing.
+ *  3. Sidebar user card now shows fullName (from better-auth identity)
+ *     with phone as fallback, so users see their actual name.
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bus, LayoutDashboard, Map, Ticket, Bell, User, LogOut,
   Moon, Sun, Menu, X, Users, Settings, BarChart3, Car,
-  Calendar, Star, ShieldCheck, Loader2, Wallet, Tag,
+  Calendar, Star, Loader2, Wallet, Tag,
   FileText, UserCheck, ClipboardList, Truck,
 } from "lucide-react";
 import React from "react";
@@ -26,23 +25,24 @@ import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { toast } from "sonner";
 
-// ── Navigation definitions ────────────────────────────────────
-
+// FIX 1: User route is /user/routes (inside dashboard), not /routes (public)
 const USER_NAV = [
   { href: "/user/dashboard",     icon: LayoutDashboard, label: "Dashboard"     },
-  { href: "/routes",             icon: Map,             label: "Browse Routes" },
+  { href: "/user/routes",        icon: Map,             label: "Browse Routes" },
   { href: "/user/bookings",      icon: Ticket,          label: "My Bookings"   },
   { href: "/user/spending",      icon: Wallet,          label: "My Spending"   },
   { href: "/user/notifications", icon: Bell,            label: "Notifications" },
   { href: "/user/profile",       icon: User,            label: "Profile"       },
 ];
 
+// FIX 1: Driver also gets their own routes view inside dashboard
 const DRIVER_NAV = [
   { href: "/driver/dashboard",   icon: LayoutDashboard, label: "Dashboard"   },
   { href: "/driver/schedule",    icon: Calendar,        label: "My Schedule" },
   { href: "/driver/passengers",  icon: Users,           label: "Passengers"  },
   { href: "/driver/earnings",    icon: BarChart3,       label: "Earnings"    },
   { href: "/driver/vehicle",     icon: Car,             label: "My Vehicle"  },
+  { href: "/driver/routes",      icon: Map,             label: "Routes"      },
   { href: "/driver/profile",     icon: User,            label: "Profile"     },
 ];
 
@@ -64,10 +64,9 @@ type NavItem = { href: string; icon: React.ComponentType<any>; label: string };
 type ProfileShape = {
   accountType: "user" | "driver" | "admin";
   phone?: string;
+  fullName?: string;
   isBanned?: boolean;
 } | null;
-
-// ── Notification badge ────────────────────────────────────────
 
 function NotificationBadge() {
   const { isAuthenticated } = useConvexAuth();
@@ -79,8 +78,6 @@ function NotificationBadge() {
     </span>
   );
 }
-
-// ── Sidebar inner ─────────────────────────────────────────────
 
 function SidebarInner({
   navItems, profile, onClose, onSignOut, signingOut, theme, onToggleTheme,
@@ -94,6 +91,18 @@ function SidebarInner({
   onToggleTheme: () => void;
 }) {
   const pathname = usePathname();
+
+  // FIX 3: Display name priority: fullName → phone → "Account active"
+  const displayName = profile?.fullName
+    ? profile.fullName
+    : profile?.phone
+    ? profile.phone
+    : null;
+  const displaySub = profile?.fullName && profile?.phone
+    ? profile.phone
+    : profile?.accountType
+    ? `${profile.accountType} account`
+    : "Account active";
 
   return (
     <aside className="flex flex-col h-full bg-sidebar border-r border-sidebar-border w-full">
@@ -157,7 +166,7 @@ function SidebarInner({
         })}
       </nav>
 
-      {/* Footer */}
+      {/* Footer — FIX 3: show name */}
       <div className="p-3 border-t border-sidebar-border shrink-0 space-y-1.5">
         <button onClick={onToggleTheme}
           className="flex items-center gap-3 w-full px-3 py-2 rounded-xl text-sm text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors">
@@ -170,8 +179,11 @@ function SidebarInner({
             <div className="min-w-0 flex-1">
               {profile ? (
                 <>
-                  <p className="text-xs font-semibold truncate text-foreground capitalize">{profile.accountType}</p>
-                  <p className="text-xs text-muted-foreground truncate">{profile.phone ?? "No phone set"}</p>
+                  {/* FIX 3: show actual name, not just "user" */}
+                  <p className="text-xs font-semibold truncate text-foreground">
+                    {displayName ?? <span className="capitalize">{profile.accountType}</span>}
+                  </p>
+                  <p className="text-xs text-muted-foreground truncate capitalize">{displaySub}</p>
                 </>
               ) : (
                 <div className="space-y-1.5">
@@ -192,8 +204,6 @@ function SidebarInner({
   );
 }
 
-// ── DashboardShell ────────────────────────────────────────────
-
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { theme, setTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
@@ -210,9 +220,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     setSigningOut(true);
     try {
       await authClient.signOut({
-        fetchOptions: {
-          onSuccess: () => { window.location.href = "/"; },
-        },
+        fetchOptions: { onSuccess: () => { window.location.href = "/"; } },
       });
     } catch {
       toast.error("Sign out failed");
@@ -239,12 +247,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      {/* Desktop sidebar */}
       <div className="hidden lg:flex lg:w-56 xl:w-60 shrink-0">
         <SidebarInner {...sidebarProps} />
       </div>
 
-      {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
@@ -254,9 +260,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-        {/* Mobile topbar */}
         <div className="lg:hidden flex items-center gap-3 h-14 px-4 border-b border-border bg-background shrink-0">
           <button onClick={() => setSidebarOpen(true)} className="p-2 rounded-xl text-muted-foreground hover:bg-muted transition-colors">
             <Menu className="size-5" />
@@ -267,7 +271,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               Kitui <span className="text-primary">Travellers</span>
             </span>
           </Link>
-          {/* Mobile notification bell */}
           <div className="ml-auto relative">
             <Link href="/user/notifications" className="p-2 rounded-xl text-muted-foreground hover:bg-muted transition-colors block relative">
               <Bell className="size-5" />

@@ -1,9 +1,7 @@
-// ── app/(public)/about/page.tsx ───────────────────────────────
-// Copy this file to: app/(public)/about/page.tsx
-// Also works at: app/about/page.tsx if you don't have a (public) group
-
+// app/(public)/about/page.tsx
+import { Navbar } from "@/components/landing/navbar";
+import { MapPin, Phone, Mail, Shield, Users, Star, Bus, ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { Bus, MapPin, Phone, Mail, Shield, Users, Star } from "lucide-react";
 
 export const metadata = {
   title: "About Us | Kitui Travellers",
@@ -13,85 +11,120 @@ export const metadata = {
 export default function AboutPage() {
   return (
     <div className="min-h-screen bg-background">
-      {/* Nav */}
-      <nav className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur-md px-4 h-14 flex items-center justify-between max-w-5xl mx-auto">
-        <Link href="/" className="font-black text-primary text-lg" style={{ fontFamily: "var(--font-syne)" }}>
-          Kitui Travellers
-        </Link>
-        <Link href="/auth/login" className="px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90">
-          Book Now
-        </Link>
-      </nav>
+      <Navbar />
 
-      <div className="max-w-3xl mx-auto px-4 py-12 space-y-12">
-        {/* Hero */}
-        <div className="text-center space-y-4">
-          <h1 className="text-4xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
-            About Kitui Travellers
-          </h1>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Connecting Kitui County to major towns across Kenya with safe, reliable, and affordable
-            passenger transport services.
-          </p>
-        </div>
+      {/* pt-16 offsets the fixed navbar */}
+      <main className="pt-16">
 
-        {/* Mission */}
-        <div className="rounded-2xl border border-border bg-card p-8">
-          <h2 className="text-xl font-black text-foreground mb-3" style={{ fontFamily: "var(--font-syne)" }}>Our Mission</h2>
-          <p className="text-muted-foreground leading-relaxed">
-            Kitui Travellers Sacco exists to provide safe, efficient, and dignified passenger
-            transport services. We are committed to reducing travel time, eliminating overbooking,
-            and making booking accessible from anywhere — 24 hours a day, 7 days a week.
-          </p>
-        </div>
+        {/* ── Hero ── */}
+        <section className="relative overflow-hidden border-b border-border">
+          {/* Background grid */}
+          <div className="pointer-events-none absolute inset-0 opacity-[0.03]"
+            style={{ backgroundImage: "linear-gradient(currentColor 1px,transparent 1px),linear-gradient(90deg,currentColor 1px,transparent 1px)", backgroundSize: "48px 48px" }} />
+          {/* Orange orb */}
+          <div className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full bg-primary/15 blur-3xl" />
 
-        {/* Features */}
-        <div className="grid sm:grid-cols-3 gap-4">
-          {[
-            { icon: Shield, title: "Safe Travel",       desc: "Verified drivers, insured vehicles, and real-time trip tracking" },
-            { icon: Users,  title: "Passenger First",   desc: "Online booking, instant confirmation, and dedicated customer support" },
-            { icon: Star,   title: "Trusted Service",   desc: "Thousands of happy passengers served across Kitui and Nairobi routes" },
-          ].map(({ icon: Icon, title, desc }) => (
-            <div key={title} className="rounded-2xl border border-border bg-card p-5 space-y-2">
-              <Icon className="size-6 text-primary" />
-              <p className="font-bold text-foreground">{title}</p>
-              <p className="text-sm text-muted-foreground">{desc}</p>
+          <div className="relative max-w-4xl mx-auto px-6 lg:px-12 py-20 lg:py-28">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-mono uppercase tracking-widest mb-6">
+              <Bus className="size-3" /> Est. 1995 · Kitui County
             </div>
-          ))}
-        </div>
-
-        {/* Routes served */}
-        <div>
-          <h2 className="text-xl font-black text-foreground mb-4" style={{ fontFamily: "var(--font-syne)" }}>Routes We Serve</h2>
-          <div className="grid sm:grid-cols-2 gap-2">
-            {[
-              "Kitui → Nairobi", "Kitui → Mombasa", "Kitui → Machakos",
-              "Kitui → Mwingi",  "Kitui → Mutomo",  "Kitui → Migwani",
-            ].map((route) => (
-              <div key={route} className="flex items-center gap-2 p-3 rounded-xl border border-border bg-card text-sm">
-                <MapPin className="size-3.5 text-primary shrink-0" />
-                <span className="text-foreground">{route}</span>
-              </div>
-            ))}
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black leading-[0.95] text-foreground mb-6"
+              style={{ fontFamily: "var(--font-syne)" }}>
+              Connecting Kitui<br />
+              <span className="text-primary">to Kenya</span>
+            </h1>
+            <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
+              Kitui Travellers Sacco has been moving passengers safely across Eastern Kenya
+              for decades. We brought that reliability online — so you can book from anywhere,
+              any time, in seconds.
+            </p>
           </div>
-        </div>
+        </section>
 
-        {/* Contact */}
-        <div className="rounded-2xl border border-border bg-card p-8 space-y-4">
-          <h2 className="text-xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>Contact Us</h2>
-          <div className="space-y-3">
-            {[
-              { icon: MapPin, text: "Kitui Town, Kitui County, Kenya" },
-              { icon: Phone,  text: "+254 700 000 000" },
-              { icon: Mail,   text: "support@kuittravellers.co.ke" },
-            ].map(({ icon: Icon, text }) => (
-              <div key={text} className="flex items-center gap-3 text-sm text-muted-foreground">
-                <Icon className="size-4 text-primary shrink-0" /> {text}
-              </div>
-            ))}
-          </div>
+        <div className="max-w-4xl mx-auto px-6 lg:px-12 py-16 space-y-16">
+
+          {/* ── Mission ── */}
+          <section className="grid lg:grid-cols-2 gap-8 items-center">
+            <div>
+              <p className="text-xs text-primary font-mono uppercase tracking-widest mb-3">Our Mission</p>
+              <h2 className="text-2xl font-black text-foreground mb-4" style={{ fontFamily: "var(--font-syne)" }}>
+                Safe, dignified transport<br />for every Kenyan
+              </h2>
+              <p className="text-muted-foreground leading-relaxed">
+                We exist to provide safe, efficient, and dignified passenger transport services.
+                We are committed to reducing travel time, eliminating overbooking, and making
+                booking accessible from anywhere — 24 hours a day, 7 days a week.
+              </p>
+              <Link href="/routes"
+                className="inline-flex items-center gap-2 mt-6 text-sm text-primary font-semibold hover:gap-3 transition-all">
+                Browse our routes <ArrowRight className="size-4" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                { value: "29+",   label: "Active Routes"    },
+                { value: "50K+",  label: "Passengers Moved" },
+                { value: "98%",   label: "On-Time Rate"     },
+                { value: "4.8★",  label: "Average Rating"   },
+              ].map(({ value, label }) => (
+                <div key={label} className="rounded-2xl border border-border bg-card p-5">
+                  <p className="text-3xl font-black text-primary mb-1" style={{ fontFamily: "var(--font-syne)" }}>{value}</p>
+                  <p className="text-xs text-muted-foreground">{label}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* ── Values ── */}
+          <section>
+            <p className="text-xs text-primary font-mono uppercase tracking-widest mb-6">Why Choose Us</p>
+            <div className="grid sm:grid-cols-3 gap-4">
+              {[
+                { icon: Shield, title: "Safe Travel",     color: "text-emerald-400", bg: "bg-emerald-400/10",
+                  desc: "Verified drivers, insured vehicles, and real-time trip tracking across all routes." },
+                { icon: Users,  title: "Passenger First", color: "text-blue-400",    bg: "bg-blue-400/10",
+                  desc: "Online booking, instant confirmation, and dedicated customer support 7 days a week." },
+                { icon: Star,   title: "Trusted Service", color: "text-amber-400",   bg: "bg-amber-400/10",
+                  desc: "Thousands of happy passengers served across Kitui, Nairobi, Mombasa and beyond." },
+              ].map(({ icon: Icon, title, desc, color, bg }) => (
+                <div key={title} className="rounded-2xl border border-border bg-card p-6 space-y-3 hover:border-primary/30 transition-colors">
+                  <div className={`w-10 h-10 rounded-xl ${bg} flex items-center justify-center`}>
+                    <Icon className={`size-5 ${color}`} />
+                  </div>
+                  <p className="font-bold text-foreground">{title}</p>
+                  <p className="text-sm text-muted-foreground leading-relaxed">{desc}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* ── Contact ── */}
+          <section className="rounded-2xl border border-border bg-card p-8">
+            <p className="text-xs text-primary font-mono uppercase tracking-widest mb-4">Get In Touch</p>
+            <h2 className="text-xl font-black text-foreground mb-6" style={{ fontFamily: "var(--font-syne)" }}>
+              Contact Us
+            </h2>
+            <div className="grid sm:grid-cols-3 gap-4">
+              {[
+                { icon: MapPin, label: "Location", value: "Kitui Town Bus Station, Kitui County, Kenya" },
+                { icon: Phone,  label: "Phone",    value: "+254 700 000 000" },
+                { icon: Mail,   label: "Email",    value: "support@kuittravellers.co.ke" },
+              ].map(({ icon: Icon, label, value }) => (
+                <div key={label} className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                    <Icon className="size-4 text-primary" />
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-0.5">{label}</p>
+                    <p className="text-sm text-foreground">{value}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
         </div>
-      </div>
+      </main>
     </div>
   );
 }

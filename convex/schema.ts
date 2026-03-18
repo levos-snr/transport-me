@@ -7,6 +7,21 @@
  *  - Added driverEarnings table (fake B2C — TODO: replace with real M-Pesa B2C)
  *  - Added systemSettings table (admin-controlled feature flags & config)
  *  - Added passengerManifest table (driver's passenger list per schedule)
+ *
+ * PATCH (this version):
+ *  - userProfiles: fullName + email already present; added emergencyContact, dateOfBirth,
+ *    nationalId, preferredPaymentMethod, walletBalance, totalTrips, loyaltyPoints
+ *  - routes: added imageUrl, tags, peakHourSurcharge, returnRouteId
+ *  - schedules: added price (per-schedule override), notes, recurrenceRule, date
+ *  - bookings: added boardingPoint, alightingPoint, tripDate, ticketUrl, checkedIn,
+ *    checkedInAt, refundAmount, refundedAt
+ *  - payments: added transactionType (STK vs manual), initiatedBy, rawCallback
+ *  - Added passengerManifest table (was in changelog but missing from schema)
+ *  - Added supportTickets table
+ *  - Added waitlist table
+ *  - driverEarnings: added disbursedAt, notes
+ *  - systemSettings: no changes needed
+ *  - vehicles: added insuranceExpiry, inspectionExpiry, photoUrl, fuelType, color
  */
 
 import { defineSchema, defineTable } from "convex/server";
@@ -24,12 +39,32 @@ export default defineSchema({
     phone: v.optional(v.string()),
     avatar: v.optional(v.string()),
     isOnboarded: v.boolean(),
+
+    // Display info from better-auth sign-up
+    fullName: v.optional(v.string()),
+    email: v.optional(v.string()),
+
+    // Extended profile
+    dateOfBirth: v.optional(v.number()),          // epoch ms
+    nationalId: v.optional(v.string()),
+    emergencyContact: v.optional(v.object({
+      name: v.string(),
+      phone: v.string(),
+      relationship: v.optional(v.string()),
+    })),
+    preferredPaymentMethod: v.optional(v.string()), // e.g. "mpesa"
+    walletBalance: v.optional(v.number()),           // KES — if you add a wallet feature
+    totalTrips: v.optional(v.number()),              // denormalised counter
+    loyaltyPoints: v.optional(v.number()),
+
     // Ban management (admin-controlled)
     isBanned: v.optional(v.boolean()),
     banReason: v.optional(v.string()),
     banExpiresAt: v.optional(v.number()),
+
     // Driver-specific
     licenseNumber: v.optional(v.string()),
+    licenseExpiry: v.optional(v.number()),          // epoch ms — NEW
     vehicleType: v.optional(v.union(
       v.literal("bus"), v.literal("minibus"),
       v.literal("matatu"), v.literal("coach"),
@@ -37,9 +72,9 @@ export default defineSchema({
     vehicleNumber: v.optional(v.string()),
     vehicleCapacity: v.optional(v.number()),
     isVerifiedDriver: v.optional(v.boolean()),
-    // Extra profile info
-    fullName: v.optional(v.string()),
-    email: v.optional(v.string()),
+    driverRating: v.optional(v.number()),           // rolling average — NEW
+    totalRatings: v.optional(v.number()),           // count — NEW
+
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -60,6 +95,13 @@ export default defineSchema({
     amenities: v.array(v.string()),
     isActive: v.boolean(),
     createdBy: v.string(),
+
+    // NEW fields
+    imageUrl: v.optional(v.string()),               // route hero image
+    tags: v.optional(v.array(v.string())),          // e.g. ["express", "overnight"]
+    peakHourSurcharge: v.optional(v.number()),      // percentage, e.g. 0.2 = 20%
+    returnRouteId: v.optional(v.id("routes")),      // linked return route
+
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -72,21 +114,26 @@ export default defineSchema({
     routeId: v.id("routes"),
     driverId: v.optional(v.string()),
     vehicleId: v.optional(v.id("vehicles")),
-    departureTime: v.string(),
+    departureTime: v.string(),   // "HH:MM" wall-clock time
     arrivalTime: v.string(),
+    date: v.optional(v.string()), // NEW: "YYYY-MM-DD" — the specific run date
     totalSeats: v.number(),
     availableSeats: v.number(),
+    price: v.optional(v.number()), // NEW: per-schedule price override (falls back to route basePrice)
     status: v.union(
       v.literal("scheduled"), v.literal("boarding"),
       v.literal("in_transit"), v.literal("arrived"),
       v.literal("cancelled"),
     ),
+    notes: v.optional(v.string()),        // NEW: driver/admin notes
+    recurrenceRule: v.optional(v.string()), // NEW: iCal RRULE string for repeating schedules
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_routeId", ["routeId"])
     .index("by_driverId", ["driverId"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_date", ["date"]),           // NEW index
 
   // ── Vehicles ─────────────────────────────────────────────────
   vehicles: defineTable({
@@ -99,11 +146,19 @@ export default defineSchema({
     make: v.string(),
     model: v.string(),
     year: v.number(),
+    color: v.optional(v.string()),          // NEW
+    fuelType: v.optional(v.union(           // NEW
+      v.literal("petrol"), v.literal("diesel"),
+      v.literal("electric"), v.literal("hybrid"),
+    )),
+    photoUrl: v.optional(v.string()),       // NEW
     isActive: v.boolean(),
     amenities: v.array(v.string()),
     assignedDriverId: v.optional(v.string()),
     lastMaintenanceDate: v.optional(v.number()),
     nextMaintenanceDate: v.optional(v.number()),
+    insuranceExpiry: v.optional(v.number()),  // NEW: epoch ms
+    inspectionExpiry: v.optional(v.number()), // NEW: epoch ms — NTSA inspection sticker
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -125,6 +180,7 @@ export default defineSchema({
       name: v.string(),
       idNumber: v.optional(v.string()),
       seatNumber: v.optional(v.string()),
+      phone: v.optional(v.string()),        // NEW: per-passenger contact
     })),
     totalAmount: v.number(),
     promoCode: v.optional(v.string()),
@@ -136,6 +192,17 @@ export default defineSchema({
     paymentMethod: v.optional(v.string()),
     paymentReference: v.optional(v.string()),
     paymentId: v.optional(v.id("payments")),
+
+    // NEW fields
+    boardingPoint: v.optional(v.string()),  // specific stop where passenger boards
+    alightingPoint: v.optional(v.string()), // specific stop where passenger alights
+    tripDate: v.optional(v.string()),       // "YYYY-MM-DD" — denormalised for quick queries
+    ticketUrl: v.optional(v.string()),      // generated PDF/QR ticket URL
+    checkedIn: v.optional(v.boolean()),     // driver scanned ticket
+    checkedInAt: v.optional(v.number()),
+    refundAmount: v.optional(v.number()),   // actual amount refunded (may differ from totalAmount)
+    refundedAt: v.optional(v.number()),
+
     notes: v.optional(v.string()),
     cancelReason: v.optional(v.string()),
     createdAt: v.number(),
@@ -145,7 +212,8 @@ export default defineSchema({
     .index("by_scheduleId", ["scheduleId"])
     .index("by_bookingCode", ["bookingCode"])
     .index("by_status", ["status"])
-    .index("by_paymentStatus", ["paymentStatus"]),
+    .index("by_paymentStatus", ["paymentStatus"])
+    .index("by_tripDate", ["tripDate"]),    // NEW index
 
   // ── Payments (M-Pesa STK Push) ────────────────────────────────
   payments: defineTable({
@@ -166,6 +234,16 @@ export default defineSchema({
     resultDesc: v.optional(v.string()),
     failureReason: v.optional(v.string()),
     attemptCount: v.number(),
+
+    // NEW fields
+    transactionType: v.optional(v.union(    // STK push vs manual cash/bank
+      v.literal("stk_push"),
+      v.literal("manual"),
+      v.literal("wallet"),
+    )),
+    initiatedBy: v.optional(v.string()),    // userId of admin if manual
+    rawCallback: v.optional(v.any()),       // raw M-Pesa callback payload for debugging
+
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -202,6 +280,8 @@ export default defineSchema({
     description: v.optional(v.string()),
     maxUses: v.optional(v.number()),
     usedCount: v.number(),
+    minBookingAmount: v.optional(v.number()), // NEW: minimum fare to qualify
+    applicableRouteIds: v.optional(v.array(v.id("routes"))), // NEW: restrict to specific routes
     expiresAt: v.optional(v.number()),
     isActive: v.boolean(),
     createdBy: v.string(),
@@ -215,16 +295,20 @@ export default defineSchema({
     userId: v.string(),
     bookingId: v.id("bookings"),
     routeId: v.id("routes"),
+    driverId: v.optional(v.string()),   // NEW: link to driver being reviewed
     rating: v.number(),
+    driverRating: v.optional(v.number()), // NEW: separate driver rating
     comment: v.optional(v.string()),
     isVerified: v.boolean(),
+    isHidden: v.optional(v.boolean()),  // NEW: admin can hide inappropriate reviews
     driverResponse: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
   })
     .index("by_userId", ["userId"])
     .index("by_routeId", ["routeId"])
-    .index("by_bookingId", ["bookingId"]),
+    .index("by_bookingId", ["bookingId"])
+    .index("by_driverId", ["driverId"]),  // NEW index
 
   // ── Notifications ─────────────────────────────────────────────
   notifications: defineTable({
@@ -234,6 +318,8 @@ export default defineSchema({
       v.literal("payment_received"), v.literal("payment_failed"),
       v.literal("trip_reminder"), v.literal("trip_started"),
       v.literal("trip_completed"), v.literal("system"),
+      v.literal("promo"),           // NEW
+      v.literal("review_request"),  // NEW: prompt user to review after trip
     ),
     title: v.string(),
     message: v.string(),
@@ -259,25 +345,23 @@ export default defineSchema({
 
   // ── Driver Earnings ───────────────────────────────────────────
   // TODO: Replace with real M-Pesa B2C disbursement when implemented.
-  // Currently records are created by the system when a booking is paid.
-  // Admin commissions (15%) are deducted automatically.
-  // Drivers see "pending" until B2C is implemented.
   driverEarnings: defineTable({
     driverId: v.string(),
     bookingId: v.id("bookings"),
     scheduleId: v.id("schedules"),
-    grossAmount: v.number(),        // full fare paid by user
-    commissionRate: v.number(),     // e.g. 0.15 = 15%
-    commissionAmount: v.number(),   // deducted by admin
-    netAmount: v.number(),          // driver receives this
-    // TODO: status should be "disbursed" after real B2C M-Pesa payout
+    grossAmount: v.number(),
+    commissionRate: v.number(),
+    commissionAmount: v.number(),
+    netAmount: v.number(),
     status: v.union(
-      v.literal("pending"),         // B2C not yet sent
-      v.literal("processing"),      // B2C initiated (TODO)
-      v.literal("disbursed"),       // B2C confirmed (TODO)
-      v.literal("failed"),          // B2C failed (TODO)
+      v.literal("pending"),
+      v.literal("processing"),
+      v.literal("disbursed"),
+      v.literal("failed"),
     ),
-    mpesaReference: v.optional(v.string()), // TODO: B2C receipt number
+    mpesaReference: v.optional(v.string()),
+    disbursedAt: v.optional(v.number()),  // NEW: epoch ms when B2C was confirmed
+    notes: v.optional(v.string()),        // NEW: admin notes / failure reason
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -286,7 +370,6 @@ export default defineSchema({
     .index("by_status", ["status"]),
 
   // ── System Settings ───────────────────────────────────────────
-  // Admin-controlled feature flags and configuration.
   systemSettings: defineTable({
     key: v.string(),
     value: v.any(),
@@ -295,4 +378,82 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_key", ["key"]),
+
+  // ── Passenger Manifest ────────────────────────────────────────
+  // Was referenced in the changelog but missing from the schema.
+  // Driver-facing list of confirmed passengers for a given schedule.
+  passengerManifest: defineTable({
+    scheduleId: v.id("schedules"),
+    bookingId: v.id("bookings"),
+    userId: v.string(),
+    passengerName: v.string(),
+    passengerIdNumber: v.optional(v.string()),
+    seatNumber: v.optional(v.string()),
+    boardingPoint: v.optional(v.string()),
+    alightingPoint: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    checkedIn: v.boolean(),
+    checkedInAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_scheduleId", ["scheduleId"])
+    .index("by_bookingId", ["bookingId"])
+    .index("by_userId", ["userId"]),
+
+  // ── Support Tickets ───────────────────────────────────────────
+  // NEW table: users can raise issues; admins respond.
+  supportTickets: defineTable({
+    userId: v.string(),
+    bookingId: v.optional(v.id("bookings")),   // linked booking if relevant
+    subject: v.string(),
+    description: v.string(),
+    status: v.union(
+      v.literal("open"),
+      v.literal("in_progress"),
+      v.literal("resolved"),
+      v.literal("closed"),
+    ),
+    priority: v.union(
+      v.literal("low"),
+      v.literal("medium"),
+      v.literal("high"),
+      v.literal("urgent"),
+    ),
+    assignedTo: v.optional(v.string()),        // admin userId
+    resolution: v.optional(v.string()),
+    messages: v.array(v.object({
+      senderId: v.string(),
+      senderType: v.union(v.literal("user"), v.literal("admin")),
+      message: v.string(),
+      sentAt: v.number(),
+    })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_status", ["status"])
+    .index("by_bookingId", ["bookingId"]),
+
+  // ── Waitlist ──────────────────────────────────────────────────
+  // NEW table: when a schedule is full, users join a waitlist.
+  waitlist: defineTable({
+    userId: v.string(),
+    scheduleId: v.id("schedules"),
+    seatsRequested: v.number(),
+    status: v.union(
+      v.literal("waiting"),      // still in queue
+      v.literal("notified"),     // seat became available, user notified
+      v.literal("booked"),       // user followed through and booked
+      v.literal("expired"),      // user didn't act in time
+      v.literal("cancelled"),    // user removed themselves
+    ),
+    notifiedAt: v.optional(v.number()),
+    expiresAt: v.optional(v.number()),   // deadline to claim the seat
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_scheduleId", ["scheduleId"])
+    .index("by_status", ["status"]),
 });
