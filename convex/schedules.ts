@@ -1,12 +1,11 @@
 /**
- * convex/schedules.ts
- * Place at: /home/levos_snr/Dev/transport-me/convex/schedules.ts
+ * convex/schedules.ts — Kitui Travellers Schedule Management
  */
 
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
-// ── Helper ────────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────
 
 async function requireAdmin(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
@@ -34,17 +33,17 @@ async function requireAdminOrDriver(ctx: any) {
 
 // ── Queries ───────────────────────────────────────────────────
 
-/** Public: bookable schedules for a route (used by booking page) */
+/** Public: bookable schedules for a route */
 export const getSchedulesByRoute = query({
   args: { routeId: v.id("routes") },
   handler: async (ctx, args) => {
     const schedules = await ctx.db
       .query("schedules")
-      .withIndex("by_routeId", (q: any) => q.eq("routeId", args.routeId))
+      .withIndex("by_routeId", (q) => q.eq("routeId", args.routeId))
       .collect();
     return schedules
-      .filter((s: any) => ["scheduled", "boarding"].includes(s.status))
-      .sort((a: any, b: any) => a.departureTime.localeCompare(b.departureTime));
+      .filter((s) => ["scheduled", "boarding"].includes(s.status))
+      .sort((a, b) => a.departureTime.localeCompare(b.departureTime));
   },
 });
 
@@ -58,7 +57,7 @@ export const getSchedule = query({
   },
 });
 
-/** Admin: all schedules with optional filters */
+/** Admin: all schedules with optional filters, enriched with route info */
 export const getAllSchedules = query({
   args: {
     routeId:  v.optional(v.id("routes")),
@@ -68,24 +67,22 @@ export const getAllSchedules = query({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     let schedules = await ctx.db.query("schedules").collect();
-    if (args.routeId)  schedules = schedules.filter((s: any) => s.routeId  === args.routeId);
-    if (args.status)   schedules = schedules.filter((s: any) => s.status   === args.status);
-    if (args.driverId) schedules = schedules.filter((s: any) => s.driverId === args.driverId);
+    if (args.routeId)  schedules = schedules.filter((s) => s.routeId  === args.routeId);
+    if (args.status)   schedules = schedules.filter((s) => s.status   === args.status);
+    if (args.driverId) schedules = schedules.filter((s) => s.driverId === args.driverId);
 
-    // Enrich with route info
+    // Enrich with route info (needed by admin schedules UI)
     const enriched = await Promise.all(
-      schedules.map(async (s: any) => {
+      schedules.map(async (s) => {
         const route = await ctx.db.get(s.routeId);
         return { ...s, route };
       }),
     );
-    return enriched.sort(
-      (a: any, b: any) => b.createdAt - a.createdAt,
-    );
+    return enriched.sort((a, b) => b.createdAt - a.createdAt);
   },
 });
 
-/** Driver: their own assigned schedules (sorted by createdAt desc) */
+/** Driver: their own assigned schedules */
 export const getMySchedules = query({
   args: {},
   handler: async (ctx) => {
@@ -112,40 +109,43 @@ export const createSchedule = mutation({
   args: {
     routeId:       v.id("routes"),
     driverId:      v.optional(v.string()),
+    vehicleId:     v.optional(v.id("vehicles")),
     departureTime: v.string(),
     arrivalTime:   v.string(),
     totalSeats:    v.number(),
-    status:        v.optional(v.union(
-      v.literal("scheduled"),
-      v.literal("boarding"),
-      v.literal("in_transit"),
-      v.literal("arrived"),
-      v.literal("cancelled"),
-    )),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    const { identity } = await requireAdmin(ctx);
+    const route = await ctx.db.get(args.routeId);
+    if (!route) throw new Error("Route not found");
+    if (!route.isActive) throw new Error("Route is not active");
+
     const now = Date.now();
     return ctx.db.insert("schedules", {
       routeId:        args.routeId,
       driverId:       args.driverId,
+      vehicleId:      args.vehicleId,
       departureTime:  args.departureTime,
       arrivalTime:    args.arrivalTime,
       totalSeats:     args.totalSeats,
       availableSeats: args.totalSeats,
-      status:         args.status ?? "scheduled",
+      status:         "scheduled",
       createdAt:      now,
       updatedAt:      now,
     });
   },
 });
 
-/** Admin: update a schedule */
+/** Admin: update a schedule
+ *  routeId is accepted (UI sends the full object) but intentionally
+ *  not patched — a schedule's route is immutable after creation.
+ */
 export const updateSchedule = mutation({
   args: {
     scheduleId:    v.id("schedules"),
-    routeId:       v.optional(v.id("routes")),   // accepted but ignored — route cannot change
+    routeId:       v.optional(v.id("routes")),   // accepted, ignored — route is immutable
     driverId:      v.optional(v.string()),
+    vehicleId:     v.optional(v.id("vehicles")),
     departureTime: v.optional(v.string()),
     arrivalTime:   v.optional(v.string()),
     totalSeats:    v.optional(v.number()),
@@ -158,28 +158,57 @@ export const updateSchedule = mutation({
     )),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
-    // Destructure out both scheduleId and routeId — routeId is not patchable
-    const { scheduleId, routeId: _routeId, ...fields } = args;
-    const patch = Object.fromEntries(
-      Object.entries(fields).filter(([, v]) => v !== undefined),
-    );
+    const { identity } = await requireAdmin(ctx);
+    // Strip scheduleId and routeId — neither should be patched
+    const { scheduleId, routeId: _routeId, ...rest } = args;
+    const patch: Record<string, any> = {};
+    for (const [k, val] of Object.entries(rest)) {
+      if (val !== undefined) patch[k] = val;
+    }
     await ctx.db.patch(scheduleId, { ...patch, updatedAt: Date.now() });
+    await ctx.db.insert("auditLogs", {
+      actorId:    identity.subject,
+      action:     "schedule_updated",
+      resource:   "schedules",
+      resourceId: scheduleId,
+      details:    patch,
+      createdAt:  Date.now(),
+    });
   },
 });
 
-/** Admin: delete a schedule */
+/** Admin: delete a schedule (blocked if active or has bookings) */
 export const deleteSchedule = mutation({
   args: { scheduleId: v.id("schedules") },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    const { identity } = await requireAdmin(ctx);
+    const schedule = await ctx.db.get(args.scheduleId);
+    if (!schedule) throw new Error("Schedule not found");
+    if (["boarding", "in_transit"].includes(schedule.status))
+      throw new Error("Cannot delete an active schedule");
+
+    const hasBookings = await ctx.db
+      .query("bookings")
+      .withIndex("by_scheduleId", (q) => q.eq("scheduleId", args.scheduleId))
+      .first();
+    if (hasBookings) throw new Error("Cannot delete a schedule with existing bookings");
+
     await ctx.db.delete(args.scheduleId);
+    await ctx.db.insert("auditLogs", {
+      actorId:    identity.subject,
+      action:     "schedule_deleted",
+      resource:   "schedules",
+      resourceId: args.scheduleId,
+      createdAt:  Date.now(),
+    });
   },
 });
 
 /**
- * Driver: update the status of their own schedule.
- * When status → "arrived", all confirmed bookings are auto-completed.
+ * Driver: update schedule status.
+ * Admins can update any schedule; drivers only their own.
+ * When status → "arrived", all confirmed bookings are auto-completed
+ * so passengers can leave reviews.
  */
 export const updateMyScheduleStatus = mutation({
   args: {
@@ -192,31 +221,32 @@ export const updateMyScheduleStatus = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
+    const { identity, profile } = await requireAdminOrDriver(ctx);
     const schedule = await ctx.db.get(args.scheduleId);
     if (!schedule) throw new Error("Schedule not found");
-    if (schedule.driverId !== identity.subject)
-      throw new Error("Forbidden: you are not assigned to this schedule");
+
+    // Drivers can only update their own schedule
+    if (profile.accountType !== "admin" && schedule.driverId !== identity.subject)
+      throw new Error("Not your schedule");
+
     const now = Date.now();
     await ctx.db.patch(args.scheduleId, { status: args.status, updatedAt: now });
-    // When trip arrives → complete all confirmed bookings
-    // This enables passengers to leave reviews (review requires status === "completed")
+
+    // Auto-complete all confirmed bookings when trip arrives
     if (args.status === "arrived") {
       const bookings = await ctx.db
         .query("bookings")
         .withIndex("by_scheduleId", (q) => q.eq("scheduleId", args.scheduleId))
         .collect();
-      const confirmed = bookings.filter((b) => b.status === "confirmed");
-      for (const booking of confirmed) {
+      for (const booking of bookings.filter((b) => b.status === "confirmed")) {
         await ctx.db.patch(booking._id, { status: "completed", updatedAt: now });
         await ctx.db.insert("notifications", {
-          userId:  booking.userId,
-          type:    "trip_completed",
-          title:   "Trip Completed — Share Your Feedback",
-          message: `Your journey is complete. How was your experience? Booking ${booking.bookingCode}.`,
-          isRead:  false,
-          data:    { bookingId: booking._id },
+          userId:    booking.userId,
+          type:      "trip_completed",
+          title:     "Trip Complete — Rate Your Journey",
+          message:   `You've arrived! How was your trip? Tap to rate booking ${booking.bookingCode}.`,
+          isRead:    false,
+          data:      { bookingId: booking._id },
           createdAt: now,
         });
       }
@@ -224,23 +254,14 @@ export const updateMyScheduleStatus = mutation({
   },
 });
 
-/**
- * Admin: mark all confirmed bookings for a schedule as completed.
- * Used if driver forgot to update status.
- */
+/** Admin: force-complete a schedule and all its confirmed bookings */
 export const adminCompleteSchedule = mutation({
   args: { scheduleId: v.id("schedules") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
-    const profile = await ctx.db
-      .query("userProfiles")
-      .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
-      .first();
-    if (!profile || profile.accountType !== "admin")
-      throw new Error("Forbidden: admin only");
+    const { identity } = await requireAdmin(ctx);
     const now = Date.now();
     await ctx.db.patch(args.scheduleId, { status: "arrived", updatedAt: now });
+
     const bookings = await ctx.db
       .query("bookings")
       .withIndex("by_scheduleId", (q) => q.eq("scheduleId", args.scheduleId))
@@ -249,16 +270,24 @@ export const adminCompleteSchedule = mutation({
     for (const booking of bookings.filter((b) => b.status === "confirmed")) {
       await ctx.db.patch(booking._id, { status: "completed", updatedAt: now });
       await ctx.db.insert("notifications", {
-        userId:  booking.userId,
-        type:    "trip_completed",
-        title:   "Trip Completed",
-        message: `Booking ${booking.bookingCode} has been marked as completed. Rate your journey!`,
-        isRead:  false,
-        data:    { bookingId: booking._id },
+        userId:    booking.userId,
+        type:      "trip_completed",
+        title:     "Trip Completed",
+        message:   `Booking ${booking.bookingCode} has been completed. Rate your journey!`,
+        isRead:    false,
+        data:      { bookingId: booking._id },
         createdAt: now,
       });
       count++;
     }
-    return { completed: count };
+    await ctx.db.insert("auditLogs", {
+      actorId:    identity.subject,
+      action:     "schedule_force_completed",
+      resource:   "schedules",
+      resourceId: args.scheduleId,
+      details:    { bookingsCompleted: count },
+      createdAt:  now,
+    });
+    return { bookingsCompleted: count };
   },
 });
