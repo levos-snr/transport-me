@@ -10,7 +10,7 @@
  */
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
-import RoutesClient from "@/app/routes/RoutesClient";
+import RoutesClient from "@/app/(public)/routes/RoutesClient";
 
 export default function UserRoutesPage() {
   return (
