@@ -5,7 +5,6 @@
 
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { authComponent } from "./auth";
 
 // ── Helper ────────────────────────────────────────────────────
 
@@ -49,10 +48,14 @@ export const getSchedulesByRoute = query({
   },
 });
 
-/** Public: single schedule */
+/** Authenticated: single schedule by ID */
 export const getSchedule = query({
   args: { scheduleId: v.id("schedules") },
-  handler: async (ctx, args) => ctx.db.get(args.scheduleId),
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    return ctx.db.get(args.scheduleId);
+  },
 });
 
 /** Admin: all schedules with optional filters */
@@ -82,24 +85,23 @@ export const getAllSchedules = query({
   },
 });
 
-/** Driver: their own assigned schedules */
+/** Driver: their own assigned schedules (sorted by createdAt desc) */
 export const getMySchedules = query({
   args: {},
   handler: async (ctx) => {
-    const { identity } = await requireAdminOrDriver(ctx);
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
+      .first();
+    if (!profile || profile.accountType !== "driver")
+      throw new Error("Forbidden");
     const schedules = await ctx.db
       .query("schedules")
-      .withIndex("by_driverId", (q: any) => q.eq("driverId", identity.subject))
+      .withIndex("by_driverId", (q) => q.eq("driverId", identity.subject))
       .collect();
-    const enriched = await Promise.all(
-      schedules.map(async (s: any) => {
-        const route = await ctx.db.get(s.routeId);
-        return { ...s, route };
-      }),
-    );
-    return enriched.sort(
-      (a: any, b: any) => a.departureTime.localeCompare(b.departureTime),
-    );
+    return schedules.sort((a, b) => b.createdAt - a.createdAt);
   },
 });
 
@@ -130,7 +132,7 @@ export const createSchedule = mutation({
       departureTime:  args.departureTime,
       arrivalTime:    args.arrivalTime,
       totalSeats:     args.totalSeats,
-      availableSeats: args.totalSeats, // all seats free initially
+      availableSeats: args.totalSeats,
       status:         args.status ?? "scheduled",
       createdAt:      now,
       updatedAt:      now,
@@ -142,6 +144,7 @@ export const createSchedule = mutation({
 export const updateSchedule = mutation({
   args: {
     scheduleId:    v.id("schedules"),
+    routeId:       v.optional(v.id("routes")),   // accepted but ignored — route cannot change
     driverId:      v.optional(v.string()),
     departureTime: v.optional(v.string()),
     arrivalTime:   v.optional(v.string()),
@@ -156,7 +159,8 @@ export const updateSchedule = mutation({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const { scheduleId, ...fields } = args;
+    // Destructure out both scheduleId and routeId — routeId is not patchable
+    const { scheduleId, routeId: _routeId, ...fields } = args;
     const patch = Object.fromEntries(
       Object.entries(fields).filter(([, v]) => v !== undefined),
     );
@@ -173,12 +177,14 @@ export const deleteSchedule = mutation({
   },
 });
 
-/** Driver: update their schedule status */
+/**
+ * Driver: update the status of their own schedule.
+ * When status → "arrived", all confirmed bookings are auto-completed.
+ */
 export const updateMyScheduleStatus = mutation({
   args: {
     scheduleId: v.id("schedules"),
     status: v.union(
-      v.literal("scheduled"),
       v.literal("boarding"),
       v.literal("in_transit"),
       v.literal("arrived"),
@@ -186,13 +192,73 @@ export const updateMyScheduleStatus = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const { identity } = await requireAdminOrDriver(ctx);
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
     const schedule = await ctx.db.get(args.scheduleId);
     if (!schedule) throw new Error("Schedule not found");
-    if (schedule.driverId !== identity.subject) throw new Error("Not your schedule");
-    await ctx.db.patch(args.scheduleId, {
-      status:    args.status,
-      updatedAt: Date.now(),
-    });
+    if (schedule.driverId !== identity.subject)
+      throw new Error("Forbidden: you are not assigned to this schedule");
+    const now = Date.now();
+    await ctx.db.patch(args.scheduleId, { status: args.status, updatedAt: now });
+    // When trip arrives → complete all confirmed bookings
+    // This enables passengers to leave reviews (review requires status === "completed")
+    if (args.status === "arrived") {
+      const bookings = await ctx.db
+        .query("bookings")
+        .withIndex("by_scheduleId", (q) => q.eq("scheduleId", args.scheduleId))
+        .collect();
+      const confirmed = bookings.filter((b) => b.status === "confirmed");
+      for (const booking of confirmed) {
+        await ctx.db.patch(booking._id, { status: "completed", updatedAt: now });
+        await ctx.db.insert("notifications", {
+          userId:  booking.userId,
+          type:    "trip_completed",
+          title:   "Trip Completed — Share Your Feedback",
+          message: `Your journey is complete. How was your experience? Booking ${booking.bookingCode}.`,
+          isRead:  false,
+          data:    { bookingId: booking._id },
+          createdAt: now,
+        });
+      }
+    }
+  },
+});
+
+/**
+ * Admin: mark all confirmed bookings for a schedule as completed.
+ * Used if driver forgot to update status.
+ */
+export const adminCompleteSchedule = mutation({
+  args: { scheduleId: v.id("schedules") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
+      .first();
+    if (!profile || profile.accountType !== "admin")
+      throw new Error("Forbidden: admin only");
+    const now = Date.now();
+    await ctx.db.patch(args.scheduleId, { status: "arrived", updatedAt: now });
+    const bookings = await ctx.db
+      .query("bookings")
+      .withIndex("by_scheduleId", (q) => q.eq("scheduleId", args.scheduleId))
+      .collect();
+    let count = 0;
+    for (const booking of bookings.filter((b) => b.status === "confirmed")) {
+      await ctx.db.patch(booking._id, { status: "completed", updatedAt: now });
+      await ctx.db.insert("notifications", {
+        userId:  booking.userId,
+        type:    "trip_completed",
+        title:   "Trip Completed",
+        message: `Booking ${booking.bookingCode} has been marked as completed. Rate your journey!`,
+        isRead:  false,
+        data:    { bookingId: booking._id },
+        createdAt: now,
+      });
+      count++;
+    }
+    return { completed: count };
   },
 });

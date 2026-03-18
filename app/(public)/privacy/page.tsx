@@ -1,0 +1,62 @@
+// ── SAVE AS: app/(public)/privacy/page.tsx ───────────────────
+
+import Link from "next/link";
+
+export const metadata = {
+  title: "Privacy Policy | Kitui Travellers",
+  description: "How Kitui Travellers collects, uses, and protects your personal data.",
+};
+
+export default function PrivacyPage() {
+  const sections = [
+    {
+      title: "1. Data We Collect",
+      body: `When you create an account and book with Kitui Travellers, we collect your name, phone number, email address, national ID or passport number (optional), payment transaction records from M-Pesa, and booking history. We do not store your M-Pesa PIN.`,
+    },
+    {
+      title: "2. How We Use Your Data",
+      body: `Your data is used to process and confirm bookings, send payment confirmations and trip reminders, verify your identity at boarding, and improve our services. We do not sell your personal data to third parties.`,
+    },
+    {
+      title: "3. M-Pesa Payments",
+      body: `Payment processing is handled by Safaricom's M-Pesa platform. We store only the M-Pesa receipt number and transaction amount for record-keeping. Your phone number is used solely to initiate the payment prompt.`,
+    },
+    {
+      title: "4. Data Retention",
+      body: `Booking records are retained for 7 years as required by Kenyan financial regulations. You may request deletion of your account and personal data at any time by contacting us, subject to legal retention requirements.`,
+    },
+    {
+      title: "5. Your Rights (Kenyan Data Protection Act 2019)",
+      body: `You have the right to access your personal data, correct inaccurate information, request deletion of your data, object to processing, and data portability. Contact us at support@kuittravellers.co.ke to exercise these rights.`,
+    },
+    {
+      title: "6. Security",
+      body: `All data is transmitted over HTTPS. Passwords are hashed using industry-standard algorithms. We conduct regular security reviews. In the event of a data breach affecting your personal information, we will notify you within 72 hours.`,
+    },
+    {
+      title: "7. Contact",
+      body: `For privacy-related inquiries: support@kuittravellers.co.ke | +254 700 000 000 | Kitui Town, Kitui County, Kenya.`,
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-background">
+      <nav className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur-md px-4 h-14 flex items-center justify-between max-w-3xl mx-auto">
+        <Link href="/" className="font-black text-primary" style={{ fontFamily: "var(--font-syne)" }}>Kitui Travellers</Link>
+        <Link href="/auth/login" className="px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90">Book Now</Link>
+      </nav>
+      <div className="max-w-3xl mx-auto px-4 py-12 space-y-8">
+        <div>
+          <h1 className="text-3xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>Privacy Policy</h1>
+          <p className="text-sm text-muted-foreground mt-2">Last updated: March 2026 · Governed by the Kenyan Data Protection Act 2019</p>
+        </div>
+        {sections.map(({ title, body }) => (
+          <div key={title} className="space-y-2">
+            <h2 className="text-lg font-bold text-foreground">{title}</h2>
+            <p className="text-muted-foreground leading-relaxed">{body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

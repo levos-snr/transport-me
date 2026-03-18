@@ -19,6 +19,7 @@ import type * as reviews from "../reviews.js";
 import type * as routes from "../routes.js";
 import type * as schedules from "../schedules.js";
 import type * as seed from "../seed.js";
+import type * as systemSettings from "../systemSettings.js";
 import type * as users from "../users.js";
 import type * as vehicles from "../vehicles.js";
 
@@ -40,6 +41,7 @@ declare const fullApi: ApiFromModules<{
   routes: typeof routes;
   schedules: typeof schedules;
   seed: typeof seed;
+  systemSettings: typeof systemSettings;
   users: typeof users;
   vehicles: typeof vehicles;
 }>;
