@@ -381,3 +381,41 @@ export const bulkCancelBookings = mutation({
     return { cancelled: count };
   },
 });
+
+/** Driver: toggle passenger check-in on a booking */
+export const checkinPassenger = mutation({
+  args: {
+    bookingId:  v.id("bookings"),
+    checkedIn:  v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", q => q.eq("userId", identity.subject))
+      .first();
+    if (!profile || !["admin", "driver"].includes(profile.accountType))
+      throw new Error("Forbidden");
+
+    const booking  = await ctx.db.get(args.bookingId);
+    if (!booking) throw new Error("Booking not found");
+
+    // Drivers can only check in passengers on their own schedule
+    if (profile.accountType === "driver") {
+      const schedule = await ctx.db.get(booking.scheduleId);
+      if (!schedule || schedule.driverId !== identity.subject)
+        throw new Error("Not your schedule");
+    }
+
+    const now = Date.now();
+    await ctx.db.patch(args.bookingId, {
+      checkedIn:   args.checkedIn,
+      checkedInAt: args.checkedIn ? now : undefined,
+      updatedAt:   now,
+    });
+
+    return { ok: true };
+  },
+});

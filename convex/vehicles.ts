@@ -448,3 +448,123 @@ export const driverUpdateVehicle = mutation({
     await ctx.db.patch(vehicleId, { ...updates, updatedAt: Date.now() });
   },
 });
+// ── Missing exports called by admin/vehicles/page.tsx ─────────────
+
+/**
+ * Admin: fleet statistics — total, active, inactive, assigned, overdue maintenance.
+ * Soft auth — returns null during token-resolving window.
+ */
+export const getFleetStats = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
+      .first();
+    if (!profile || profile.accountType !== "admin") return null;
+
+    const vehicles = await ctx.db.query("vehicles").collect();
+    const now      = Date.now();
+    const sevenDays = 7 * 24 * 60 * 60 * 1000;
+
+    return {
+      total:    vehicles.length,
+      active:   vehicles.filter(v => v.isActive).length,
+      inactive: vehicles.filter(v => !v.isActive).length,
+      assigned: vehicles.filter(v => v.isActive && v.assignedDriverId).length,
+      overdueMaintenance: vehicles.filter(
+        v => v.nextMaintenanceDate && v.nextMaintenanceDate < now,
+      ).length,
+      dueSoonMaintenance: vehicles.filter(
+        v => v.nextMaintenanceDate &&
+             v.nextMaintenanceDate >= now &&
+             v.nextMaintenanceDate < now + sevenDays,
+      ).length,
+    };
+  },
+});
+
+/**
+ * Admin: assign a driver to a vehicle (alias expected by the vehicles page).
+ * The page uses assignVehicleToDriver({ vehicleId, driverId }).
+ */
+export const assignVehicleToDriver = mutation({
+  args: {
+    vehicleId: v.id("vehicles"),
+    driverId:  v.string(),
+  },
+  handler: async (ctx, args) => {
+    const { identity } = await requireAdmin(ctx);
+
+    const vehicle = await ctx.db.get(args.vehicleId);
+    if (!vehicle) throw new Error("Vehicle not found");
+
+    const driverProfile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q: any) => q.eq("userId", args.driverId))
+      .first();
+    if (!driverProfile || driverProfile.accountType !== "driver")
+      throw new Error("User is not a driver");
+
+    // Unassign this driver from any other vehicle first
+    const others = await ctx.db.query("vehicles").collect();
+    for (const v of others) {
+      if (v.assignedDriverId === args.driverId && v._id !== args.vehicleId) {
+        await ctx.db.patch(v._id, { assignedDriverId: undefined, updatedAt: Date.now() });
+      }
+    }
+
+    await ctx.db.patch(args.vehicleId, {
+      assignedDriverId: args.driverId,
+      updatedAt:        Date.now(),
+    });
+
+    await ctx.db.insert("notifications", {
+      userId:    args.driverId,
+      type:      "system",
+      title:     "Vehicle Assigned",
+      message:   `You have been assigned to vehicle ${vehicle.registrationNumber} (${vehicle.make} ${vehicle.model}).`,
+      isRead:    false,
+      createdAt: Date.now(),
+    });
+
+    await ctx.db.insert("auditLogs", {
+      actorId:    identity.subject,
+      action:     "vehicle_driver_assigned",
+      resource:   "vehicles",
+      resourceId: args.vehicleId,
+      details:    { driverId: args.driverId },
+      createdAt:  Date.now(),
+    });
+  },
+});
+
+/**
+ * Admin: unassign the driver from a vehicle (alias expected by the vehicles page).
+ * The page uses unassignVehicle({ vehicleId }).
+ */
+export const unassignVehicle = mutation({
+  args: { vehicleId: v.id("vehicles") },
+  handler: async (ctx, args) => {
+    const { identity } = await requireAdmin(ctx);
+
+    const vehicle = await ctx.db.get(args.vehicleId);
+    if (!vehicle) throw new Error("Vehicle not found");
+
+    await ctx.db.patch(args.vehicleId, {
+      assignedDriverId: undefined,
+      updatedAt:        Date.now(),
+    });
+
+    await ctx.db.insert("auditLogs", {
+      actorId:    identity.subject,
+      action:     "vehicle_driver_unassigned",
+      resource:   "vehicles",
+      resourceId: args.vehicleId,
+      createdAt:  Date.now(),
+    });
+  },
+});

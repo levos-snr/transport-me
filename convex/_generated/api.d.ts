@@ -9,8 +9,10 @@
  */
 
 import type * as admin from "../admin.js";
+import type * as agentSettings from "../agentSettings.js";
 import type * as auth from "../auth.js";
 import type * as bookings from "../bookings.js";
+import type * as crons from "../crons.js";
 import type * as driverEarnings from "../driverEarnings.js";
 import type * as email from "../email.js";
 import type * as http from "../http.js";
@@ -18,8 +20,10 @@ import type * as notifications from "../notifications.js";
 import type * as payments from "../payments.js";
 import type * as reviews from "../reviews.js";
 import type * as routes from "../routes.js";
+import type * as schedulerAgent from "../schedulerAgent.js";
 import type * as schedules from "../schedules.js";
 import type * as seed from "../seed.js";
+import type * as seedDrivers from "../seedDrivers.js";
 import type * as systemSettings from "../systemSettings.js";
 import type * as users from "../users.js";
 import type * as vehicles from "../vehicles.js";
@@ -32,8 +36,10 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
+  agentSettings: typeof agentSettings;
   auth: typeof auth;
   bookings: typeof bookings;
+  crons: typeof crons;
   driverEarnings: typeof driverEarnings;
   email: typeof email;
   http: typeof http;
@@ -41,8 +47,10 @@ declare const fullApi: ApiFromModules<{
   payments: typeof payments;
   reviews: typeof reviews;
   routes: typeof routes;
+  schedulerAgent: typeof schedulerAgent;
   schedules: typeof schedules;
   seed: typeof seed;
+  seedDrivers: typeof seedDrivers;
   systemSettings: typeof systemSettings;
   users: typeof users;
   vehicles: typeof vehicles;

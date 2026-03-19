@@ -1,36 +1,53 @@
 /**
  * convex/schedules.ts — Kitui Travellers Schedule Management
  *
- * FIX: createSchedule now accepts `status` (optional, defaults to "scheduled")
- *      and `vehicleId` so the admin UI modal can pass them without validation errors.
+ * FIX: All queries use soft auth (return [] / null instead of throwing)
+ *      to prevent Unauthenticated errors during the token-resolving window.
+ *      Mutations still use hard auth (throwing is correct for writes).
  */
 
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { ConvexError } from "convex/values";
 
-// ── Helpers ───────────────────────────────────────────────────
+// ── Auth helpers ──────────────────────────────────────────────
 
+/** Hard check for mutations — always throws on failure */
 async function requireAdmin(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Not authenticated");
+  if (!identity)
+    throw new ConvexError({ code: "unauthenticated", message: "Not authenticated" });
   const profile = await ctx.db
     .query("userProfiles")
     .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
     .first();
   if (!profile || profile.accountType !== "admin")
-    throw new Error("Forbidden: admin access required");
+    throw new ConvexError({ code: "forbidden", message: "Admin access required" });
+  return { identity, profile };
+}
+
+/** Soft check for queries — returns null instead of throwing */
+async function getAdminIdentity(ctx: any) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) return null;
+  const profile = await ctx.db
+    .query("userProfiles")
+    .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
+    .first();
+  if (!profile || profile.accountType !== "admin") return null;
   return { identity, profile };
 }
 
 async function requireAdminOrDriver(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Not authenticated");
+  if (!identity)
+    throw new ConvexError({ code: "unauthenticated", message: "Not authenticated" });
   const profile = await ctx.db
     .query("userProfiles")
     .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
     .first();
   if (!profile || !["admin", "driver"].includes(profile.accountType))
-    throw new Error("Forbidden");
+    throw new ConvexError({ code: "forbidden", message: "Forbidden" });
   return { identity, profile };
 }
 
@@ -55,12 +72,16 @@ export const getSchedule = query({
   args: { scheduleId: v.id("schedules") },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
+    if (!identity) return null;
     return ctx.db.get(args.scheduleId);
   },
 });
 
-/** Admin: all schedules with optional filters, enriched with route info */
+/**
+ * Admin: all schedules with optional filters, enriched with route info.
+ * Uses soft auth — returns [] during the token-resolving window instead
+ * of throwing "Not authenticated" errors into the logs.
+ */
 export const getAllSchedules = query({
   args: {
     routeId:  v.optional(v.id("routes")),
@@ -68,18 +89,19 @@ export const getAllSchedules = query({
     driverId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    const auth = await getAdminIdentity(ctx);
+    if (!auth) return [];
+
     let schedules = await ctx.db.query("schedules").collect();
     if (args.routeId)  schedules = schedules.filter((s) => s.routeId  === args.routeId);
     if (args.status)   schedules = schedules.filter((s) => s.status   === args.status);
     if (args.driverId) schedules = schedules.filter((s) => s.driverId === args.driverId);
 
-    // Enrich with route info (needed by admin schedules UI)
     const enriched = await Promise.all(
       schedules.map(async (s) => {
         const route = await ctx.db.get(s.routeId);
         return { ...s, route };
-      }),
+      })
     );
     return enriched.sort((a, b) => b.createdAt - a.createdAt);
   },
@@ -90,13 +112,12 @@ export const getMySchedules = query({
   args: {},
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
+    if (!identity) return [];
     const profile = await ctx.db
       .query("userProfiles")
       .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
-    if (!profile || profile.accountType !== "driver")
-      throw new Error("Forbidden");
+    if (!profile || profile.accountType !== "driver") return [];
     const schedules = await ctx.db
       .query("schedules")
       .withIndex("by_driverId", (q) => q.eq("driverId", identity.subject))
@@ -107,13 +128,6 @@ export const getMySchedules = query({
 
 // ── Mutations ─────────────────────────────────────────────────
 
-/**
- * Admin: create a schedule.
- *
- * FIX: Added `status` and `vehicleId` to args.
- * The admin modal always sends `status` (defaults to "scheduled" in the form),
- * so without it in the validator Convex throws ArgumentValidationError.
- */
 export const createSchedule = mutation({
   args: {
     routeId:       v.id("routes"),
@@ -122,14 +136,13 @@ export const createSchedule = mutation({
     departureTime: v.string(),
     arrivalTime:   v.string(),
     totalSeats:    v.number(),
-    // Optional — modal sends "scheduled" by default; defaults to "scheduled" if omitted
-    status: v.optional(v.union(
-      v.literal("scheduled"),
-      v.literal("boarding"),
-      v.literal("in_transit"),
-      v.literal("arrived"),
-      v.literal("cancelled"),
-    )),
+    status: v.optional(
+      v.union(
+        v.literal("scheduled"), v.literal("boarding"),
+        v.literal("in_transit"), v.literal("arrived"),
+        v.literal("cancelled"),
+      )
+    ),
   },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
@@ -145,7 +158,7 @@ export const createSchedule = mutation({
       departureTime:  args.departureTime,
       arrivalTime:    args.arrivalTime,
       totalSeats:     args.totalSeats,
-      availableSeats: args.totalSeats, // all seats free on creation
+      availableSeats: args.totalSeats,
       status:         args.status ?? "scheduled",
       createdAt:      now,
       updatedAt:      now,
@@ -164,31 +177,25 @@ export const createSchedule = mutation({
   },
 });
 
-/**
- * Admin: update a schedule.
- * `routeId` is accepted in args (UI sends the full object) but intentionally
- * not patched — a schedule's route is immutable after creation.
- */
 export const updateSchedule = mutation({
   args: {
     scheduleId:    v.id("schedules"),
-    routeId:       v.optional(v.id("routes")),   // accepted, ignored — route is immutable
+    routeId:       v.optional(v.id("routes")),   // accepted but not patched
     driverId:      v.optional(v.string()),
     vehicleId:     v.optional(v.id("vehicles")),
     departureTime: v.optional(v.string()),
     arrivalTime:   v.optional(v.string()),
     totalSeats:    v.optional(v.number()),
-    status:        v.optional(v.union(
-      v.literal("scheduled"),
-      v.literal("boarding"),
-      v.literal("in_transit"),
-      v.literal("arrived"),
-      v.literal("cancelled"),
-    )),
+    status:        v.optional(
+      v.union(
+        v.literal("scheduled"), v.literal("boarding"),
+        v.literal("in_transit"), v.literal("arrived"),
+        v.literal("cancelled"),
+      )
+    ),
   },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
-    // Strip scheduleId and routeId — neither should be patched
     const { scheduleId, routeId: _routeId, ...rest } = args;
     const patch: Record<string, any> = {};
     for (const [k, val] of Object.entries(rest)) {
@@ -206,7 +213,6 @@ export const updateSchedule = mutation({
   },
 });
 
-/** Admin: delete a schedule (blocked if active or has bookings) */
 export const deleteSchedule = mutation({
   args: { scheduleId: v.id("schedules") },
   handler: async (ctx, args) => {
@@ -233,20 +239,12 @@ export const deleteSchedule = mutation({
   },
 });
 
-/**
- * Driver: update schedule status.
- * Admins can update any schedule; drivers only their own.
- * When status → "arrived", all confirmed bookings are auto-completed
- * so passengers can leave reviews.
- */
 export const updateMyScheduleStatus = mutation({
   args: {
     scheduleId: v.id("schedules"),
     status: v.union(
-      v.literal("boarding"),
-      v.literal("in_transit"),
-      v.literal("arrived"),
-      v.literal("cancelled"),
+      v.literal("boarding"), v.literal("in_transit"),
+      v.literal("arrived"),  v.literal("cancelled"),
     ),
   },
   handler: async (ctx, args) => {
@@ -254,14 +252,12 @@ export const updateMyScheduleStatus = mutation({
     const schedule = await ctx.db.get(args.scheduleId);
     if (!schedule) throw new Error("Schedule not found");
 
-    // Drivers can only update their own schedule
     if (profile.accountType !== "admin" && schedule.driverId !== identity.subject)
       throw new Error("Not your schedule");
 
     const now = Date.now();
     await ctx.db.patch(args.scheduleId, { status: args.status, updatedAt: now });
 
-    // Auto-complete all confirmed bookings when trip arrives
     if (args.status === "arrived") {
       const bookings = await ctx.db
         .query("bookings")
@@ -283,7 +279,6 @@ export const updateMyScheduleStatus = mutation({
   },
 });
 
-/** Admin: force-complete a schedule and all its confirmed bookings */
 export const adminCompleteSchedule = mutation({
   args: { scheduleId: v.id("schedules") },
   handler: async (ctx, args) => {

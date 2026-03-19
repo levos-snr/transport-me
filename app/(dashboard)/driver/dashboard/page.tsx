@@ -2,22 +2,134 @@
 /**
  * app/(dashboard)/driver/dashboard/page.tsx
  * Kitui Travellers — Driver Dashboard
- * Real Convex data. Active trip, earnings, vehicle status.
+ * Enhanced: shows live agent status with countdown, checkin progress,
+ * and "what happens next" preview so the driver is never surprised.
  */
 import React from "react";
-import { useQuery, useMutation, useConvexAuth } from "convex/react";
+import { useQuery, useMutation, useAction, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import Link from "next/link";
 import {
-  Bus, Users, TrendingUp, MapPin, Clock, CheckCircle2,
+  Bus, Users, TrendingUp, Clock, CheckCircle2,
   AlertCircle, Loader2, ArrowRight, Navigation,
+  Cpu, ChevronRight, Timer, UserCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
 function fmt(n: number) { return `KES ${n.toLocaleString("en-KE")}`; }
+
+function formatMins(mins: number): string {
+  if (Math.abs(mins) < 1) return "now";
+  const abs  = Math.abs(Math.round(mins));
+  const h    = Math.floor(abs / 60);
+  const m    = abs % 60;
+  const sign = mins < 0 ? "ago" : "in";
+  if (h > 0) return `${h}h ${m}m ${sign}`;
+  return `${m}m ${sign}`;
+}
+
+// Countdown timer — updates every 30s
+function useNow() {
+  const [now, setNow] = React.useState(Date.now());
+  React.useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+function AgentStatusCard({ scheduleId, departureTime, arrivalTime, status }: {
+  scheduleId: string; departureTime: string; arrivalTime: string; status: string;
+}) {
+  const getStatus = useAction(api.schedulerAgent.getDriverScheduleStatus);
+  const [info, setInfo] = React.useState<any>(null);
+  const [loading, setLoading] = React.useState(true);
+  const now = useNow();
+
+  const refresh = React.useCallback(async () => {
+    try {
+      const r = await getStatus({ scheduleId: scheduleId as Id<"schedules"> });
+      setInfo(r);
+    } catch { /* ignore */ }
+    finally { setLoading(false); }
+  }, [scheduleId, getStatus]);
+
+  React.useEffect(() => { refresh(); }, [refresh, now]);
+
+  if (loading) return (
+    <div className="flex items-center gap-2 p-3 rounded-xl bg-muted/30 text-xs text-muted-foreground">
+      <Cpu className="size-3.5 animate-pulse" /> Checking agent status…
+    </div>
+  );
+  if (!info) return null;
+
+  const nextLabels: Record<string, string> = {
+    boarding:   "Boarding will open",
+    in_transit: "Departure",
+    arrived:    "Arrival",
+  };
+
+  return (
+    <div className="rounded-xl border border-violet-400/20 bg-violet-400/5 p-3 space-y-2">
+      <div className="flex items-center gap-2">
+        <Cpu className="size-3.5 text-violet-400 shrink-0" />
+        <p className="text-xs font-semibold text-violet-400">Auto-Status Agent</p>
+        <span className="ml-auto text-[10px] text-violet-400/60">updates every 5 min</span>
+      </div>
+
+      {/* Checkin progress */}
+      {info.totalConfirmed > 0 && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+            <span>Passenger check-ins</span>
+            <span className="font-bold">{info.checkedIn}/{info.totalConfirmed}</span>
+          </div>
+          <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+            <div
+              className="h-full bg-violet-400 rounded-full transition-all duration-500"
+              style={{ width: `${info.totalConfirmed > 0 ? (info.checkedIn / info.totalConfirmed) * 100 : 0}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Next event */}
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground">{info.reason}</span>
+        {info.suggestedNext && (
+          <span className="text-violet-400 font-semibold capitalize">
+            → {info.suggestedNext.replace("_", " ")}
+          </span>
+        )}
+      </div>
+
+      {/* Time bars */}
+      <div className="grid grid-cols-2 gap-2">
+        <div className={cn("rounded-lg p-2 text-center",
+          info.minsToDepart <= 15 && info.minsToDepart >= 0 ? "bg-amber-400/10" : "bg-muted/30")}>
+          <p className="text-[9px] uppercase tracking-widest text-muted-foreground">Departure</p>
+          <p className={cn("text-xs font-bold mt-0.5",
+            info.minsToDepart < 0 ? "text-blue-400" :
+            info.minsToDepart <= 15 ? "text-amber-400" : "text-foreground")}>
+            {formatMins(info.minsToDepart)}
+          </p>
+        </div>
+        <div className={cn("rounded-lg p-2 text-center",
+          info.minsToArrive <= 30 && info.minsToArrive >= 0 ? "bg-emerald-400/10" : "bg-muted/30")}>
+          <p className="text-[9px] uppercase tracking-widest text-muted-foreground">Arrival</p>
+          <p className={cn("text-xs font-bold mt-0.5",
+            info.minsToArrive < 0 ? "text-emerald-400" :
+            info.minsToArrive <= 30 ? "text-emerald-400" : "text-foreground")}>
+            {formatMins(info.minsToArrive)}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function DriverDashboard() {
   const router = useRouter();
@@ -39,37 +151,50 @@ export default function DriverDashboard() {
   }
 
   const activeSchedule = (schedules ?? []).find(
-    (s) => ["scheduled", "boarding", "in_transit"].includes(s.status),
+    s => ["scheduled", "boarding", "in_transit"].includes(s.status),
   );
 
   const doUpdateStatus = async (scheduleId: string, status: string) => {
     setUpdating(scheduleId);
     try {
       await updateStatus({ scheduleId: scheduleId as Id<"schedules">, status: status as any });
-      toast.success(`Status → ${status}`);
+      toast.success(`Status → ${status.replace("_", " ")}`);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Failed"); }
     finally { setUpdating(null); }
   };
 
   const STATUS_NEXT: Record<string, { status: string; label: string; color: string }> = {
-    scheduled:  { status: "boarding",   label: "Start Boarding", color: "bg-amber-400/10 text-amber-400 hover:bg-amber-400/20" },
-    boarding:   { status: "in_transit", label: "Depart Now",     color: "bg-blue-400/10 text-blue-400 hover:bg-blue-400/20"   },
-    in_transit: { status: "arrived",    label: "Mark Arrived",   color: "bg-emerald-400/10 text-emerald-400 hover:bg-emerald-400/20" },
+    scheduled:  { status: "boarding",   label: "Open Boarding",  color: "bg-amber-400/10 text-amber-400 border-amber-400/20 hover:bg-amber-400/20" },
+    boarding:   { status: "in_transit", label: "Depart Now",     color: "bg-blue-400/10 text-blue-400 border-blue-400/20 hover:bg-blue-400/20"   },
+    in_transit: { status: "arrived",    label: "Mark Arrived",   color: "bg-emerald-400/10 text-emerald-400 border-emerald-400/20 hover:bg-emerald-400/20" },
+  };
+
+  const STATUS_DOT: Record<string, string> = {
+    scheduled:  "bg-emerald-400",
+    boarding:   "bg-amber-400 animate-pulse",
+    in_transit: "bg-blue-400 animate-pulse",
   };
 
   return (
-    <div className="p-5 lg:p-8 max-w-3xl mx-auto space-y-6 animate-in fade-in duration-300">
-      {/* Greeting */}
-      <div>
-        <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
-          Driver Dashboard
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {profile.isVerifiedDriver
-            ? <span className="text-emerald-400 font-medium">✓ Verified Driver</span>
-            : <span className="text-amber-400">Verification pending</span>}
-          {vehicle && <span className="text-muted-foreground"> · {vehicle.registrationNumber}</span>}
-        </p>
+    <div className="p-5 lg:p-8 max-w-3xl mx-auto space-y-5 animate-in fade-in duration-300">
+
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+            Driver Dashboard
+          </h1>
+          <div className="flex items-center gap-2 mt-1">
+            {profile.isVerifiedDriver
+              ? <span className="flex items-center gap-1 text-xs text-emerald-400 font-medium"><CheckCircle2 className="size-3" /> Verified</span>
+              : <span className="flex items-center gap-1 text-xs text-amber-400"><AlertCircle className="size-3" /> Pending verification</span>}
+            {vehicle && <span className="text-xs text-muted-foreground">· {vehicle.registrationNumber}</span>}
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-violet-400/10 border border-violet-400/20">
+          <Cpu className="size-3.5 text-violet-400" />
+          <span className="text-[10px] text-violet-400 font-medium">Agent Active</span>
+        </div>
       </div>
 
       {/* Verification warning */}
@@ -79,24 +204,24 @@ export default function DriverDashboard() {
           <div>
             <p className="text-sm font-semibold text-amber-400">Account Pending Verification</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Admin will verify your account once your license details are reviewed. You cannot be assigned to routes until verified.
+              Admin will verify your account once your license details are reviewed.
             </p>
           </div>
         </div>
       )}
 
-      {/* Earnings summary */}
+      {/* Earnings */}
       {summary && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-4 gap-2">
           {[
-            { label: "This Month",  value: fmt(summary.thisMonth),     color: "text-primary" },
-            { label: "Pending",     value: fmt(summary.pending),       color: "text-amber-400" },
-            { label: "Total Trips", value: String(summary.tripCount),  color: "text-foreground" },
+            { label: "This Month",   value: fmt(summary.thisMonth),    color: "text-primary" },
+            { label: "Pending",      value: fmt(summary.pending),      color: "text-amber-400" },
+            { label: "Trips",        value: summary.tripCount,         color: "text-foreground" },
             { label: "Total Earned", value: fmt(summary.totalNet),     color: "text-emerald-400" },
           ].map(({ label, value, color }) => (
-            <div key={label} className="rounded-2xl border border-border bg-card p-4 text-center">
-              <p className={cn("text-xl font-black", color)} style={{ fontFamily: "var(--font-syne)" }}>{value}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">{label}</p>
+            <div key={label} className="rounded-2xl border border-border bg-card p-3 text-center">
+              <p className={cn("text-base font-black", color)} style={{ fontFamily: "var(--font-syne)" }}>{value}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5 leading-tight">{label}</p>
             </div>
           ))}
         </div>
@@ -105,55 +230,80 @@ export default function DriverDashboard() {
       {/* Active trip */}
       {activeSchedule ? (
         <div className="rounded-2xl border border-primary/20 bg-primary/5 p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <div className={cn("w-2.5 h-2.5 rounded-full shrink-0",
-              activeSchedule.status === "boarding"   ? "bg-amber-400 animate-pulse" :
-              activeSchedule.status === "in_transit" ? "bg-blue-400 animate-pulse"  : "bg-emerald-400")} />
-            <p className="font-bold text-foreground capitalize">Current Trip: {activeSchedule.status.replace("_", " ")}</p>
+          {/* Status header */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className={cn("w-2.5 h-2.5 rounded-full shrink-0", STATUS_DOT[activeSchedule.status] ?? "bg-muted")} />
+              <p className="font-bold text-foreground capitalize text-sm">
+                {activeSchedule.status.replace("_", " ")}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Clock className="size-3.5" />
+              {activeSchedule.departureTime} → {activeSchedule.arrivalTime}
+            </div>
           </div>
-          <div className="flex items-center gap-4 text-sm">
-            <span className="text-muted-foreground">{activeSchedule.departureTime}</span>
-            <ArrowRight className="size-4 text-muted-foreground" />
-            <span className="text-muted-foreground">{activeSchedule.arrivalTime}</span>
-            <span className="ml-auto text-xs font-medium text-foreground">
-              {activeSchedule.totalSeats - activeSchedule.availableSeats}/{activeSchedule.totalSeats} passengers
+
+          {/* Passenger count */}
+          <div className="flex items-center gap-2 text-sm">
+            <Users className="size-4 text-muted-foreground" />
+            <span className="text-muted-foreground">
+              <span className="font-bold text-foreground">
+                {activeSchedule.totalSeats - activeSchedule.availableSeats}
+              </span>/{activeSchedule.totalSeats} passengers aboard
             </span>
+            <Link href="/driver/passengers"
+              className="ml-auto text-xs text-primary flex items-center gap-1 hover:underline">
+              Manifest <ChevronRight className="size-3" />
+            </Link>
           </div>
-          {/* Status advancement button */}
+
+          {/* Agent status card */}
+          <AgentStatusCard
+            scheduleId={activeSchedule._id}
+            departureTime={activeSchedule.departureTime}
+            arrivalTime={activeSchedule.arrivalTime}
+            status={activeSchedule.status}
+          />
+
+          {/* Manual override */}
           {STATUS_NEXT[activeSchedule.status] && (
-            <button
-              onClick={() => doUpdateStatus(activeSchedule._id, STATUS_NEXT[activeSchedule.status].status)}
-              disabled={updating === activeSchedule._id}
-              className={cn("w-full h-10 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50",
-                STATUS_NEXT[activeSchedule.status].color)}>
-              {updating === activeSchedule._id ? <Loader2 className="size-4 animate-spin" /> : <Navigation className="size-4" />}
-              {STATUS_NEXT[activeSchedule.status].label}
-            </button>
+            <div>
+              <p className="text-[10px] text-muted-foreground mb-1.5 uppercase tracking-widest">Manual override</p>
+              <button
+                onClick={() => doUpdateStatus(activeSchedule._id, STATUS_NEXT[activeSchedule.status].status)}
+                disabled={updating === activeSchedule._id}
+                className={cn("w-full h-10 rounded-xl text-sm font-bold border flex items-center justify-center gap-2 transition-colors disabled:opacity-50",
+                  STATUS_NEXT[activeSchedule.status].color)}>
+                {updating === activeSchedule._id
+                  ? <Loader2 className="size-4 animate-spin" />
+                  : <Navigation className="size-4" />}
+                {STATUS_NEXT[activeSchedule.status].label}
+              </button>
+            </div>
           )}
-          <Link href="/driver/passengers"
-            className="flex items-center justify-center gap-2 text-xs text-primary hover:underline">
-            View Passenger Manifest <ArrowRight className="size-3" />
-          </Link>
         </div>
       ) : (
-        <div className="text-center py-10 border border-dashed border-border rounded-2xl">
-          <Bus className="size-7 text-muted-foreground mx-auto mb-2 opacity-40" />
-          <p className="text-sm text-muted-foreground">No active trip scheduled</p>
+        <div className="text-center py-10 border border-dashed border-border rounded-2xl space-y-2">
+          <Bus className="size-7 text-muted-foreground mx-auto opacity-40" />
+          <p className="text-sm text-muted-foreground">No active trip right now</p>
+          <p className="text-xs text-muted-foreground/60">The agent will open boarding 15 min before your next departure</p>
         </div>
       )}
 
       {/* Quick links */}
       <div className="grid grid-cols-2 gap-3">
         {[
-          { href: "/driver/schedule",   icon: Clock,        label: "My Schedule"   },
-          { href: "/driver/passengers", icon: Users,        label: "Passengers"    },
-          { href: "/driver/earnings",   icon: TrendingUp,   label: "Earnings"      },
-          { href: "/driver/vehicle",    icon: Bus,          label: "My Vehicle"    },
+          { href: "/driver/schedule",   icon: Clock,       label: "My Schedule"  },
+          { href: "/driver/passengers", icon: Users,       label: "Passengers"   },
+          { href: "/driver/earnings",   icon: TrendingUp,  label: "Earnings"     },
+          { href: "/driver/vehicle",    icon: Bus,         label: "My Vehicle"   },
         ].map(({ href, icon: Icon, label }) => (
           <Link key={href} href={href}
             className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all">
-            <Icon className="size-5 text-primary shrink-0" />
+            <Icon className="size-4 text-primary shrink-0" />
             <span className="text-sm font-medium text-foreground">{label}</span>
+            <ArrowRight className="size-3.5 text-muted-foreground ml-auto" />
           </Link>
         ))}
       </div>
