@@ -121,17 +121,19 @@ function DashboardTopBar({ profile }: { profile: ProfileShape }) {
   const isUser = profile.accountType === "user";
 
   return (
-    <div className="hidden lg:flex h-14 border-b border-border bg-background/95 backdrop-blur-sm items-center justify-end px-6 gap-2.5 shrink-0">
-      {isUser && (
-        <Link
-          href="/user/routes"
-          className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 transition-colors shadow-sm shadow-primary/20"
-        >
-          <Bus className="size-3.5" />
-          Book a Trip
-        </Link>
-      )}
-      <NotificationHeaderBell accountType={profile.accountType} />
+    <div className="hidden lg:flex h-14 border-b border-border bg-background/95 backdrop-blur-sm shrink-0">
+      <div className="max-w-4xl w-full mx-auto px-5 lg:px-8 flex items-center justify-end gap-2.5">
+        {isUser && (
+          <Link
+            href="/user/routes"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 transition-colors shadow-sm shadow-primary/20"
+          >
+            <Bus className="size-3.5" />
+            Book a Trip
+          </Link>
+        )}
+        <NotificationHeaderBell accountType={profile.accountType} />
+      </div>
     </div>
   );
 }
