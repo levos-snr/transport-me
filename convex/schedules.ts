@@ -1,5 +1,8 @@
 /**
  * convex/schedules.ts — Kitui Travellers Schedule Management
+ *
+ * FIX: createSchedule now accepts `status` (optional, defaults to "scheduled")
+ *      and `vehicleId` so the admin UI modal can pass them without validation errors.
  */
 
 import { mutation, query } from "./_generated/server";
@@ -104,7 +107,13 @@ export const getMySchedules = query({
 
 // ── Mutations ─────────────────────────────────────────────────
 
-/** Admin: create a schedule */
+/**
+ * Admin: create a schedule.
+ *
+ * FIX: Added `status` and `vehicleId` to args.
+ * The admin modal always sends `status` (defaults to "scheduled" in the form),
+ * so without it in the validator Convex throws ArgumentValidationError.
+ */
 export const createSchedule = mutation({
   args: {
     routeId:       v.id("routes"),
@@ -113,6 +122,14 @@ export const createSchedule = mutation({
     departureTime: v.string(),
     arrivalTime:   v.string(),
     totalSeats:    v.number(),
+    // Optional — modal sends "scheduled" by default; defaults to "scheduled" if omitted
+    status: v.optional(v.union(
+      v.literal("scheduled"),
+      v.literal("boarding"),
+      v.literal("in_transit"),
+      v.literal("arrived"),
+      v.literal("cancelled"),
+    )),
   },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
@@ -121,24 +138,36 @@ export const createSchedule = mutation({
     if (!route.isActive) throw new Error("Route is not active");
 
     const now = Date.now();
-    return ctx.db.insert("schedules", {
+    const scheduleId = await ctx.db.insert("schedules", {
       routeId:        args.routeId,
       driverId:       args.driverId,
       vehicleId:      args.vehicleId,
       departureTime:  args.departureTime,
       arrivalTime:    args.arrivalTime,
       totalSeats:     args.totalSeats,
-      availableSeats: args.totalSeats,
-      status:         "scheduled",
+      availableSeats: args.totalSeats, // all seats free on creation
+      status:         args.status ?? "scheduled",
       createdAt:      now,
       updatedAt:      now,
     });
+
+    await ctx.db.insert("auditLogs", {
+      actorId:    identity.subject,
+      action:     "schedule_created",
+      resource:   "schedules",
+      resourceId: scheduleId,
+      details:    { routeId: args.routeId, departureTime: args.departureTime },
+      createdAt:  now,
+    });
+
+    return scheduleId;
   },
 });
 
-/** Admin: update a schedule
- *  routeId is accepted (UI sends the full object) but intentionally
- *  not patched — a schedule's route is immutable after creation.
+/**
+ * Admin: update a schedule.
+ * `routeId` is accepted in args (UI sends the full object) but intentionally
+ * not patched — a schedule's route is immutable after creation.
  */
 export const updateSchedule = mutation({
   args: {
