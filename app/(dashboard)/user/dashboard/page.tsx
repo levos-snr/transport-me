@@ -1,10 +1,9 @@
 "use client";
 /**
- * app/(dashboard)/user/dashboard/page.tsx — REPLACE EXISTING
+ * app/(dashboard)/user/dashboard/page.tsx — RESTORED ORIGINAL
  *
- * FIX 3: Welcome message now shows the user's actual name.
- * Priority: fullName → first part of email → phone → generic fallback
- * Also adds a time-based greeting (Good morning / afternoon / evening).
+ * Restored to original layout: max-w-4xl, p-5 lg:p-8, single "Book a Trip"
+ * button removed (it lives in the header via shell.tsx).
  */
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
@@ -32,11 +31,11 @@ function greeting(): string {
 }
 
 const STATUS_CFG = {
-  confirmed: { color: "text-blue-400",    bg: "bg-blue-400/10",    icon: CheckCircle2, label: "Confirmed" },
-  completed: { color: "text-emerald-400", bg: "bg-emerald-400/10", icon: CheckCircle2, label: "Completed" },
-  pending:   { color: "text-amber-400",   bg: "bg-amber-400/10",   icon: Clock,        label: "Pending"   },
-  cancelled: { color: "text-muted-foreground", bg: "bg-muted",     icon: XCircle,      label: "Cancelled" },
-  refunded:  { color: "text-purple-400",  bg: "bg-purple-400/10",  icon: AlertCircle,  label: "Refunded"  },
+  confirmed: { color: "text-blue-400",        bg: "bg-blue-400/10",    icon: CheckCircle2, label: "Confirmed" },
+  completed: { color: "text-emerald-400",      bg: "bg-emerald-400/10", icon: CheckCircle2, label: "Completed" },
+  pending:   { color: "text-amber-400",        bg: "bg-amber-400/10",   icon: Clock,        label: "Pending"   },
+  cancelled: { color: "text-muted-foreground", bg: "bg-muted",          icon: XCircle,      label: "Cancelled" },
+  refunded:  { color: "text-purple-400",       bg: "bg-purple-400/10",  icon: AlertCircle,  label: "Refunded"  },
 };
 
 export default function UserDashboard() {
@@ -55,7 +54,6 @@ export default function UserDashboard() {
   }
 
   // ── Derive display name ─────────────────────────────────────
-  // Priority: stored fullName → first part of email → phone → null
   const displayName: string | null =
     profile.fullName
       ? firstName(profile.fullName)
@@ -66,13 +64,10 @@ export default function UserDashboard() {
       : null;
 
   // ── Booking stats ───────────────────────────────────────────
-  const recentBookings   = (bookings ?? []).slice(0, 4);
-  const confirmedCount   = (bookings ?? []).filter((b) => b.status === "confirmed").length;
-  const completedCount   = (bookings ?? []).filter((b) => b.status === "completed").length;
-  const pendingCount     = (bookings ?? []).filter((b) => b.status === "pending").length;
-  const needsReview      = (bookings ?? []).filter(
-    (b) => b.status === "completed",
-  ).length;
+  const recentBookings = (bookings ?? []).slice(0, 4);
+  const confirmedCount = (bookings ?? []).filter((b) => b.status === "confirmed").length;
+  const completedCount = (bookings ?? []).filter((b) => b.status === "completed").length;
+  const needsReview    = (bookings ?? []).filter((b) => b.status === "completed").length;
 
   return (
     <div className="p-5 lg:p-8 max-w-4xl mx-auto space-y-6 animate-in fade-in duration-300">
@@ -83,15 +78,12 @@ export default function UserDashboard() {
           <p className="text-sm text-muted-foreground">{greeting()}</p>
           <h1 className="text-2xl font-black text-foreground mt-0.5" style={{ fontFamily: "var(--font-syne)" }}>
             {displayName ? (
-              <>
-                Welcome back,{" "}
-                <span className="text-primary">{displayName}</span> 👋
-              </>
+              <>Welcome back, <span className="text-primary">{displayName}</span> 👋</>
             ) : (
               "Welcome back 👋"
             )}
           </h1>
-          {/* Sub-line: show phone if name is already in heading, else show "passenger" */}
+          {/* Sub-line: show phone if name is already in heading, else show email */}
           <p className="text-sm text-muted-foreground mt-0.5">
             {profile.fullName && profile.phone
               ? profile.phone
@@ -100,10 +92,6 @@ export default function UserDashboard() {
               : "Kitui Travellers passenger"}
           </p>
         </div>
-        <Link href="/user/routes"
-          className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors shadow-sm shadow-primary/20">
-          <Bus className="size-4" /> Book a Trip
-        </Link>
       </div>
 
       {/* ── Ban notice ── */}
@@ -131,8 +119,10 @@ export default function UserDashboard() {
               Your feedback helps other Kitui travellers choose the right departure.
             </p>
           </div>
-          <Link href="/user/bookings"
-            className="text-xs text-amber-400 font-bold hover:underline shrink-0 flex items-center gap-1">
+          <Link
+            href="/user/bookings"
+            className="text-xs text-amber-400 font-bold hover:underline shrink-0 flex items-center gap-1"
+          >
             View <ArrowRight className="size-3" />
           </Link>
         </div>
@@ -141,10 +131,10 @@ export default function UserDashboard() {
       {/* ── Stats ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Confirmed",      value: confirmedCount,               color: "text-blue-400",    icon: CheckCircle2 },
-          { label: "Completed",      value: completedCount,               color: "text-emerald-400", icon: CheckCircle2 },
-          { label: "Total Spent",    value: fmt(spending?.netSpent ?? 0), color: "text-primary",     icon: Wallet       },
-          { label: "Notifications",  value: unreadCount ?? 0,            color: "text-amber-400",   icon: Bell         },
+          { label: "Confirmed",     value: confirmedCount,               color: "text-blue-400",    icon: CheckCircle2 },
+          { label: "Completed",     value: completedCount,               color: "text-emerald-400", icon: CheckCircle2 },
+          { label: "Total Spent",   value: fmt(spending?.netSpent ?? 0), color: "text-primary",     icon: Wallet       },
+          { label: "Notifications", value: unreadCount ?? 0,             color: "text-amber-400",   icon: Bell         },
         ].map(({ label, value, color, icon: Icon }) => (
           <div key={label} className="rounded-2xl border border-border bg-card p-4">
             <Icon className={cn("size-4 mb-2", color)} />
@@ -162,8 +152,10 @@ export default function UserDashboard() {
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Recent Bookings
           </p>
-          <Link href="/user/bookings"
-            className="text-xs text-primary hover:underline flex items-center gap-1">
+          <Link
+            href="/user/bookings"
+            className="text-xs text-primary hover:underline flex items-center gap-1"
+          >
             All bookings <ArrowRight className="size-3" />
           </Link>
         </div>
@@ -171,9 +163,11 @@ export default function UserDashboard() {
           <div className="text-center py-10 border border-dashed border-border rounded-2xl">
             <Ticket className="size-7 text-muted-foreground mx-auto mb-2 opacity-40" />
             <p className="text-sm text-muted-foreground">No bookings yet</p>
-            <Link href="/user/routes"
-              className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline">
-              Browse routes <ArrowRight className="size-3" />
+            <Link
+              href="/user/routes"
+              className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:bg-primary/90 transition-colors"
+            >
+              Browse Routes <ArrowRight className="size-3" />
             </Link>
           </div>
         ) : (
@@ -182,8 +176,11 @@ export default function UserDashboard() {
               const cfg = STATUS_CFG[b.status as keyof typeof STATUS_CFG] ?? STATUS_CFG.pending;
               const StatusIcon = cfg.icon;
               return (
-                <Link key={b._id} href={`/user/bookings/${b._id}`}
-                  className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all group">
+                <Link
+                  key={b._id}
+                  href={`/user/bookings/${b._id}`}
+                  className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all group"
+                >
                   <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", cfg.bg)}>
                     <Bus className={cn("size-4", cfg.color)} />
                   </div>
@@ -194,7 +191,10 @@ export default function UserDashboard() {
                       <span className="font-medium text-foreground">{fmt(b.totalAmount)}</span>
                     </p>
                   </div>
-                  <span className={cn("text-[10px] px-2 py-0.5 rounded-full font-medium flex items-center gap-1 shrink-0", cfg.bg, cfg.color)}>
+                  <span className={cn(
+                    "text-[10px] px-2 py-0.5 rounded-full font-medium flex items-center gap-1 shrink-0",
+                    cfg.bg, cfg.color
+                  )}>
                     <StatusIcon className="size-2.5" /> {cfg.label}
                   </span>
                   <ArrowRight className="size-3.5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
@@ -209,16 +209,20 @@ export default function UserDashboard() {
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {[
           { href: "/user/routes",        icon: MapPin,     label: "Find Routes",                  color: "text-primary"       },
-          { href: "/user/spending",      icon: TrendingUp, label: "My Spending",                  color: "text-emerald-400"   },
-          { href: "/user/notifications", icon: Bell,       label: `${unreadCount ?? 0} Alerts`,   color: "text-amber-400"     },
+          { href: "/user/spending",       icon: TrendingUp, label: "My Spending",                  color: "text-emerald-400"   },
+          { href: "/user/notifications",  icon: Bell,       label: `${unreadCount ?? 0} Alerts`,   color: "text-amber-400"     },
         ].map(({ href, icon: Icon, label, color }) => (
-          <Link key={href} href={href}
-            className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all">
+          <Link
+            key={href}
+            href={href}
+            className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all"
+          >
             <Icon className={cn("size-5 shrink-0", color)} />
             <span className="text-sm font-medium text-foreground">{label}</span>
           </Link>
         ))}
       </div>
+
     </div>
   );
 }
