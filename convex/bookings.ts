@@ -8,11 +8,14 @@
  *  - Added getBookingDetail (enriched with schedule + route data)
  *  - Added adminCompleteBooking mutation
  *  - Added bulkCancelBookings for admin
+ *
+ * FIX B: createBooking now returns totalAmount (post-discount) alongside
+ *  bookingId and bookingCode, so the booking page can pass the correct
+ *  amount to the M-Pesa STK Push even when a promo code is applied.
  */
 
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
 
 // ── Helpers ───────────────────────────────────────────────────
 
@@ -180,7 +183,7 @@ export const createBooking = mutation({
     if (!route) throw new Error("Route not found");
     if (!route.isActive) throw new Error("This route is no longer active");
 
-    let totalAmount   = route.basePrice * args.passengers.length;
+    let totalAmount    = route.basePrice * args.passengers.length;
     let discountAmount = 0;
 
     if (args.promoCode) {
@@ -198,7 +201,7 @@ export const createBooking = mutation({
       await ctx.db.patch(promo._id, { usedCount: promo.usedCount + 1 });
     }
 
-    // KT- prefix = Kitui Travellers (was TM-)
+    // KT- prefix = Kitui Travellers
     let bookingCode = "";
     let attempts = 0;
     do {
@@ -216,15 +219,15 @@ export const createBooking = mutation({
       userId,
       scheduleId: args.scheduleId,
       bookingCode,
-      status:        "pending",
-      passengers:    args.passengers,
+      status:         "pending",
+      passengers:     args.passengers,
       totalAmount,
-      promoCode:     args.promoCode?.toUpperCase(),
+      promoCode:      args.promoCode?.toUpperCase(),
       discountAmount: discountAmount > 0 ? discountAmount : undefined,
-      paymentStatus: "pending",
-      notes:         args.notes,
-      createdAt:     now,
-      updatedAt:     now,
+      paymentStatus:  "pending",
+      notes:          args.notes,
+      createdAt:      now,
+      updatedAt:      now,
     });
 
     await ctx.db.patch(args.scheduleId, {
@@ -242,7 +245,11 @@ export const createBooking = mutation({
       createdAt: now,
     });
 
-    return { bookingId, bookingCode };
+    // FIX B: return totalAmount (post-discount) so the booking page can set
+    // pendingAmount correctly before firing the STK Push. Without this, the
+    // page used route.basePrice * passengerCount (pre-discount), causing Daraja
+    // to receive the wrong amount when a promo code was applied → 400 error.
+    return { bookingId, bookingCode, totalAmount };
   },
 });
 

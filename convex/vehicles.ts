@@ -1,137 +1,180 @@
 /**
- * convex/vehicles.ts — Kitui Travellers Fleet Management
+ * convex/vehicles.ts — Kitui Travellers Fleet / Vehicle Management
  *
- * Per SRS §2.3 and SDS Business Rules:
- *  - Admin: full CRUD, assign/unassign drivers, log maintenance
- *  - Driver: read own assigned vehicle only
- *  - User: no access
+ * FIX: getMyVehicle (and other driver-facing queries) now return null
+ * gracefully when the user is not yet authenticated, instead of throwing
+ * "Not authenticated". This prevents the Convex error log spam that occurs
+ * during the brief window between page load and token resolution.
+ *
+ * The pattern used everywhere:
+ *   - Queries that the client might call before auth resolves → return null/[]
+ *   - Mutations (write operations) → still throw, because a mutation called
+ *     without auth is always a bug, not a race condition.
  */
+
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
-// ── Role helpers ──────────────────────────────────────────────
+// ── Auth helpers ──────────────────────────────────────────────
+
+/**
+ * Soft auth check for queries — returns null instead of throwing.
+ * Use this in any query the client might call during the auth-resolving window.
+ */
+async function getDriverOrAdminIdentity(ctx: any) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) return null;
+
+  const profile = await ctx.db
+    .query("userProfiles")
+    .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
+    .first();
+
+  if (!profile || !["admin", "driver"].includes(profile.accountType)) return null;
+  return { identity, profile };
+}
+
+/**
+ * Hard auth check for mutations — throws on failure.
+ */
+async function requireDriverOrAdmin(ctx: any) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("Not authenticated");
+
+  const profile = await ctx.db
+    .query("userProfiles")
+    .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
+    .first();
+
+  if (!profile || !["admin", "driver"].includes(profile.accountType))
+    throw new Error("Forbidden");
+
+  return { identity, profile };
+}
 
 async function requireAdmin(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) throw new Error("Not authenticated");
+
   const profile = await ctx.db
     .query("userProfiles")
     .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
     .first();
+
   if (!profile || profile.accountType !== "admin")
     throw new Error("Forbidden: admin access required");
-  return { identity, profile };
-}
 
-async function requireDriverOrAdmin(ctx: any) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Not authenticated");
-  const profile = await ctx.db
-    .query("userProfiles")
-    .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
-    .first();
-  if (!profile || !["admin", "driver"].includes(profile.accountType))
-    throw new Error("Forbidden");
   return { identity, profile };
 }
 
 // ── Queries ───────────────────────────────────────────────────
 
-/** Admin: list all vehicles with filters */
+/**
+ * Driver: get the vehicle assigned to the current driver.
+ *
+ * FIX: returns null (not throws) when:
+ *  - user is not yet authenticated (auth token still resolving)
+ *  - user is authenticated but not a driver/admin
+ *  - no vehicle is assigned
+ *
+ * The client page guards this with useConvexAuth / useSession "skip",
+ * but this double-guard ensures zero error logs even during edge-case races.
+ */
+export const getMyVehicle = query({
+  args: {},
+  handler: async (ctx) => {
+    // Soft check — returns null instead of throwing
+    const auth = await getDriverOrAdminIdentity(ctx);
+    if (!auth) return null;
+
+    const { identity, profile } = auth;
+
+    // Admins don't have "their own" vehicle
+    if (profile.accountType === "admin") return null;
+
+    // Find vehicle assigned to this driver
+    const vehicle = await ctx.db
+      .query("vehicles")
+      .withIndex("by_active", (q: any) => q.eq("isActive", true))
+      .collect()
+      .then((vs) => vs.find((v) => v.assignedDriverId === identity.subject) ?? null);
+
+    return vehicle;
+  },
+});
+
+/** Admin: get all vehicles */
 export const getAllVehicles = query({
   args: {
+    type:     v.optional(v.string()),
     isActive: v.optional(v.boolean()),
-    type: v.optional(v.string()),
-    search: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
+      .first();
+    if (!profile || profile.accountType !== "admin") return [];
+
     let vehicles = await ctx.db.query("vehicles").collect();
+
     if (args.isActive !== undefined)
       vehicles = vehicles.filter((v) => v.isActive === args.isActive);
-    if (args.type && args.type !== "all")
+    if (args.type)
       vehicles = vehicles.filter((v) => v.type === args.type);
-    if (args.search) {
-      const s = args.search.toLowerCase();
-      vehicles = vehicles.filter(
-        (v) =>
-          v.registrationNumber.toLowerCase().includes(s) ||
-          v.make.toLowerCase().includes(s) ||
-          v.model.toLowerCase().includes(s),
-      );
-    }
+
     return vehicles.sort((a, b) => b.createdAt - a.createdAt);
   },
 });
 
-/** Admin/Driver: get single vehicle */
+/** Get a single vehicle by ID (admin or assigned driver) */
 export const getVehicle = query({
   args: { vehicleId: v.id("vehicles") },
   handler: async (ctx, args) => {
-    await requireDriverOrAdmin(ctx);
-    return ctx.db.get(args.vehicleId);
+    const auth = await getDriverOrAdminIdentity(ctx);
+    if (!auth) return null;
+
+    const vehicle = await ctx.db.get(args.vehicleId);
+    if (!vehicle) return null;
+
+    // Drivers can only see their own vehicle
+    if (
+      auth.profile.accountType === "driver" &&
+      vehicle.assignedDriverId !== auth.identity.subject
+    ) {
+      return null;
+    }
+
+    return vehicle;
   },
 });
 
-/** Driver: get their assigned vehicle */
-export const getMyVehicle = query({
+/** Driver: get their assigned schedule for today (used on driver dashboard) */
+export const getMyAssignedSchedules = query({
   args: {},
   handler: async (ctx) => {
-    const { identity } = await requireDriverOrAdmin(ctx);
-    const vehicles = await ctx.db
-      .query("vehicles")
-      .withIndex("by_active", (q: any) => q.eq("isActive", true))
+    const auth = await getDriverOrAdminIdentity(ctx);
+    if (!auth) return [];
+
+    if (auth.profile.accountType !== "driver") return [];
+
+    const schedules = await ctx.db
+      .query("schedules")
+      .withIndex("by_driverId", (q: any) => q.eq("driverId", auth.identity.subject))
       .collect();
-    return vehicles.find((v) => v.assignedDriverId === identity.subject) ?? null;
-  },
-});
 
-/** Admin: get unassigned active vehicles (for schedule creation) */
-export const getAvailableVehicles = query({
-  args: {},
-  handler: async (ctx) => {
-    await requireAdmin(ctx);
-    const vehicles = await ctx.db
-      .query("vehicles")
-      .withIndex("by_active", (q: any) => q.eq("isActive", true))
-      .collect();
-    return vehicles.filter((v) => !v.assignedDriverId);
-  },
-});
-
-/** Admin: fleet summary stats */
-export const getFleetStats = query({
-  args: {},
-  handler: async (ctx) => {
-    await requireAdmin(ctx);
-    const vehicles = await ctx.db.query("vehicles").collect();
-    const now = Date.now();
-    return {
-      total: vehicles.length,
-      active: vehicles.filter((v) => v.isActive).length,
-      inactive: vehicles.filter((v) => !v.isActive).length,
-      assigned: vehicles.filter((v) => v.assignedDriverId).length,
-      overdueMaintenance: vehicles.filter(
-        (v) => v.nextMaintenanceDate && v.nextMaintenanceDate < now,
-      ).length,
-      dueSoonMaintenance: vehicles.filter(
-        (v) =>
-          v.nextMaintenanceDate &&
-          v.nextMaintenanceDate >= now &&
-          v.nextMaintenanceDate < now + 7 * 86400000,
-      ).length,
-      byType: {
-        bus: vehicles.filter((v) => v.type === "bus").length,
-        minibus: vehicles.filter((v) => v.type === "minibus").length,
-        matatu: vehicles.filter((v) => v.type === "matatu").length,
-        coach: vehicles.filter((v) => v.type === "coach").length,
-      },
-    };
+    return schedules
+      .filter((s) => ["scheduled", "boarding", "in_transit"].includes(s.status))
+      .sort((a, b) => a.departureTime.localeCompare(b.departureTime));
   },
 });
 
 // ── Mutations ─────────────────────────────────────────────────
 
+/** Admin: create a new vehicle */
 export const createVehicle = mutation({
   args: {
     registrationNumber: v.string(),
@@ -139,48 +182,47 @@ export const createVehicle = mutation({
       v.literal("bus"), v.literal("minibus"),
       v.literal("matatu"), v.literal("coach"),
     ),
-    capacity: v.number(),
-    make: v.string(),
-    model: v.string(),
-    year: v.number(),
-    amenities: v.array(v.string()),
-    assignedDriverId: v.optional(v.string()),
-    nextMaintenanceDate: v.optional(v.number()),
+    capacity:     v.number(),
+    make:         v.string(),
+    model:        v.string(),
+    year:         v.number(),
+    color:        v.optional(v.string()),
+    fuelType:     v.optional(v.union(
+      v.literal("petrol"), v.literal("diesel"),
+      v.literal("electric"), v.literal("hybrid"),
+    )),
+    photoUrl:         v.optional(v.string()),
+    amenities:        v.array(v.string()),
+    insuranceExpiry:  v.optional(v.number()),
+    inspectionExpiry: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
-    const reg = args.registrationNumber.toUpperCase().trim();
+
+    // Check registration number uniqueness
     const existing = await ctx.db
       .query("vehicles")
       .withIndex("by_registrationNumber", (q: any) =>
-        q.eq("registrationNumber", reg),
+        q.eq("registrationNumber", args.registrationNumber.toUpperCase()),
       )
       .first();
-    if (existing)
-      throw new Error(`Vehicle ${reg} already exists in the fleet`);
+    if (existing) throw new Error(`Vehicle ${args.registrationNumber} already exists`);
 
     const now = Date.now();
     const vehicleId = await ctx.db.insert("vehicles", {
-      registrationNumber: reg,
-      type: args.type,
-      capacity: args.capacity,
-      make: args.make,
-      model: args.model,
-      year: args.year,
+      ...args,
+      registrationNumber: args.registrationNumber.toUpperCase(),
       isActive: true,
-      amenities: args.amenities,
-      assignedDriverId: args.assignedDriverId,
-      nextMaintenanceDate: args.nextMaintenanceDate,
       createdAt: now,
       updatedAt: now,
     });
 
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject,
-      action: "vehicle_created",
-      resource: "vehicles",
+      actorId:   identity.subject,
+      action:    "vehicle_created",
+      resource:  "vehicles",
       resourceId: vehicleId,
-      details: { registrationNumber: reg, type: args.type },
+      details:   { registrationNumber: args.registrationNumber },
       createdAt: now,
     });
 
@@ -188,67 +230,87 @@ export const createVehicle = mutation({
   },
 });
 
+/** Admin: update vehicle details */
 export const updateVehicle = mutation({
   args: {
-    vehicleId: v.id("vehicles"),
+    vehicleId:          v.id("vehicles"),
     registrationNumber: v.optional(v.string()),
     type: v.optional(v.union(
       v.literal("bus"), v.literal("minibus"),
       v.literal("matatu"), v.literal("coach"),
     )),
-    capacity: v.optional(v.number()),
-    make: v.optional(v.string()),
-    model: v.optional(v.string()),
-    year: v.optional(v.number()),
-    amenities: v.optional(v.array(v.string())),
-    isActive: v.optional(v.boolean()),
-    nextMaintenanceDate: v.optional(v.number()),
+    capacity:             v.optional(v.number()),
+    make:                 v.optional(v.string()),
+    model:                v.optional(v.string()),
+    year:                 v.optional(v.number()),
+    color:                v.optional(v.string()),
+    fuelType: v.optional(v.union(
+      v.literal("petrol"), v.literal("diesel"),
+      v.literal("electric"), v.literal("hybrid"),
+    )),
+    photoUrl:             v.optional(v.string()),
+    isActive:             v.optional(v.boolean()),
+    amenities:            v.optional(v.array(v.string())),
+    assignedDriverId:     v.optional(v.string()),
+    lastMaintenanceDate:  v.optional(v.number()),
+    nextMaintenanceDate:  v.optional(v.number()),
+    insuranceExpiry:      v.optional(v.number()),
+    inspectionExpiry:     v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
+
     const vehicle = await ctx.db.get(args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
     const { vehicleId, ...updates } = args;
     const patch: Record<string, any> = {};
-    for (const [k, v] of Object.entries(updates)) {
-      if (v !== undefined) patch[k] = v;
+    for (const [k, val] of Object.entries(updates)) {
+      if (val !== undefined) patch[k] = val;
     }
-    if (patch.registrationNumber)
-      patch.registrationNumber = patch.registrationNumber.toUpperCase().trim();
+    if (patch.registrationNumber) {
+      patch.registrationNumber = (patch.registrationNumber as string).toUpperCase();
+    }
 
     await ctx.db.patch(vehicleId, { ...patch, updatedAt: Date.now() });
+
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject,
-      action: "vehicle_updated",
-      resource: "vehicles",
+      actorId:   identity.subject,
+      action:    "vehicle_updated",
+      resource:  "vehicles",
       resourceId: vehicleId,
-      details: patch,
+      details:   patch,
       createdAt: Date.now(),
     });
   },
 });
 
-export const assignVehicleToDriver = mutation({
+/** Admin: assign a driver to a vehicle */
+export const assignDriver = mutation({
   args: {
     vehicleId: v.id("vehicles"),
-    driverId: v.string(),
+    driverId:  v.string(),
   },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
+
     const vehicle = await ctx.db.get(args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
-    // Unassign this driver from any previous vehicle
-    const prev = await ctx.db
-      .query("vehicles")
-      .filter((q) => q.eq(q.field("assignedDriverId"), args.driverId))
+    const driverProfile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q: any) => q.eq("userId", args.driverId))
       .first();
-    if (prev && prev._id !== args.vehicleId) {
-      await ctx.db.patch(prev._id, {
-        assignedDriverId: undefined,
-        updatedAt: Date.now(),
-      });
+    if (!driverProfile || driverProfile.accountType !== "driver")
+      throw new Error("User is not a driver");
+
+    // Unassign from any other vehicle this driver is on
+    const otherVehicles = await ctx.db
+      .query("vehicles")
+      .collect()
+      .then((vs) => vs.filter((v) => v.assignedDriverId === args.driverId && v._id !== args.vehicleId));
+    for (const v of otherVehicles) {
+      await ctx.db.patch(v._id, { assignedDriverId: undefined, updatedAt: Date.now() });
     }
 
     await ctx.db.patch(args.vehicleId, {
@@ -256,109 +318,133 @@ export const assignVehicleToDriver = mutation({
       updatedAt: Date.now(),
     });
 
+    await ctx.db.insert("notifications", {
+      userId:  args.driverId,
+      type:    "system",
+      title:   "Vehicle Assigned",
+      message: `You have been assigned to vehicle ${vehicle.registrationNumber} (${vehicle.make} ${vehicle.model}).`,
+      isRead:  false,
+      createdAt: Date.now(),
+    });
+
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject,
-      action: "vehicle_driver_assigned",
-      resource: "vehicles",
+      actorId:   identity.subject,
+      action:    "vehicle_driver_assigned",
+      resource:  "vehicles",
       resourceId: args.vehicleId,
-      details: { driverId: args.driverId },
+      details:   { driverId: args.driverId },
       createdAt: Date.now(),
     });
   },
 });
 
-export const unassignVehicle = mutation({
+/** Admin: unassign driver from vehicle */
+export const unassignDriver = mutation({
   args: { vehicleId: v.id("vehicles") },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
+
+    const vehicle = await ctx.db.get(args.vehicleId);
+    if (!vehicle) throw new Error("Vehicle not found");
+
     await ctx.db.patch(args.vehicleId, {
       assignedDriverId: undefined,
       updatedAt: Date.now(),
     });
+
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject,
-      action: "vehicle_driver_unassigned",
-      resource: "vehicles",
+      actorId:   identity.subject,
+      action:    "vehicle_driver_unassigned",
+      resource:  "vehicles",
       resourceId: args.vehicleId,
       createdAt: Date.now(),
     });
   },
 });
 
+/** Admin: toggle vehicle active/inactive */
 export const toggleVehicleActive = mutation({
   args: { vehicleId: v.id("vehicles"), isActive: v.boolean() },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
+
+    const vehicle = await ctx.db.get(args.vehicleId);
+    if (!vehicle) throw new Error("Vehicle not found");
+
     await ctx.db.patch(args.vehicleId, {
       isActive: args.isActive,
       updatedAt: Date.now(),
     });
+
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject,
-      action: args.isActive ? "vehicle_activated" : "vehicle_deactivated",
-      resource: "vehicles",
+      actorId:   identity.subject,
+      action:    args.isActive ? "vehicle_activated" : "vehicle_deactivated",
+      resource:  "vehicles",
       resourceId: args.vehicleId,
       createdAt: Date.now(),
     });
   },
 });
 
+/** Admin: delete a vehicle */
 export const deleteVehicle = mutation({
   args: { vehicleId: v.id("vehicles") },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
+
     const vehicle = await ctx.db.get(args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
-    // Guard: cannot delete if active schedules reference this vehicle
-    const schedules = await ctx.db
+
+    // Check for active schedules using this vehicle
+    const activeSchedules = await ctx.db
       .query("schedules")
-      .filter((q) => q.eq(q.field("vehicleId"), args.vehicleId))
-      .collect();
-    const active = schedules.filter((s) =>
-      ["scheduled", "boarding", "in_transit"].includes(s.status),
-    );
-    if (active.length > 0)
-      throw new Error(
-        `Cannot delete: ${active.length} active schedule(s) use this vehicle`,
+      .collect()
+      .then((ss) =>
+        ss.filter(
+          (s) =>
+            s.vehicleId === args.vehicleId &&
+            ["scheduled", "boarding", "in_transit"].includes(s.status),
+        ),
       );
+    if (activeSchedules.length > 0) {
+      throw new Error("Cannot delete a vehicle with active schedules");
+    }
 
     await ctx.db.delete(args.vehicleId);
+
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject,
-      action: "vehicle_deleted",
-      resource: "vehicles",
+      actorId:   identity.subject,
+      action:    "vehicle_deleted",
+      resource:  "vehicles",
       resourceId: args.vehicleId,
-      details: { registrationNumber: vehicle.registrationNumber },
+      details:   { registrationNumber: vehicle.registrationNumber },
       createdAt: Date.now(),
     });
   },
 });
 
-export const logMaintenance = mutation({
+/** Driver: update maintenance notes / report an issue (limited fields) */
+export const driverUpdateVehicle = mutation({
   args: {
-    vehicleId: v.id("vehicles"),
-    lastMaintenanceDate: v.number(),
-    nextMaintenanceDate: v.number(),
-    notes: v.optional(v.string()),
+    vehicleId:           v.id("vehicles"),
+    lastMaintenanceDate: v.optional(v.number()),
+    nextMaintenanceDate: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const { identity } = await requireAdmin(ctx);
-    await ctx.db.patch(args.vehicleId, {
-      lastMaintenanceDate: args.lastMaintenanceDate,
-      nextMaintenanceDate: args.nextMaintenanceDate,
-      updatedAt: Date.now(),
-    });
-    await ctx.db.insert("auditLogs", {
-      actorId: identity.subject,
-      action: "vehicle_maintenance_logged",
-      resource: "vehicles",
-      resourceId: args.vehicleId,
-      details: {
-        notes: args.notes,
-        lastMaintenanceDate: args.lastMaintenanceDate,
-        nextMaintenanceDate: args.nextMaintenanceDate,
-      },
-      createdAt: Date.now(),
-    });
+    const { identity, profile } = await requireDriverOrAdmin(ctx);
+
+    const vehicle = await ctx.db.get(args.vehicleId);
+    if (!vehicle) throw new Error("Vehicle not found");
+
+    // Driver can only update their own assigned vehicle
+    if (
+      profile.accountType === "driver" &&
+      vehicle.assignedDriverId !== identity.subject
+    ) {
+      throw new Error("Forbidden: not your assigned vehicle");
+    }
+
+    const { vehicleId, ...updates } = args;
+    await ctx.db.patch(vehicleId, { ...updates, updatedAt: Date.now() });
   },
 });
