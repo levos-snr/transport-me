@@ -1,25 +1,14 @@
-/**
- * app/api/payments/query/route.ts
- *
- * FIXES:
- *  1. ResultCode type bug — Daraja returns ResultCode as a STRING ("0", "4999")
- *     but convex/payments.ts handleMpesaCallback expects v.float64() (a number).
- *     We now coerce: Number(result.ResultCode)
- *
- *  2. Rate limiting — pesafy already retries internally (4 attempts with
- *     exponential backoff). The SpikeArrestViolation (5 req/min) was caused by
- *     the PaymentModal polling every 5s AND multiple STK queries firing at once.
- *     Fixed: poll every 10s (not 5s) + honour pesafy's built-in retry.
- *
- *  3. Uses pesafy types correctly — StkQueryResponse.ResultCode is typed as
- *     number in pesafy but Daraja sandbox actually returns strings. We handle both.
- */
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// FILE PATH: app/api/payments/query/route.ts
+// REPLACES:  existing app/api/payments/query/route.ts
+// IMPORTANT: Call this endpoint every 10s (not 5s) to avoid Daraja's
+//            5-req/min SpikeArrestViolation. First call should be after 8s.
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 import { NextRequest, NextResponse } from "next/server";
 import { Mpesa } from "pesafy";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 
 const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
 
@@ -28,7 +17,18 @@ interface QueryBody {
   paymentId:         string;
 }
 
+// ResultCode 1032 = user pressed ❌ (cancelled on phone)
+const CANCELLED_CODE = 1032;
+
+const PENDING_PHRASES = [
+  "being processed",
+  "still under processing",
+  "still processing",
+  "request is being processed",
+];
+
 export async function POST(request: NextRequest) {
+  // ── Parse ─────────────────────────────────────────────────────────────────
   let body: QueryBody;
   try {
     body = (await request.json()) as QueryBody;
@@ -39,11 +39,12 @@ export async function POST(request: NextRequest) {
   const { checkoutRequestId, paymentId } = body;
   if (!checkoutRequestId || !paymentId) {
     return NextResponse.json(
-      { error: "checkoutRequestId and paymentId required" },
+      { error: "checkoutRequestId and paymentId are required" },
       { status: 400 },
     );
   }
 
+  // ── Env ───────────────────────────────────────────────────────────────────
   const consumerKey    = process.env.MPESA_CONSUMER_KEY;
   const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
   const shortCode      = process.env.MPESA_SHORTCODE    ?? "174379";
@@ -51,9 +52,10 @@ export async function POST(request: NextRequest) {
   const environment    = (process.env.MPESA_ENVIRONMENT ?? "sandbox") as "sandbox" | "production";
 
   if (!consumerKey || !consumerSecret || !passKey) {
-    return NextResponse.json({ error: "M-Pesa not configured" }, { status: 500 });
+    return NextResponse.json({ error: "M-Pesa not configured", status: "unknown" }, { status: 500 });
   }
 
+  // ── Query Daraja ──────────────────────────────────────────────────────────
   try {
     const mpesa = new Mpesa({
       consumerKey,
@@ -65,66 +67,69 @@ export async function POST(request: NextRequest) {
 
     const result = await mpesa.stkQuery({ checkoutRequestId });
 
-    // ─── CRITICAL FIX ────────────────────────────────────────────────────────
-    // Daraja sandbox returns ResultCode as a STRING (e.g. "0", "4999", "1032")
-    // even though the Safaricom docs say it's a number.
-    // Convex validator uses v.float64() — it REJECTS strings.
-    // We coerce to number here so Convex always receives a number.
-    const rawResultCode = result.ResultCode;
-    const resultCode = typeof rawResultCode === "string"
-      ? Number(rawResultCode)
-      : rawResultCode;
-
+    // Daraja sandbox returns ResultCode as a STRING — coerce to number for
+    // Convex validator which uses v.float64() (rejects strings)
+    const rawCode    = result.ResultCode;
+    const resultCode = typeof rawCode === "string" ? Number(rawCode) : (rawCode ?? -1);
     const resultDesc = result.ResultDesc ?? "";
 
-    console.log("[payments/query] STK Query result:", {
-      checkoutRequestId,
-      resultCode,
-      resultDesc,
-    });
+    console.log("[payments/query] Result:", { checkoutRequestId, resultCode, resultDesc });
 
-    // Still processing
-    if (resultCode === undefined || resultCode === null) {
-      return NextResponse.json({ status: "processing", resultDesc: "Still processing" });
-    }
+    const isSuccess   = resultCode === 0;
+    const isCancelled = resultCode === CANCELLED_CODE;
+    const isPending   = PENDING_PHRASES.some((p) => resultDesc.toLowerCase().includes(p));
 
-    const isSuccess  = resultCode === 0;
-    const isPending  = resultDesc.toLowerCase().includes("being processed") ||
-                       resultDesc.toLowerCase().includes("still under processing") ||
-                       resultDesc.toLowerCase().includes("still processing");
-
-    // Update Convex with coerced number
-    if (isSuccess || (!isPending && resultCode !== 0)) {
+    // ── Update Convex for terminal states ─────────────────────────────────
+    if (isSuccess || (!isPending && resultCode !== -1)) {
       try {
         await convex.mutation(api.payments.handleMpesaCallback, {
           checkoutRequestId,
           merchantRequestId: result.MerchantRequestID ?? "",
-          resultCode,          // ← number, not string
+          resultCode,         // number ✓
           resultDesc,
         });
         console.log("[payments/query] Convex updated ✓");
       } catch (convexErr) {
-        console.warn("[payments/query] Convex update skipped:", convexErr);
+        // Non-fatal — the Daraja webhook may have already updated Convex
+        console.warn("[payments/query] Convex update skipped (may be duplicate):", convexErr);
       }
     }
 
-    return NextResponse.json({
-      resultCode,
-      resultDesc,
-      status: isSuccess ? "completed" : isPending ? "processing" : "failed",
-    });
+    // ── Build client response ──────────────────────────────────────────────
+    if (isSuccess) {
+      return NextResponse.json({ resultCode, resultDesc, status: "completed" });
+    }
+    if (isCancelled) {
+      return NextResponse.json({
+        resultCode,
+        resultDesc: "Payment cancelled — you pressed ❌ on your phone. Please try again.",
+        status:     "failed",
+      });
+    }
+    if (isPending) {
+      return NextResponse.json({ status: "processing", resultDesc: "Still processing…" });
+    }
+
+    // Any other non-zero code = failed
+    return NextResponse.json({ resultCode, resultDesc, status: "failed" });
 
   } catch (err) {
     const message = err instanceof Error ? err.message : "Query failed";
-    // "The transaction does not exist" = still pending on Daraja
-    if (message.includes("does not exist") || message.includes("not found")) {
-      return NextResponse.json({ status: "processing", resultDesc: "Still processing" });
+
+    // Daraja returns this error when the transaction hasn't been processed yet
+    if (
+      message.toLowerCase().includes("does not exist") ||
+      message.toLowerCase().includes("not found") ||
+      message.toLowerCase().includes("no stk")
+    ) {
+      return NextResponse.json({ status: "processing", resultDesc: "Still processing…" });
     }
+
     console.error("[payments/query] Error:", message);
     return NextResponse.json({ error: message, status: "unknown" }, { status: 500 });
   }
 }
 
 export async function GET() {
-  return NextResponse.json({ error: "Method not allowed" }, { status: 405 });
+  return NextResponse.json({ error: "Method Not Allowed" }, { status: 405 });
 }

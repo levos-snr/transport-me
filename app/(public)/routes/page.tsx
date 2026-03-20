@@ -1,28 +1,34 @@
-// app/(public)/routes/page.tsx
-import { Suspense } from "react";
-import { Loader2 } from "lucide-react";
-import { Navbar } from "@/components/landing/navbar";
-import RoutesClient from "./RoutesClient";
+// FILE PATH: app/(public)/routes/page.tsx
 
-export const metadata = {
-  title: "Routes | Kitui Travellers",
-  description: "Browse available routes from Kitui to major towns across Kenya",
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { Navbar } from "@/components/landing/navbar";
+import Footer from "@/components/landing/footer";
+import RoutesClient from "./RoutesClient";
+import RoutesLoading from "./loading";
+
+export const metadata: Metadata = {
+  title:       "Available Routes",
+  description: "Browse bus, matatu, and coach routes from Kitui to Nairobi, Mombasa, Mwingi, and more. Real-time seat availability and instant M-Pesa booking.",
+  alternates:  { canonical: "/routes" },
+  openGraph: {
+    title:       "Available Routes — Kitui Travellers",
+    description: "Browse all available transport routes from Kitui. Instant online booking with M-Pesa.",
+    url:         "/routes",
+    type:        "website",
+  },
 };
 
 export default function RoutesPage() {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
       <Navbar />
-      {/* pt-16 pushes content below the fixed h-16 navbar */}
-      <main className="pt-16">
-        <Suspense fallback={
-          <div className="flex items-center justify-center min-h-[60vh]">
-            <Loader2 className="size-6 text-primary animate-spin" />
-          </div>
-        }>
+      <main className="flex-1 pt-16">
+        <Suspense fallback={<RoutesLoading />}>
           <RoutesClient />
         </Suspense>
       </main>
+      <Footer />
     </div>
   );
 }

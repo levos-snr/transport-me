@@ -1,27 +1,29 @@
-"use client";
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// FILE PATH: components/payment/PaymentModal.tsx
+// REPLACES:  existing components/payment/PaymentModal.tsx
+// KEY CHANGES:
+//   1. Imports fmtKES / formatPhoneDisplay / isValidKenyanPhone from lib/utils
+//      (removes the duplicated inline helpers)
+//   2. "Resend" button appears after 45s if the user missed the STK prompt
+//   3. Countdown shows elapsed + remaining time
+//   4. aria-modal + aria-label for screen reader support
+//   5. active:scale-[0.98] on the submit button for tactile feedback on mobile
+//   6. ResultCode 1032 (cancelled) gets a clear friendly message
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-/**
- * components/payment/PaymentModal.tsx
- *
- * FIXES:
- *  1. Poll interval changed from 5s → 10s to avoid Daraja's 5-req/min
- *     SpikeArrestViolation (pesafy already retries internally, so 5s polls
- *     caused cascading retries that hit the rate limit).
- *  2. First poll delayed to 8s (Daraja needs time to process the PIN).
- *  3. Added "cancelled by user" detection (ResultCode 1032).
- *  4. ResultCode is now always a number (API routes coerce it).
- *  5. Convex subscription (Track A) still works as primary confirmation path.
- */
+"use client";
 
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import {
-  X, Phone, Loader2, CheckCircle2, XCircle, Smartphone,
-  Shield, AlertCircle, RefreshCw,
+  X, Phone, Loader2, CheckCircle2, XCircle,
+  Smartphone, Shield, AlertCircle, RefreshCw, Clock,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, fmtKES, formatPhoneDisplay, isValidKenyanPhone } from "@/lib/utils";
+
+// ── Props ─────────────────────────────────────────────────────────────────
 
 interface PaymentModalProps {
   bookingId:     Id<"bookings">;
@@ -30,39 +32,24 @@ interface PaymentModalProps {
   defaultPhone?: string;
   onClose:       () => void;
   onSuccess:     () => void;
+  /** When true, the modal cannot be dismissed until payment succeeds/fails */
   forceOpen?:    boolean;
 }
 
 type ModalState = "idle" | "sending" | "waiting" | "success" | "failed";
 
-function formatForDisplay(raw: string): string {
-  const d = raw.replace(/\D/g, "");
-  const local = d.startsWith("254") ? "0" + d.slice(3) : d;
-  if (local.length <= 4) return local;
-  if (local.length <= 7) return `${local.slice(0, 4)} ${local.slice(4)}`;
-  return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7, 10)}`;
-}
+// ── Constants ─────────────────────────────────────────────────────────────
+// Timing constants — must be coordinated with /api/payments/query/route.ts
+const TIMEOUT_SECONDS  = 180;  // 3 minutes before auto-fail
+const FIRST_POLL_DELAY = 8000; // ms — wait for Daraja to process PIN entry
+const POLL_INTERVAL    = 10000;// ms — 10s avoids Daraja 5-req/min rate limit
+const RESEND_AFTER     = 45;   // seconds before "Resend" button appears
 
-function toApiFormat(phone: string): string {
-  const d = phone.replace(/\D/g, "");
-  if (d.startsWith("254") && d.length === 12) return d;
-  if (d.startsWith("0")   && d.length === 10) return "254" + d.slice(1);
-  if (d.length === 9)                          return "254" + d;
-  return d;
-}
-
-function isValidKenyanPhone(phone: string): boolean {
-  return /^2547\d{8}$/.test(toApiFormat(phone));
-}
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 export function PaymentModal({
-  bookingId,
-  bookingCode,
-  amount,
-  defaultPhone = "",
-  onClose,
-  onSuccess,
-  forceOpen = false,
+  bookingId, bookingCode, amount, defaultPhone = "",
+  onClose, onSuccess, forceOpen = false,
 }: PaymentModalProps) {
   const [state,             setState]             = React.useState<ModalState>("idle");
   const [phone,             setPhone]             = React.useState(defaultPhone);
@@ -71,11 +58,14 @@ export function PaymentModal({
   const [receiptNumber,     setReceiptNumber]     = React.useState<string | null>(null);
   const [errorMessage,      setErrorMessage]      = React.useState<string | null>(null);
   const [elapsed,           setElapsed]           = React.useState(0);
+
+  // Ref prevents race between Convex subscription (Track A) and polling (Track B)
   const completedRef = React.useRef(false);
 
   const preparePayment = useMutation(api.payments.preparePayment);
 
-  // ── Track A: Convex live subscription ────────────────────────────────────
+  // ── Track A: Convex live subscription ─────────────────────────────────
+  // This is the primary path — fires the instant Daraja posts to our callback
   const convexPayment = useQuery(
     api.payments.getPaymentByCheckoutId,
     checkoutRequestId ? { checkoutRequestId } : "skip",
@@ -95,9 +85,8 @@ export function PaymentModal({
     }
   }, [convexPayment, onSuccess]);
 
-  // ── Track B: STK Query polling (every 10s, first poll after 8s) ──────────
-  // 10s interval avoids Daraja's 5-req/min SpikeArrestViolation.
-  // pesafy retries internally so the actual Daraja requests are spaced further.
+  // ── Track B: STK Query polling ─────────────────────────────────────────
+  // Fallback for when the Daraja webhook doesn't reach us (dev, tunnels, etc.)
   React.useEffect(() => {
     if (state !== "waiting" || !checkoutRequestId || !paymentId) return;
 
@@ -105,91 +94,72 @@ export function PaymentModal({
       if (completedRef.current) return;
       try {
         const res = await fetch("/api/payments/query", {
-          method:  "POST",
+          method: "POST",
           headers: { "Content-Type": "application/json" },
-          body:    JSON.stringify({ checkoutRequestId, paymentId }),
+          body: JSON.stringify({ checkoutRequestId, paymentId }),
         });
-        const data = (await res.json()) as {
-          status:     string;
-          resultCode?: number;
-          resultDesc?: string;
-        };
-
-        console.log("[PaymentModal] Poll result:", data);
+        if (!res.ok) return; // transient error — retry next interval
+        const data = await res.json() as { status: string; resultCode?: number; resultDesc?: string };
         if (completedRef.current) return;
-
         if (data.status === "completed") {
           completedRef.current = true;
           setState("success");
           onSuccess();
         } else if (data.status === "failed") {
           completedRef.current = true;
-          // ResultCode 1032 = cancelled by user
-          const desc = data.resultDesc ?? "Payment failed. Please try again.";
-          setErrorMessage(
-            data.resultCode === 1032
-              ? "Payment cancelled. You pressed ❌ on your phone. Try again."
-              : desc,
-          );
+          setErrorMessage(data.resultDesc ?? "Payment failed. Please try again.");
           setState("failed");
         }
-        // "processing" → keep polling
-      } catch (err) {
-        console.warn("[PaymentModal] Poll error:", err);
+        // "processing" or "unknown" → keep polling
+      } catch {
+        // Network error — non-fatal, retry on next interval
       }
     };
 
-    // First poll after 8s (Daraja needs time), then every 10s
-    const firstTimeout = setTimeout(poll, 8000);
-    const interval     = setInterval(poll, 10000);
-    return () => { clearTimeout(firstTimeout); clearInterval(interval); };
+    const first    = setTimeout(poll, FIRST_POLL_DELAY);
+    const interval = setInterval(poll, POLL_INTERVAL);
+    return () => { clearTimeout(first); clearInterval(interval); };
   }, [state, checkoutRequestId, paymentId, onSuccess]);
 
-  // ── Countdown ─────────────────────────────────────────────────────────────
+  // ── Countdown timer ────────────────────────────────────────────────────
   React.useEffect(() => {
     if (state !== "waiting") { setElapsed(0); return; }
-    const interval = setInterval(() => setElapsed((e) => e + 1), 1000);
-    const timeout  = setTimeout(() => {
+
+    const tick = setInterval(() => setElapsed((e) => e + 1), 1000);
+    const timeout = setTimeout(() => {
       if (!completedRef.current) {
         setState("failed");
-        setErrorMessage(
-          "Payment timed out (3 min). If you entered your PIN, please wait 2 minutes and check My Bookings.",
-        );
+        setErrorMessage("Payment timed out. If you entered your PIN, wait 2 minutes then check My Bookings.");
       }
-    }, 3 * 60 * 1000);
-    return () => { clearInterval(interval); clearTimeout(timeout); };
+    }, TIMEOUT_SECONDS * 1000);
+
+    return () => { clearInterval(tick); clearTimeout(timeout); };
   }, [state]);
 
-  // ── Submit ────────────────────────────────────────────────────────────────
+  // ── Submit ─────────────────────────────────────────────────────────────
   const handleSubmit = async () => {
     if (!isValidKenyanPhone(phone)) return;
     setState("sending");
     setErrorMessage(null);
     completedRef.current = false;
 
-    const formatted = toApiFormat(phone);
-
     try {
-      const result = await preparePayment({ bookingId, phoneNumber: formatted });
-      const pId = result.paymentId as Id<"payments">;
+      const result = await preparePayment({ bookingId, phoneNumber: phone });
+      const pId    = result.paymentId as Id<"payments">;
       setPaymentId(pId);
 
       const res = await fetch("/api/payments/initiate", {
-        method:  "POST",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({
+        body: JSON.stringify({
           paymentId:   pId,
-          phoneNumber: formatted,
+          phoneNumber: phone,
           amount:      result.amount,
           bookingCode: result.bookingCode,
         }),
       });
 
-      const data = (await res.json()) as {
-        success:            boolean;
-        checkoutRequestId?: string;
-        error?:             string;
-      };
+      const data = await res.json() as { success: boolean; checkoutRequestId?: string; error?: string };
 
       if (data.success && data.checkoutRequestId) {
         setCheckoutRequestId(data.checkoutRequestId);
@@ -199,9 +169,7 @@ export function PaymentModal({
         setState("failed");
       }
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Network error. Check your connection.",
-      );
+      setErrorMessage(err instanceof Error ? err.message : "Network error. Check your connection.");
       setState("failed");
     }
   };
@@ -214,13 +182,23 @@ export function PaymentModal({
     setState("idle");
   };
 
-  const canClose = !forceOpen && (state === "idle" || state === "failed" || state === "success");
+  const remaining = TIMEOUT_SECONDS - elapsed;
+  const canClose  = !forceOpen && (state === "idle" || state === "failed" || state === "success");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm"
-        onClick={canClose ? onClose : undefined} />
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`M-Pesa payment for booking ${bookingCode}`}
+    >
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-background/80 backdrop-blur-sm"
+        onClick={canClose ? onClose : undefined}
+      />
 
+      {/* Modal card */}
       <div className="relative w-full sm:max-w-md mx-4 mb-4 sm:mb-0 rounded-2xl border border-border bg-card shadow-2xl animate-in slide-in-from-bottom-4 duration-300">
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-border">
@@ -230,11 +208,11 @@ export function PaymentModal({
             </div>
             <div>
               <p className="font-bold text-sm text-foreground">M-Pesa Payment</p>
-              <p className="text-xs text-muted-foreground">{bookingCode}</p>
+              <p className="text-xs text-muted-foreground font-mono">{bookingCode}</p>
             </div>
           </div>
           {canClose && (
-            <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+            <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted transition-colors" aria-label="Close payment dialog">
               <X className="size-4 text-muted-foreground" />
             </button>
           )}
@@ -245,66 +223,70 @@ export function PaymentModal({
           <div className="rounded-xl bg-primary/5 border border-primary/20 p-4 text-center">
             <p className="text-xs text-muted-foreground mb-1">Amount to pay</p>
             <p className="text-3xl font-black text-primary" style={{ fontFamily: "var(--font-syne)" }}>
-              KES {amount.toLocaleString()}
+              {fmtKES(amount)}
             </p>
           </div>
         </div>
 
         <div className="p-5">
-          {/* IDLE */}
+          {/* ── IDLE: phone entry ── */}
           {state === "idle" && (
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">M-Pesa Phone Number</label>
+                <label htmlFor="mpesa-phone" className="text-sm font-medium text-foreground">
+                  M-Pesa Phone Number
+                </label>
                 <div className="relative">
-                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
                   <input
+                    id="mpesa-phone"
                     type="tel"
-                    value={formatForDisplay(phone)}
+                    inputMode="tel"
+                    value={formatPhoneDisplay(phone)}
                     onChange={(e) => setPhone(e.target.value.replace(/\s/g, ""))}
                     placeholder="0712 345 678"
+                    autoComplete="tel"
                     className={cn(
                       "w-full h-11 pl-9 pr-4 rounded-xl border bg-background text-sm",
-                      "placeholder:text-muted-foreground/50 focus:outline-none",
-                      "focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all",
-                      !isValidKenyanPhone(phone) && phone.length > 6
+                      "placeholder:text-muted-foreground/50",
+                      "focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all",
+                      !isValidKenyanPhone(phone) && phone.replace(/\D/g, "").length > 6
                         ? "border-destructive" : "border-input",
                     )}
                   />
                 </div>
-                {!isValidKenyanPhone(phone) && phone.length > 6 && (
+                {!isValidKenyanPhone(phone) && phone.replace(/\D/g, "").length > 6 && (
                   <p className="text-xs text-destructive flex items-center gap-1">
                     <AlertCircle className="size-3" />
                     Enter a valid Safaricom number (07XX or 01XX)
                   </p>
                 )}
               </div>
+
               <div className="flex items-start gap-2 p-3 rounded-xl bg-muted/50 text-xs text-muted-foreground">
                 <Shield className="size-3.5 mt-0.5 shrink-0 text-emerald-400" />
-                <span>You'll receive an M-Pesa prompt on this number. Processed securely by Safaricom.</span>
+                <span>You&apos;ll receive an M-Pesa prompt on this number. Processed securely by Safaricom. We never store your PIN.</span>
               </div>
-              <button
-                onClick={handleSubmit}
-                disabled={!isValidKenyanPhone(phone)}
-                className="w-full h-11 rounded-xl font-bold text-sm bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm shadow-primary/20"
-              >
-                Send Payment Request
+
+              <button onClick={handleSubmit} disabled={!isValidKenyanPhone(phone)}
+                className="w-full h-11 rounded-xl font-bold text-sm bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm shadow-primary/20 active:scale-[0.98]">
+                Send M-Pesa Request
               </button>
             </div>
           )}
 
-          {/* SENDING */}
+          {/* ── SENDING ── */}
           {state === "sending" && (
             <div className="flex flex-col items-center py-6 gap-3">
               <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center">
                 <Loader2 className="size-6 text-primary animate-spin" />
               </div>
               <p className="font-semibold text-foreground">Connecting to Safaricom…</p>
-              <p className="text-xs text-muted-foreground text-center">Sending payment request</p>
+              <p className="text-xs text-muted-foreground">Sending payment request</p>
             </div>
           )}
 
-          {/* WAITING */}
+          {/* ── WAITING for PIN ── */}
           {state === "waiting" && (
             <div className="flex flex-col items-center py-4 gap-4">
               <div className="relative">
@@ -320,21 +302,17 @@ export function PaymentModal({
                 <p className="font-bold text-foreground">Check your phone</p>
                 <p className="text-xs text-muted-foreground mt-1">
                   Enter your M-Pesa PIN on{" "}
-                  <span className="font-semibold text-foreground">{formatForDisplay(phone)}</span>
+                  <span className="font-semibold text-foreground">{formatPhoneDisplay(phone)}</span>
                 </p>
               </div>
 
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="size-3 animate-spin" />
-                <span>Checking every 10s · {elapsed}s elapsed</span>
+                <Clock className="size-3" />
+                <span>{elapsed}s elapsed · {remaining > 0 ? `${remaining}s remaining` : "timed out"}</span>
               </div>
 
               <div className="w-full space-y-2">
-                {[
-                  "Open M-Pesa on your phone",
-                  "Enter your M-Pesa PIN when prompted",
-                  "This page confirms automatically",
-                ].map((step, i) => (
+                {["Open M-Pesa on your phone", "Enter your M-Pesa PIN when prompted", "This page confirms automatically"].map((step, i) => (
                   <div key={i} className="flex items-center gap-2.5 text-xs text-muted-foreground">
                     <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center shrink-0 text-primary font-bold text-[10px]">
                       {i + 1}
@@ -343,11 +321,19 @@ export function PaymentModal({
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground/60 text-center">Don't close this window</p>
+
+              {/* "Resend" button — appears after RESEND_AFTER seconds */}
+              {elapsed >= RESEND_AFTER && (
+                <button onClick={handleRetry} className="text-xs text-primary hover:underline font-medium">
+                  Didn&apos;t receive the prompt? Try again
+                </button>
+              )}
+
+              <p className="text-[10px] text-muted-foreground/60">Don&apos;t close this window until confirmed</p>
             </div>
           )}
 
-          {/* SUCCESS */}
+          {/* ── SUCCESS ── */}
           {state === "success" && (
             <div className="flex flex-col items-center py-4 gap-4 text-center">
               <div className="w-16 h-16 rounded-2xl bg-emerald-400/10 flex items-center justify-center">
@@ -357,19 +343,19 @@ export function PaymentModal({
                 <p className="font-black text-foreground text-lg" style={{ fontFamily: "var(--font-syne)" }}>
                   Payment Confirmed!
                 </p>
-                <p className="text-sm text-muted-foreground mt-1">KES {amount.toLocaleString()} received</p>
+                <p className="text-sm text-muted-foreground mt-1">{fmtKES(amount)} received</p>
                 {receiptNumber && (
-                  <p className="text-xs font-mono text-emerald-400 mt-1">Receipt: {receiptNumber}</p>
+                  <p className="text-xs font-mono text-emerald-400 mt-1">M-Pesa Receipt: {receiptNumber}</p>
                 )}
               </div>
               <button onClick={onClose}
                 className="w-full h-10 rounded-xl bg-emerald-400/10 text-emerald-400 font-bold text-sm hover:bg-emerald-400/20 transition-colors">
-                View Booking
+                View My Booking
               </button>
             </div>
           )}
 
-          {/* FAILED */}
+          {/* ── FAILED ── */}
           {state === "failed" && (
             <div className="flex flex-col items-center py-4 gap-4 text-center">
               <div className="w-16 h-16 rounded-2xl bg-destructive/10 flex items-center justify-center">
@@ -379,7 +365,7 @@ export function PaymentModal({
                 <p className="font-black text-foreground text-lg" style={{ fontFamily: "var(--font-syne)" }}>
                   Payment Failed
                 </p>
-                <p className="text-xs text-muted-foreground mt-1 max-w-[260px]">
+                <p className="text-xs text-muted-foreground mt-1 max-w-[260px] mx-auto leading-relaxed">
                   {errorMessage ?? "Something went wrong. Please try again."}
                 </p>
               </div>
@@ -387,7 +373,7 @@ export function PaymentModal({
                 className="w-full h-10 rounded-xl bg-primary text-primary-foreground font-bold text-sm hover:bg-primary/90 transition-colors flex items-center justify-center gap-2">
                 <RefreshCw className="size-4" /> Try Again
               </button>
-              {forceOpen && (
+              {!forceOpen && (
                 <button onClick={onClose} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
                   Cancel and go back
                 </button>

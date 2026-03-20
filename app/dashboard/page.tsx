@@ -1,4 +1,11 @@
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// FILE PATH: app/dashboard/page.tsx
+// REPLACES:  existing app/dashboard/page.tsx
+// PURPOSE:   Routing hub — redirects to the role-specific dashboard
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 "use client";
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -7,18 +14,17 @@ import { Loader2 } from "lucide-react";
 
 export default function DashboardHubPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading } = useConvexAuth();
-  const profile = useQuery(api.users.getMyProfile, isAuthenticated ? {} : "skip");
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+  const profile       = useQuery(api.users.getMyProfile, isAuthenticated ? {} : "skip");
   const syncMyProfile = useMutation(api.users.syncMyProfile);
 
-  // Fire the sync mutation once when authenticated — handles backfill + ban-clear.
-  // Safe to call on every mount; it's a no-op when nothing needs writing.
+  // Fire sync on mount — backfills missing Convex data, idempotent
   React.useEffect(() => {
-    if (isAuthenticated) syncMyProfile();
+    if (isAuthenticated) syncMyProfile().catch(() => {});
   }, [isAuthenticated]); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
-    if (isLoading || profile === undefined) return;
+    if (authLoading || profile === undefined) return;
 
     if (!profile || !profile.isOnboarded) {
       router.replace("/auth/onboarding");
@@ -30,18 +36,19 @@ export default function DashboardHubPage() {
       return;
     }
 
-    if (profile.accountType === "admin") {
-      router.replace("/admin/dashboard");
-    } else if (profile.accountType === "driver") {
-      router.replace("/driver/dashboard");
-    } else {
-      router.replace("/user/dashboard");
+    switch (profile.accountType) {
+      case "admin":  router.replace("/admin/dashboard");  break;
+      case "driver": router.replace("/driver/dashboard"); break;
+      default:       router.replace("/user/dashboard");   break;
     }
-  }, [isLoading, profile, router]);
+  }, [authLoading, profile, router]);
 
   return (
     <div className="flex h-screen items-center justify-center bg-background">
-      <Loader2 className="size-6 text-primary animate-spin" />
+      <div className="flex flex-col items-center gap-3">
+        <Loader2 className="size-6 text-primary animate-spin" />
+        <p className="text-xs text-muted-foreground font-mono animate-pulse">Loading your dashboard…</p>
+      </div>
     </div>
   );
 }
