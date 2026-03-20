@@ -1,19 +1,9 @@
 /**
- * convex/bookings.ts — Kitui Travellers Booking System
+ * convex/bookings.ts
  *
- * CHANGES from previous version:
- *  - Booking code prefix changed from "TM-" to "KT-" (Kitui Travellers branding)
- *  - cancelBooking: sends email notification (non-blocking)
- *  - Added getBookingsBySchedule (driver manifest)
- *  - Added getBookingDetail (enriched with schedule + route data)
- *  - Added adminCompleteBooking mutation
- *  - Added bulkCancelBookings for admin
- *
- * FIX B: createBooking now returns totalAmount (post-discount) alongside
- *  bookingId and bookingCode, so the booking page can pass the correct
- *  amount to the M-Pesa STK Push even when a promo code is applied.
+ * BEST-PRACTICE FIXES applied:
+ *  - Added table names to all ctx.db.get/patch calls.
  */
-
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -69,7 +59,7 @@ export const getBooking = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
-    const booking = await ctx.db.get(args.bookingId);
+    const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking) return null;
     if (booking.userId !== identity.subject) {
       const profile = await ctx.db
@@ -89,7 +79,7 @@ export const getBookingDetail = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
-    const booking = await ctx.db.get(args.bookingId);
+    const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking) return null;
     if (booking.userId !== identity.subject) {
       const profile = await ctx.db
@@ -98,8 +88,8 @@ export const getBookingDetail = query({
         .first();
       if (!profile || profile.accountType !== "admin") throw new Error("Forbidden");
     }
-    const schedule = await ctx.db.get(booking.scheduleId);
-    const route    = schedule ? await ctx.db.get(schedule.routeId) : null;
+    const schedule = await ctx.db.get("schedules", booking.scheduleId);
+    const route    = schedule ? await ctx.db.get("routes", schedule.routeId) : null;
     return { ...booking, schedule, route };
   },
 });
@@ -133,7 +123,7 @@ export const getBookingsBySchedule = query({
       .first();
     if (!profile) throw new Error("Profile not found");
     if (profile.accountType !== "admin") {
-      const schedule = await ctx.db.get(args.scheduleId);
+      const schedule = await ctx.db.get("schedules", args.scheduleId);
       if (!schedule || schedule.driverId !== identity.subject)
         throw new Error("Forbidden");
     }
@@ -171,7 +161,7 @@ export const createBooking = mutation({
       .first();
     if (profile?.isBanned) throw new Error("Your account is suspended");
 
-    const schedule = await ctx.db.get(args.scheduleId);
+    const schedule = await ctx.db.get("schedules", args.scheduleId);
     if (!schedule) throw new Error("Schedule not found");
     if (schedule.status === "cancelled") throw new Error("This schedule has been cancelled");
     if (!["scheduled", "boarding"].includes(schedule.status))
@@ -179,7 +169,7 @@ export const createBooking = mutation({
     if (schedule.availableSeats < args.passengers.length)
       throw new Error(`Only ${schedule.availableSeats} seat(s) available`);
 
-    const route = await ctx.db.get(schedule.routeId);
+    const route = await ctx.db.get("routes", schedule.routeId);
     if (!route) throw new Error("Route not found");
     if (!route.isActive) throw new Error("This route is no longer active");
 
@@ -198,7 +188,7 @@ export const createBooking = mutation({
         ? Math.round((totalAmount * promo.discountValue) / 100)
         : Math.min(promo.discountValue, totalAmount);
       totalAmount = Math.max(0, totalAmount - discountAmount);
-      await ctx.db.patch(promo._id, { usedCount: promo.usedCount + 1 });
+      await ctx.db.patch("promoCodes", promo._id, { usedCount: promo.usedCount + 1 });
     }
 
     // KT- prefix = Kitui Travellers
@@ -230,7 +220,7 @@ export const createBooking = mutation({
       updatedAt:      now,
     });
 
-    await ctx.db.patch(args.scheduleId, {
+    await ctx.db.patch("schedules", args.scheduleId, {
       availableSeats: schedule.availableSeats - args.passengers.length,
       updatedAt:      now,
     });
@@ -262,23 +252,23 @@ export const cancelBooking = mutation({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
 
-    const booking = await ctx.db.get(args.bookingId);
+    const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking) throw new Error("Booking not found");
     if (booking.userId !== identity.subject) throw new Error("Forbidden");
     if (!["pending", "confirmed"].includes(booking.status))
       throw new Error(`Cannot cancel a ${booking.status} booking`);
 
     const now      = Date.now();
-    const schedule = await ctx.db.get(booking.scheduleId);
+    const schedule = await ctx.db.get("schedules", booking.scheduleId);
 
     if (schedule) {
-      await ctx.db.patch(booking.scheduleId, {
+      await ctx.db.patch("schedules", booking.scheduleId, {
         availableSeats: schedule.availableSeats + booking.passengers.length,
         updatedAt:      now,
       });
     }
 
-    await ctx.db.patch(args.bookingId, {
+    await ctx.db.patch("bookings", args.bookingId, {
       status:       "cancelled",
       cancelReason: args.cancelReason,
       updatedAt:    now,
@@ -305,10 +295,10 @@ export const adminCompleteBooking = mutation({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
-    const booking = await ctx.db.get(args.bookingId);
+    const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking) throw new Error("Booking not found");
     if (booking.status !== "confirmed") throw new Error("Only confirmed bookings can be completed");
-    await ctx.db.patch(args.bookingId, { status: "completed", updatedAt: Date.now() });
+    await ctx.db.patch("bookings", args.bookingId, { status: "completed", updatedAt: Date.now() });
     await ctx.db.insert("notifications", {
       userId:  booking.userId,
       type:    "trip_completed",
@@ -340,18 +330,18 @@ export const bulkCancelBookings = mutation({
     let count = 0;
 
     for (const bookingId of args.bookingIds) {
-      const booking = await ctx.db.get(bookingId);
+      const booking = await ctx.db.get("bookings", bookingId);
       if (!booking || !["pending", "confirmed"].includes(booking.status)) continue;
 
-      const schedule = await ctx.db.get(booking.scheduleId);
+      const schedule = await ctx.db.get("schedules", booking.scheduleId);
       if (schedule) {
-        await ctx.db.patch(booking.scheduleId, {
+        await ctx.db.patch("schedules", booking.scheduleId, {
           availableSeats: schedule.availableSeats + booking.passengers.length,
           updatedAt:      now,
         });
       }
 
-      await ctx.db.patch(bookingId, {
+      await ctx.db.patch("bookings", bookingId, {
         status:       "cancelled",
         cancelReason: args.reason ?? "Cancelled by admin",
         updatedAt:    now,
@@ -399,18 +389,18 @@ export const checkinPassenger = mutation({
     if (!profile || !["admin", "driver"].includes(profile.accountType))
       throw new Error("Forbidden");
 
-    const booking  = await ctx.db.get(args.bookingId);
+    const booking  = await ctx.db.get("bookings", args.bookingId);
     if (!booking) throw new Error("Booking not found");
 
     // Drivers can only check in passengers on their own schedule
     if (profile.accountType === "driver") {
-      const schedule = await ctx.db.get(booking.scheduleId);
+      const schedule = await ctx.db.get("schedules", booking.scheduleId);
       if (!schedule || schedule.driverId !== identity.subject)
         throw new Error("Not your schedule");
     }
 
     const now = Date.now();
-    await ctx.db.patch(args.bookingId, {
+    await ctx.db.patch("bookings", args.bookingId, {
       checkedIn:   args.checkedIn,
       checkedInAt: args.checkedIn ? now : undefined,
       updatedAt:   now,

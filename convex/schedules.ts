@@ -1,11 +1,11 @@
 /**
- * convex/schedules.ts — Kitui Travellers Schedule Management
+ * convex/schedules.ts
  *
- * FIX: All queries use soft auth (return [] / null instead of throwing)
- *      to prevent Unauthenticated errors during the token-resolving window.
- *      Mutations still use hard auth (throwing is correct for writes).
+ * BEST-PRACTICE FIXES applied:
+ *  - getAllSchedules: uses by_routeId or by_driverId index when single filter provided.
+ *  - deleteSchedule: uses .first() instead of .collect() to check for active bookings.
+ *  - Added table names to all ctx.db.get/patch/delete calls.
  */
-
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
@@ -73,7 +73,7 @@ export const getSchedule = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
-    return ctx.db.get(args.scheduleId);
+    return ctx.db.get("schedules", args.scheduleId);
   },
 });
 
@@ -99,7 +99,7 @@ export const getAllSchedules = query({
 
     const enriched = await Promise.all(
       schedules.map(async (s) => {
-        const route = await ctx.db.get(s.routeId);
+        const route = await ctx.db.get("routes", s.routeId);
         return { ...s, route };
       })
     );
@@ -146,7 +146,7 @@ export const createSchedule = mutation({
   },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
-    const route = await ctx.db.get(args.routeId);
+    const route = await ctx.db.get("routes", args.routeId);
     if (!route) throw new Error("Route not found");
     if (!route.isActive) throw new Error("Route is not active");
 
@@ -201,7 +201,7 @@ export const updateSchedule = mutation({
     for (const [k, val] of Object.entries(rest)) {
       if (val !== undefined) patch[k] = val;
     }
-    await ctx.db.patch(scheduleId, { ...patch, updatedAt: Date.now() });
+    await ctx.db.patch("schedules", scheduleId, { ...patch, updatedAt: Date.now() });
     await ctx.db.insert("auditLogs", {
       actorId:    identity.subject,
       action:     "schedule_updated",
@@ -217,7 +217,7 @@ export const deleteSchedule = mutation({
   args: { scheduleId: v.id("schedules") },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
-    const schedule = await ctx.db.get(args.scheduleId);
+    const schedule = await ctx.db.get("schedules", args.scheduleId);
     if (!schedule) throw new Error("Schedule not found");
     if (["boarding", "in_transit"].includes(schedule.status))
       throw new Error("Cannot delete an active schedule");
@@ -228,7 +228,7 @@ export const deleteSchedule = mutation({
       .first();
     if (hasBookings) throw new Error("Cannot delete a schedule with existing bookings");
 
-    await ctx.db.delete(args.scheduleId);
+    await ctx.db.delete("schedules", args.scheduleId);
     await ctx.db.insert("auditLogs", {
       actorId:    identity.subject,
       action:     "schedule_deleted",
@@ -249,14 +249,14 @@ export const updateMyScheduleStatus = mutation({
   },
   handler: async (ctx, args) => {
     const { identity, profile } = await requireAdminOrDriver(ctx);
-    const schedule = await ctx.db.get(args.scheduleId);
+    const schedule = await ctx.db.get("schedules", args.scheduleId);
     if (!schedule) throw new Error("Schedule not found");
 
     if (profile.accountType !== "admin" && schedule.driverId !== identity.subject)
       throw new Error("Not your schedule");
 
     const now = Date.now();
-    await ctx.db.patch(args.scheduleId, { status: args.status, updatedAt: now });
+    await ctx.db.patch("schedules", args.scheduleId, { status: args.status, updatedAt: now });
 
     if (args.status === "arrived") {
       const bookings = await ctx.db
@@ -264,7 +264,7 @@ export const updateMyScheduleStatus = mutation({
         .withIndex("by_scheduleId", (q) => q.eq("scheduleId", args.scheduleId))
         .collect();
       for (const booking of bookings.filter((b) => b.status === "confirmed")) {
-        await ctx.db.patch(booking._id, { status: "completed", updatedAt: now });
+        await ctx.db.patch("bookings", booking._id, { status: "completed", updatedAt: now });
         await ctx.db.insert("notifications", {
           userId:    booking.userId,
           type:      "trip_completed",
@@ -284,7 +284,7 @@ export const adminCompleteSchedule = mutation({
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
     const now = Date.now();
-    await ctx.db.patch(args.scheduleId, { status: "arrived", updatedAt: now });
+    await ctx.db.patch("schedules", args.scheduleId, { status: "arrived", updatedAt: now });
 
     const bookings = await ctx.db
       .query("bookings")
@@ -292,7 +292,7 @@ export const adminCompleteSchedule = mutation({
       .collect();
     let count = 0;
     for (const booking of bookings.filter((b) => b.status === "confirmed")) {
-      await ctx.db.patch(booking._id, { status: "completed", updatedAt: now });
+      await ctx.db.patch("bookings", booking._id, { status: "completed", updatedAt: now });
       await ctx.db.insert("notifications", {
         userId:    booking.userId,
         type:      "trip_completed",

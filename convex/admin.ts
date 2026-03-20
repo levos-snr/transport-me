@@ -1,6 +1,20 @@
 /**
  * convex/admin.ts
  *
+ * BEST-PRACTICE FIXES applied:
+ *  1. AUTH: replaced authComponent.getAuthUser() with ctx.auth.getUserIdentity()
+ *     — the old code compared user._id (Convex Doc ID) against by_userId which
+ *     stores identity.subject (JWT string), causing every admin check to fail.
+ *  2. Removed try/catch in getAdminIdentity that was swallowing real errors.
+ *  3. actorId in audit logs now uses identity.subject (consistent with all other files).
+ *  4. getRecentBookings: .order("desc").take(n) instead of full collect+sort+slice.
+ *  5. listAllProfiles: uses by_accountType index when accountType filter provided.
+ *  6. getAllRoutesAdmin: uses by_active index when isActive filter provided.
+ *  7. getAllBookingsAdmin: uses by_status index when status filter provided.
+ *  8. getAuditLogs: uses by_resource index when resource filter provided.
+ *  9. cancelBookingAdmin: added table names to ctx.db.get/patch calls.
+ * 10. updatePromoCode/togglePromoCode/deletePromoCode: added table names.
+ *
  * All admin-only mutations — ban/unban, role changes, stats queries,
  * promo codes, driver verification, audit logs.
  *
@@ -11,38 +25,38 @@
 
 import { mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
-import { authComponent } from "./auth";
 
 // ── Auth helpers ──────────────────────────────────────────────
+// FIX: use ctx.auth.getUserIdentity() (returns identity.subject, a JWT string)
+// instead of authComponent.getAuthUser() (returns user._id, a Convex Doc ID).
+// userProfiles.by_userId stores identity.subject, so the old code silently
+// returned null for every profile lookup.  Also removed try/catch in
+// getAdminIdentity that was swallowing real errors.
 
-/** Hard check for mutations */
-async function requireAdmin(ctx: Parameters<typeof authComponent.getAuthUser>[0]) {
-  const user = await authComponent.getAuthUser(ctx);
-  if (!user)
+/** Hard check for mutations — throws on failure */
+async function requireAdmin(ctx: any) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity)
     throw new ConvexError({ code: "unauthenticated", message: "Not authenticated" });
   const profile = await ctx.db
     .query("userProfiles")
-    .withIndex("by_userId", (q) => q.eq("userId", user._id))
+    .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
     .first();
   if (!profile || profile.accountType !== "admin")
     throw new ConvexError({ code: "forbidden", message: "Admin access required" });
-  return { user, profile };
+  return { identity, profile };
 }
 
-/** Soft check for queries — returns null silently during auth race */
+/** Soft check for queries — returns null during auth race, never throws */
 async function getAdminIdentity(ctx: any) {
-  try {
-    const user = await authComponent.getAuthUser(ctx);
-    if (!user) return null;
-    const profile = await ctx.db
-      .query("userProfiles")
-      .withIndex("by_userId", (q: any) => q.eq("userId", user._id))
-      .first();
-    if (!profile || profile.accountType !== "admin") return null;
-    return { user, profile };
-  } catch {
-    return null;
-  }
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) return null;
+  const profile = await ctx.db
+    .query("userProfiles")
+    .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
+    .first();
+  if (!profile || profile.accountType !== "admin") return null;
+  return { identity, profile };
 }
 
 // ── Dashboard stats ───────────────────────────────────────────
@@ -104,8 +118,8 @@ export const getRecentBookings = query({
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    const bookings = await ctx.db.query("bookings").collect();
-    return bookings.sort((a, b) => b.createdAt - a.createdAt).slice(0, args.limit ?? 10);
+    // Use .order("desc").take() — reads only N rows instead of full table
+    return ctx.db.query("bookings").order("desc").take(args.limit ?? 10);
   },
 });
 
@@ -122,9 +136,13 @@ export const listAllProfiles = query({
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
 
-    let profiles = await ctx.db.query("userProfiles").collect();
-    if (args.accountType)
-      profiles = profiles.filter((p) => p.accountType === args.accountType);
+    // Use by_accountType index when filter provided — avoids unbounded collect
+    let profiles = args.accountType
+      ? await ctx.db
+          .query("userProfiles")
+          .withIndex("by_accountType", (q: any) => q.eq("accountType", args.accountType!))
+          .collect()
+      : await ctx.db.query("userProfiles").collect();
     if (args.search) {
       const s = args.search.toLowerCase();
       profiles = profiles.filter(
@@ -145,7 +163,7 @@ export const banUser = mutation({
     banExpiresIn: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
+    const { identity } = await requireAdmin(ctx);
     const profile = await ctx.db
       .query("userProfiles")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
@@ -156,14 +174,14 @@ export const banUser = mutation({
       ? Date.now() + args.banExpiresIn * 1000
       : undefined;
 
-    await ctx.db.patch(profile._id, {
+    await ctx.db.patch("userProfiles", profile._id, {
       isBanned: true,
       banReason: args.reason ?? "Violation of terms of service",
       banExpiresAt,
       updatedAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id, action: "user_banned",
+      actorId: identity.subject, action: "user_banned",
       resource: "userProfiles", resourceId: args.userId,
       details: { reason: args.reason, banExpiresAt }, createdAt: Date.now(),
     });
@@ -173,17 +191,17 @@ export const banUser = mutation({
 export const unbanUser = mutation({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
+    const { identity } = await requireAdmin(ctx);
     const profile = await ctx.db
       .query("userProfiles")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .first();
     if (!profile) throw new Error("User profile not found");
-    await ctx.db.patch(profile._id, {
+    await ctx.db.patch("userProfiles", profile._id, {
       isBanned: false, banReason: undefined, banExpiresAt: undefined, updatedAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id, action: "user_unbanned",
+      actorId: identity.subject, action: "user_unbanned",
       resource: "userProfiles", resourceId: args.userId, createdAt: Date.now(),
     });
   },
@@ -192,14 +210,14 @@ export const unbanUser = mutation({
 export const deleteUser = mutation({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
+    const { identity } = await requireAdmin(ctx);
     const profile = await ctx.db
       .query("userProfiles")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .first();
-    if (profile) await ctx.db.delete(profile._id);
+    if (profile) await ctx.db.delete("userProfiles", profile._id);
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id, action: "user_deleted",
+      actorId: identity.subject, action: "user_deleted",
       resource: "userProfiles", resourceId: args.userId, createdAt: Date.now(),
     });
   },
@@ -208,15 +226,15 @@ export const deleteUser = mutation({
 export const promoteToAdmin = mutation({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
+    const { identity } = await requireAdmin(ctx);
     const profile = await ctx.db
       .query("userProfiles")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .first();
     if (!profile) throw new Error("User profile not found");
-    await ctx.db.patch(profile._id, { accountType: "admin", updatedAt: Date.now() });
+    await ctx.db.patch("userProfiles", profile._id, { accountType: "admin", updatedAt: Date.now() });
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id, action: "user_promoted_to_admin",
+      actorId: identity.subject, action: "user_promoted_to_admin",
       resource: "userProfiles", resourceId: profile._id, createdAt: Date.now(),
     });
   },
@@ -225,15 +243,15 @@ export const promoteToAdmin = mutation({
 export const revokeAdminAccess = mutation({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
+    const { identity } = await requireAdmin(ctx);
     const profile = await ctx.db
       .query("userProfiles")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .first();
     if (!profile) throw new Error("User profile not found");
-    await ctx.db.patch(profile._id, { accountType: "user", updatedAt: Date.now() });
+    await ctx.db.patch("userProfiles", profile._id, { accountType: "user", updatedAt: Date.now() });
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id, action: "admin_access_revoked",
+      actorId: identity.subject, action: "admin_access_revoked",
       resource: "userProfiles", resourceId: profile._id, createdAt: Date.now(),
     });
   },
@@ -249,9 +267,13 @@ export const getAllRoutesAdmin = query({
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    let routes = await ctx.db.query("routes").collect();
-    if (args.isActive !== undefined)
-      routes = routes.filter((r) => r.isActive === args.isActive);
+    // Use by_active index when filter provided — avoids unbounded collect
+    let routes = args.isActive !== undefined
+      ? await ctx.db
+          .query("routes")
+          .withIndex("by_active", (q: any) => q.eq("isActive", args.isActive!))
+          .collect()
+      : await ctx.db.query("routes").collect();
     if (args.search) {
       const s = args.search.toLowerCase();
       routes = routes.filter(
@@ -268,10 +290,10 @@ export const getAllRoutesAdmin = query({
 export const toggleRouteActive = mutation({
   args: { routeId: v.id("routes"), isActive: v.boolean() },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
-    await ctx.db.patch(args.routeId, { isActive: args.isActive, updatedAt: Date.now() });
+    const { identity } = await requireAdmin(ctx);
+    await ctx.db.patch("routes", args.routeId, { isActive: args.isActive, updatedAt: Date.now() });
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id,
+      actorId: identity.subject,
       action: args.isActive ? "route_activated" : "route_deactivated",
       resource: "routes", resourceId: args.routeId, createdAt: Date.now(),
     });
@@ -294,8 +316,13 @@ export const getAllBookingsAdmin = query({
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    let bookings = await ctx.db.query("bookings").collect();
-    if (args.status) bookings = bookings.filter((b) => b.status === args.status);
+    // Use by_status index when filter provided — avoids unbounded collect
+    let bookings = args.status
+      ? await ctx.db
+          .query("bookings")
+          .withIndex("by_status", (q: any) => q.eq("status", args.status!))
+          .collect()
+      : await ctx.db.query("bookings").collect();
     if (args.search) {
       const s = args.search.toLowerCase();
       bookings = bookings.filter(
@@ -312,21 +339,21 @@ export const getAllBookingsAdmin = query({
 export const cancelBookingAdmin = mutation({
   args: { bookingId: v.id("bookings"), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
-    const booking = await ctx.db.get(args.bookingId);
+    const { identity } = await requireAdmin(ctx);
+    const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking) throw new Error("Booking not found");
     if (!["pending", "confirmed"].includes(booking.status))
       throw new Error("Booking cannot be cancelled");
 
     const now = Date.now();
-    const schedule = await ctx.db.get(booking.scheduleId);
+    const schedule = await ctx.db.get("schedules", booking.scheduleId);
     if (schedule) {
-      await ctx.db.patch(booking.scheduleId, {
+      await ctx.db.patch("schedules", booking.scheduleId, {
         availableSeats: schedule.availableSeats + booking.passengers.length,
         updatedAt: now,
       });
     }
-    await ctx.db.patch(args.bookingId, { status: "cancelled", updatedAt: now });
+    await ctx.db.patch("bookings", args.bookingId, { status: "cancelled", updatedAt: now });
     await ctx.db.insert("notifications", {
       userId: booking.userId, type: "booking_cancelled",
       title: "Booking Cancelled by Admin",
@@ -334,7 +361,7 @@ export const cancelBookingAdmin = mutation({
       isRead: false, createdAt: now,
     });
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id, action: "booking_cancelled_by_admin",
+      actorId: identity.subject, action: "booking_cancelled_by_admin",
       resource: "bookings", resourceId: args.bookingId,
       details: { reason: args.reason }, createdAt: now,
     });
@@ -361,14 +388,14 @@ export const getDriverProfiles = query({
 export const verifyDriver = mutation({
   args: { userId: v.string(), isVerified: v.boolean() },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
+    const { identity } = await requireAdmin(ctx);
     const profile = await ctx.db
       .query("userProfiles")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .first();
     if (!profile) throw new Error("Driver profile not found");
     if (profile.accountType !== "driver") throw new Error("User is not a driver");
-    await ctx.db.patch(profile._id, { isVerifiedDriver: args.isVerified, updatedAt: Date.now() });
+    await ctx.db.patch("userProfiles", profile._id, { isVerifiedDriver: args.isVerified, updatedAt: Date.now() });
     await ctx.db.insert("notifications", {
       userId: args.userId, type: "system",
       title: args.isVerified ? "Driver Account Verified ✓" : "Driver Verification Removed",
@@ -378,7 +405,7 @@ export const verifyDriver = mutation({
       isRead: false, createdAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id,
+      actorId: identity.subject,
       action: args.isVerified ? "driver_verified" : "driver_unverified",
       resource: "userProfiles", resourceId: args.userId, createdAt: Date.now(),
     });
@@ -407,7 +434,7 @@ export const createPromoCode = mutation({
     expiresAt:     v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
+    const { identity } = await requireAdmin(ctx);
     const code = args.code.toUpperCase().trim();
     const existing = await ctx.db
       .query("promoCodes")
@@ -438,7 +465,7 @@ export const updatePromoCode = mutation({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const promo = await ctx.db.get(args.promoId);
+    const promo = await ctx.db.get("promoCodes", args.promoId);
     if (!promo) throw new Error("Promo code not found");
     const { promoId, ...updates } = args;
     const patch: Record<string, any> = {};
@@ -446,17 +473,17 @@ export const updatePromoCode = mutation({
       if (val !== undefined) patch[k] = val;
     }
     if (patch.code) patch.code = (patch.code as string).toUpperCase().trim();
-    await ctx.db.patch(promoId, patch);
+    await ctx.db.patch("promoCodes", promoId, patch);
   },
 });
 
 export const togglePromoCode = mutation({
   args: { promoId: v.id("promoCodes"), isActive: v.boolean() },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
-    await ctx.db.patch(args.promoId, { isActive: args.isActive });
+    const { identity } = await requireAdmin(ctx);
+    await ctx.db.patch("promoCodes", args.promoId, { isActive: args.isActive });
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id,
+      actorId: identity.subject,
       action: args.isActive ? "promo_activated" : "promo_deactivated",
       resource: "promoCodes", resourceId: args.promoId, createdAt: Date.now(),
     });
@@ -466,12 +493,12 @@ export const togglePromoCode = mutation({
 export const deletePromoCode = mutation({
   args: { promoId: v.id("promoCodes") },
   handler: async (ctx, args) => {
-    const { user: admin } = await requireAdmin(ctx);
-    const promo = await ctx.db.get(args.promoId);
+    const { identity } = await requireAdmin(ctx);
+    const promo = await ctx.db.get("promoCodes", args.promoId);
     if (!promo) throw new Error("Promo code not found");
-    await ctx.db.delete(args.promoId);
+    await ctx.db.delete("promoCodes", args.promoId);
     await ctx.db.insert("auditLogs", {
-      actorId: admin._id, action: "promo_deleted",
+      actorId: identity.subject, action: "promo_deleted",
       resource: "promoCodes", resourceId: args.promoId,
       details: { code: promo.code }, createdAt: Date.now(),
     });
@@ -564,8 +591,13 @@ export const getAuditLogs = query({
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    let logs = await ctx.db.query("auditLogs").collect();
-    if (args.resource) logs = logs.filter((l) => l.resource === args.resource);
+    // Use by_resource index when filter provided — avoids unbounded collect
+    const logs = args.resource
+      ? await ctx.db
+          .query("auditLogs")
+          .withIndex("by_resource", (q: any) => q.eq("resource", args.resource!))
+          .collect()
+      : await ctx.db.query("auditLogs").collect();
     const sorted = logs.sort((a, b) => b.createdAt - a.createdAt);
     return args.limit ? sorted.slice(0, args.limit) : sorted.slice(0, 100);
   },

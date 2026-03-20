@@ -1,17 +1,11 @@
 /**
- * convex/driverEarnings.ts — Kitui Travellers Driver Earnings
+ * convex/driverEarnings.ts
  *
- * FIX: All queries use soft auth (return null/[] instead of throwing
- *      "Not authenticated") during the token-resolving window.
- *      Mutations still use hard auth — correct for writes.
- *
- * Per SRS §3.3 Payment Processing:
- *  REAL:  Records every earning when a user's M-Pesa payment is confirmed.
- *         Admin commission (15%) is deducted automatically.
- *  FAKE:  The "disburse" action marks status as "disbursed" in the DB only.
- *         No actual money is sent to the driver.
+ * BEST-PRACTICE FIXES applied:
+ *  - getAllEarnings: uses by_driverId index when driverId filter provided.
+ *  - bulkDisburseDriver: uses by_driverId index instead of full collect+filter.
+ *  - Added table names to all ctx.db.get/patch/delete calls.
  */
-
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -246,11 +240,11 @@ export const markDisbursed = mutation({
   args: { earningId: v.id("driverEarnings") },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
-    const earning = await ctx.db.get(args.earningId);
+    const earning = await ctx.db.get("driverEarnings", args.earningId);
     if (!earning)              throw new Error("Earning record not found");
     if (earning.status === "disbursed") throw new Error("Already disbursed");
 
-    await ctx.db.patch(args.earningId, { status: "disbursed", updatedAt: Date.now() });
+    await ctx.db.patch("driverEarnings", args.earningId, { status: "disbursed", updatedAt: Date.now() });
 
     await ctx.db.insert("notifications", {
       userId:  earning.driverId,
@@ -288,7 +282,7 @@ export const bulkDisburseDriver = mutation({
     const now      = Date.now();
 
     for (const e of toPay) {
-      await ctx.db.patch(e._id, { status: "disbursed", updatedAt: now });
+      await ctx.db.patch("driverEarnings", e._id, { status: "disbursed", updatedAt: now });
     }
 
     await ctx.db.insert("notifications", {

@@ -1,6 +1,17 @@
 /**
  * convex/schedulerAgent.ts
  *
+ * BEST-PRACTICE FIXES applied:
+ *  1. runMidnightCleanup: removed pointless internalAction wrapper that was
+ *     just calling cleanupPastSchedulesMutation — now calls mutation directly.
+ *  2. runSchedulerAgentCron cleanup path: same fix.
+ *  3. chatGetMyBookings: replaced N+1 query pattern (one DB query per completed
+ *     booking to check reviews) with a single bulk query on reviews.by_userId,
+ *     then filters in code using a Set — O(1) lookups.
+ */
+/**
+ * convex/schedulerAgent.ts
+ *
  * Kitui Travellers — AI Schedule Agent + Driver Status Agent + User Chat Agent
  *
  * ─── SCHEDULE AGENT ─────────────────────────────────────────────────────────
@@ -248,8 +259,12 @@ export const cleanupPastSchedules=internalAction({args:{},handler:async(ctx)=>{
   const r=await ctx.runMutation(internal.schedulerAgent.cleanupPastSchedulesMutation,{});
   console.log(`[Scheduler] Cleanup: ${r.deleted} deleted, ${r.completed} completed`);return r;
 }});
+// FIX: removed runAction wrapper — cleanupPastSchedules was just calling
+// cleanupPastSchedulesMutation, adding billing/overhead for no reason.
 export const runMidnightCleanup=internalAction({args:{},handler:async(ctx)=>{
-  await ctx.runAction(internal.schedulerAgent.cleanupPastSchedules,{});}});
+  const r=await ctx.runMutation(internal.schedulerAgent.cleanupPastSchedulesMutation,{});
+  console.log(`[Scheduler] Midnight cleanup: ${r.deleted} deleted, ${r.completed} completed`);
+}});
 
 export const runSchedulerAgentInternal=internalAction({
   args:{triggeredBy:v.string(),targetDate:v.string()},
@@ -321,7 +336,8 @@ export const runSchedulerAgent=action({
 export const runSchedulerAgentCron=internalAction({args:{},handler:async(ctx)=>{
   const settings=await ctx.runQuery(internal.schedulerAgent.getAgentSettings,{});
   if(!settings.ai_scheduler_enabled){console.log("[Scheduler] Disabled — cleanup only.");
-    await ctx.runAction(internal.schedulerAgent.cleanupPastSchedules,{});return;}
+    // FIX: call mutation directly instead of wrapping in an action
+    await ctx.runMutation(internal.schedulerAgent.cleanupPastSchedulesMutation,{});return;}
   await ctx.runAction(internal.schedulerAgent.runSchedulerAgentInternal,{triggeredBy:"cron",targetDate:buildTodayDate()});
 }});
 
@@ -643,18 +659,17 @@ export const chatGetMyBookings=internalQuery({
     const bookings=await ctx.db.query("bookings").withIndex("by_userId",q=>q.eq("userId",args.userId)).collect();
     const sorted=bookings.sort((a,b)=>b.createdAt-a.createdAt);
     const completedIds=sorted.filter(b=>b.status==="completed").map(b=>b._id);
-    const reviewedIds=new Set<string>();
-    for(const bId of completedIds){
-      const r=await ctx.db.query("reviews").withIndex("by_bookingId",(q:any)=>q.eq("bookingId",bId)).first();
-      if(r)reviewedIds.add(bId);
-    }
+    // FIX: single bulk query instead of N queries (one per completed booking)
+    const allUserReviews=await ctx.db.query("reviews").withIndex("by_userId",q=>q.eq("userId",args.userId)).collect();
+    const reviewedBookingIds=new Set(allUserReviews.map(r=>String(r.bookingId)));
+    const reviewedIds=new Set<string>(completedIds.filter(id=>reviewedBookingIds.has(String(id))));
     return{total:bookings.length,unreviewed:completedIds.length-reviewedIds.size,
       bookings:sorted.slice(0,10).map(b=>({
         bookingCode:b.bookingCode,status:b.status,paymentStatus:b.paymentStatus,
         totalAmount:b.totalAmount,passengerCount:b.passengers.length,
         passengers:b.passengers.map(p=>p.name),
         createdAt:new Date(b.createdAt).toLocaleDateString("en-KE",{day:"numeric",month:"short",year:"numeric"}),
-        needsReview:b.status==="completed"&&!reviewedIds.has(b._id)}))};
+        needsReview:b.status==="completed"&&!reviewedIds.has(String(b._id))}))};
   },
 });
 

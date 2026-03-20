@@ -137,7 +137,9 @@ export default defineSchema({
     .index("by_routeId", ["routeId"])
     .index("by_driverId", ["driverId"])
     .index("by_status", ["status"])
-    .index("by_date", ["date"]),           // NEW index
+    .index("by_date", ["date"])
+    // NEW: enables O(1) "does vehicle have active schedules?" check in deleteVehicle
+    .index("by_vehicleId", ["vehicleId"]),
 
   // ── Vehicles ─────────────────────────────────────────────────
   vehicles: defineTable({
@@ -168,7 +170,9 @@ export default defineSchema({
   })
     .index("by_registrationNumber", ["registrationNumber"])
     .index("by_type", ["type"])
-    .index("by_active", ["isActive"]),
+    .index("by_active", ["isActive"])
+    // NEW: enables O(1) driver→vehicle lookup in getMyVehicle, assignDriver
+    .index("by_assignedDriverId", ["assignedDriverId"]),
 
   // ── Bookings ─────────────────────────────────────────────────
   bookings: defineTable({

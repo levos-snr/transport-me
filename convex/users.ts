@@ -1,3 +1,9 @@
+/**
+ * convex/users.ts
+ *
+ * BEST-PRACTICE FIXES applied:
+ *  - Added table names to all ctx.db.patch calls.
+ */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { authComponent, createAuth } from "./auth";
@@ -64,7 +70,7 @@ export const clearExpiredBan = mutation({
 
     const now = Date.now();
     if (profile.isBanned && profile.banExpiresAt && profile.banExpiresAt <= now) {
-      await ctx.db.patch(profile._id, {
+      await ctx.db.patch("userProfiles", profile._id, {
         isBanned: false,
         banReason: undefined,
         banExpiresAt: undefined,
@@ -154,7 +160,7 @@ export const syncMyProfile = mutation({
       .first();
 
     if (existing) {
-      await ctx.db.patch(existing._id, {
+      await ctx.db.patch("userProfiles", existing._id, {
         fullName: args.fullName ?? existing.fullName,
         email: args.email ?? existing.email,
         avatar: args.avatar ?? existing.avatar,
@@ -205,7 +211,7 @@ export const completeOnboarding = mutation({
       .first();
 
     if (existing) {
-      await ctx.db.patch(existing._id, {
+      await ctx.db.patch("userProfiles", existing._id, {
         accountType: args.accountType,
         phone: args.phone,
         fullName: args.fullName,
@@ -254,7 +260,7 @@ export const updateProfile = mutation({
       .first();
     if (!profile) throw new Error("Profile not found");
 
-    await ctx.db.patch(profile._id, { ...args, updatedAt: Date.now() });
+    await ctx.db.patch("userProfiles", profile._id, { ...args, updatedAt: Date.now() });
   },
 });
 
@@ -279,7 +285,7 @@ export const verifyDriver = mutation({
       .first();
     if (!driverProfile) throw new Error("Driver profile not found");
 
-    await ctx.db.patch(driverProfile._id, {
+    await ctx.db.patch("userProfiles", driverProfile._id, {
       isVerifiedDriver: args.verified,
       updatedAt: Date.now(),
     });
@@ -318,7 +324,7 @@ export const setAccountType = mutation({
       .first();
     if (!targetProfile) throw new Error("Profile not found");
 
-    await ctx.db.patch(targetProfile._id, {
+    await ctx.db.patch("userProfiles", targetProfile._id, {
       accountType: args.accountType,
       updatedAt: Date.now(),
     });
@@ -390,7 +396,7 @@ export const setMyGeminiKey = mutation({
       .first();
     if (!profile) throw new Error("Profile not found");
     const trimmed = args.key?.trim() || undefined;
-    await ctx.db.patch(profile._id, {
+    await ctx.db.patch("userProfiles", profile._id, {
       geminiApiKey: trimmed,
       updatedAt:    Date.now(),
     });

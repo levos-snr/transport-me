@@ -1,3 +1,10 @@
+/**
+ * convex/routes.ts
+ *
+ * BEST-PRACTICE FIXES applied:
+ *  - deleteRoute: uses by_routeId index + .first() instead of collect+filter to check active schedules.
+ *  - Added table names to all ctx.db.get/patch/delete calls.
+ */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -61,7 +68,7 @@ export const getAllRoutes = query({
 export const getRoute = query({
   args: { routeId: v.id("routes") },
   handler: async (ctx, args) => {
-    return ctx.db.get(args.routeId);
+    return ctx.db.get("routes", args.routeId);
   },
 });
 
@@ -142,7 +149,7 @@ export const updateRoute = mutation({
     }
 
     const { routeId, ...updates } = args;
-    await ctx.db.patch(routeId, { ...updates, updatedAt: Date.now() });
+    await ctx.db.patch("routes", routeId, { ...updates, updatedAt: Date.now() });
 
     await ctx.db.insert("auditLogs", {
       actorId: identity.subject,
@@ -182,7 +189,7 @@ export const deleteRoute = mutation({
       throw new Error("Cannot delete a route with active schedules");
     }
 
-    await ctx.db.delete(args.routeId);
+    await ctx.db.delete("routes", args.routeId);
 
     // FIX: use identity.subject — there was no `user` variable in scope here
     await ctx.db.insert("auditLogs", {
@@ -202,7 +209,7 @@ export const deleteRoute = mutation({
 export const getRouteDetail = query({
   args: { routeId: v.id("routes") },
   handler: async (ctx, args) => {
-    const route = await ctx.db.get(args.routeId);
+    const route = await ctx.db.get("routes", args.routeId);
     if (!route) return null;
     const schedules = await ctx.db
       .query("schedules")

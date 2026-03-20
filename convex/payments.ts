@@ -1,14 +1,9 @@
 /**
- * convex/payments.ts — Kitui Travellers M-Pesa Payment System
+ * convex/payments.ts
  *
- * KEY CHANGES:
- *  - handleMpesaCallback: after confirming payment, auto-creates a
- *    driverEarnings record if the schedule has an assigned driver
- *  - resultCode: accepts v.union(v.number(), v.string()) — Daraja bug fix
- *  - getMySpendingSummary / getMyWalletTransactions: use ctx.auth.getUserIdentity()
- *    instead of authComponent.getAuthUser() to avoid Unauthenticated race
+ * BEST-PRACTICE FIXES applied:
+ *  - Added table names to all ctx.db.get/patch calls.
  */
-
 import {
   internalMutation,
   internalQuery,
@@ -27,7 +22,7 @@ export const getPayment = query({
   handler: async (ctx, args) => {
     const user = await authComponent.getAuthUser(ctx);
     if (!user) throw new Error("Not authenticated");
-    const payment = await ctx.db.get(args.paymentId);
+    const payment = await ctx.db.get("payments", args.paymentId);
     if (!payment) return null;
     if (payment.userId !== user._id) throw new Error("Forbidden");
     return payment;
@@ -56,7 +51,7 @@ export const getPaymentsByBooking = query({
   handler: async (ctx, args) => {
     const user = await authComponent.getAuthUser(ctx);
     if (!user) throw new Error("Not authenticated");
-    const booking = await ctx.db.get(args.bookingId);
+    const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking || booking.userId !== user._id) throw new Error("Forbidden");
     return ctx.db
       .query("payments")
@@ -139,7 +134,7 @@ export const preparePayment = mutation({
     const user = await authComponent.getAuthUser(ctx);
     if (!user) throw new Error("Not authenticated");
 
-    const booking = await ctx.db.get(args.bookingId);
+    const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking) throw new Error("Booking not found");
     if (booking.userId !== user._id) throw new Error("Forbidden");
     if (booking.paymentStatus === "paid") throw new Error("Already paid");
@@ -189,7 +184,7 @@ export const attachStkResponse = mutation({
     checkoutRequestId: v.string(),
   },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.paymentId, {
+    await ctx.db.patch("payments", args.paymentId, {
       merchantRequestId: args.merchantRequestId,
       checkoutRequestId: args.checkoutRequestId,
       status: "processing",
@@ -202,10 +197,10 @@ export const attachStkResponse = mutation({
 export const markStkFailed = mutation({
   args: { paymentId: v.id("payments"), reason: v.string() },
   handler: async (ctx, args) => {
-    const payment = await ctx.db.get(args.paymentId);
+    const payment = await ctx.db.get("payments", args.paymentId);
     if (!payment) return { ok: false };
     if (payment.status === "completed") return { ok: true, note: "already completed" };
-    await ctx.db.patch(args.paymentId, {
+    await ctx.db.patch("payments", args.paymentId, {
       status: "failed",
       failureReason: args.reason,
       updatedAt: Date.now(),
@@ -254,7 +249,7 @@ export const handleMpesaCallback = mutation({
     const success = resultCode === 0;
 
     if (success) {
-      await ctx.db.patch(payment._id, {
+      await ctx.db.patch("payments", payment._id, {
         status: "completed",
         mpesaReceiptNumber: args.mpesaReceiptNumber,
         mpesaTransactionDate: args.transactionDate,
@@ -263,9 +258,9 @@ export const handleMpesaCallback = mutation({
         updatedAt: now,
       });
 
-      const booking = await ctx.db.get(payment.bookingId);
+      const booking = await ctx.db.get("bookings", payment.bookingId);
       if (booking && booking.paymentStatus !== "paid") {
-        await ctx.db.patch(payment.bookingId, {
+        await ctx.db.patch("bookings", payment.bookingId, {
           status: "confirmed",
           paymentStatus: "paid",
           paymentMethod: "mpesa",
@@ -293,7 +288,7 @@ export const handleMpesaCallback = mutation({
         }
 
         // Auto-create driver earning record if schedule has a driver
-        const schedule = await ctx.db.get(booking.scheduleId);
+        const schedule = await ctx.db.get("schedules", booking.scheduleId);
         if (schedule?.driverId) {
           const existingEarning = await ctx.db
             .query("driverEarnings")
@@ -333,7 +328,7 @@ export const handleMpesaCallback = mutation({
 
       return { ok: true, status: "completed" };
     } else {
-      await ctx.db.patch(payment._id, {
+      await ctx.db.patch("payments", payment._id, {
         status: "failed",
         resultCode,
         resultDesc: args.resultDesc,
@@ -341,7 +336,7 @@ export const handleMpesaCallback = mutation({
         updatedAt: now,
       });
 
-      const booking = await ctx.db.get(payment.bookingId);
+      const booking = await ctx.db.get("bookings", payment.bookingId);
       await ctx.db.insert("walletTransactions", {
         userId: payment.userId,
         type: "failed",
@@ -373,7 +368,7 @@ export const handleMpesaCallback = mutation({
 
 export const getBookingForPayment = internalQuery({
   args: { bookingId: v.id("bookings") },
-  handler: async (ctx, args) => ctx.db.get(args.bookingId),
+  handler: async (ctx, args) => ctx.db.get("bookings", args.bookingId),
 });
 
 export const countPaymentAttempts = internalQuery({
@@ -390,7 +385,7 @@ export const countPaymentAttempts = internalQuery({
 export const markPaymentFailed = internalMutation({
   args: { paymentId: v.id("payments"), reason: v.string() },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.paymentId, {
+    await ctx.db.patch("payments", args.paymentId, {
       status: "failed",
       failureReason: args.reason,
       updatedAt: Date.now(),

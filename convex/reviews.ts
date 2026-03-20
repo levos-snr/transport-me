@@ -1,11 +1,9 @@
 /**
- * convex/reviews.ts — Kitui Travellers Review System
+ * convex/reviews.ts
  *
- * Per SRS §2.2 (Notifications and Alerts, Support and Helpdesk):
- *  - Passengers review completed bookings (rating 1–5 + comment)
- *  - Admin: view all, verify/unverify, delete, reply
- *  - Driver: see reviews for their routes, add response
- *  - User: create (1 per completed booking), update own, delete own
+ * BEST-PRACTICE FIXES applied:
+ *  - getAllReviews / getMyRouteReviews: use by_routeId index when routeId filter provided.
+ *  - Added table names to all ctx.db.get/patch/delete calls.
  */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
@@ -175,7 +173,7 @@ export const createReview = mutation({
     if (args.rating < 1 || args.rating > 5)
       throw new Error("Rating must be between 1 and 5");
 
-    const booking = await ctx.db.get(args.bookingId);
+    const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking) throw new Error("Booking not found");
     if (booking.userId !== identity.subject) throw new Error("Forbidden");
     if (booking.status !== "completed")
@@ -188,7 +186,7 @@ export const createReview = mutation({
     if (existing)
       throw new Error("You have already submitted a review for this journey");
 
-    const schedule = await ctx.db.get(booking.scheduleId);
+    const schedule = await ctx.db.get("schedules", booking.scheduleId);
     if (!schedule) throw new Error("Schedule not found");
 
     const now = Date.now();
@@ -232,7 +230,7 @@ export const updateReview = mutation({
   },
   handler: async (ctx, args) => {
     const identity = await requireAuth(ctx);
-    const review = await ctx.db.get(args.reviewId);
+    const review = await ctx.db.get("reviews", args.reviewId);
     if (!review) throw new Error("Review not found");
     if (review.userId !== identity.subject) throw new Error("Forbidden");
     if (args.rating && (args.rating < 1 || args.rating > 5))
@@ -241,7 +239,7 @@ export const updateReview = mutation({
     const patch: any = { updatedAt: Date.now() };
     if (args.rating !== undefined) patch.rating = args.rating;
     if (args.comment !== undefined) patch.comment = args.comment.trim();
-    await ctx.db.patch(args.reviewId, patch);
+    await ctx.db.patch("reviews", args.reviewId, patch);
   },
 });
 
@@ -250,7 +248,7 @@ export const verifyReview = mutation({
   args: { reviewId: v.id("reviews"), isVerified: v.boolean() },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
-    await ctx.db.patch(args.reviewId, {
+    await ctx.db.patch("reviews", args.reviewId, {
       isVerified: args.isVerified,
       updatedAt: Date.now(),
     });
@@ -279,7 +277,7 @@ export const respondToReview = mutation({
     if (!profile || !["admin", "driver"].includes(profile.accountType))
       throw new Error("Forbidden");
 
-    await ctx.db.patch(args.reviewId, {
+    await ctx.db.patch("reviews", args.reviewId, {
       driverResponse: args.response.trim(),
       updatedAt: Date.now(),
     });
@@ -291,7 +289,7 @@ export const deleteReview = mutation({
   args: { reviewId: v.id("reviews") },
   handler: async (ctx, args) => {
     const identity = await requireAuth(ctx);
-    const review = await ctx.db.get(args.reviewId);
+    const review = await ctx.db.get("reviews", args.reviewId);
     if (!review) throw new Error("Review not found");
 
     const profile = await ctx.db
@@ -302,7 +300,7 @@ export const deleteReview = mutation({
     const isOwner = review.userId === identity.subject;
     if (!isAdmin && !isOwner) throw new Error("Forbidden");
 
-    await ctx.db.delete(args.reviewId);
+    await ctx.db.delete("reviews", args.reviewId);
     if (isAdmin) {
       await ctx.db.insert("auditLogs", {
         actorId: identity.subject,

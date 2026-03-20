@@ -1,4 +1,16 @@
 /**
+ * convex/vehicles.ts
+ *
+ * BEST-PRACTICE FIXES applied:
+ *  1. getMyVehicle: uses new by_assignedDriverId index instead of collect+find.
+ *  2. assignDriver / assignVehicleToDriver: use by_assignedDriverId index to
+ *     clear previous assignments instead of collecting all vehicles.
+ *  3. deleteVehicle: uses new by_vehicleId index on schedules instead of
+ *     collecting all schedules and filtering in code.
+ *  4. Added table names to all ctx.db.get/patch/delete calls.
+ */
+
+/**
  * convex/vehicles.ts — Kitui Travellers Fleet / Vehicle Management
  *
  * FIX: getMyVehicle (and other driver-facing queries) now return null
@@ -92,14 +104,13 @@ export const getMyVehicle = query({
     // Admins don't have "their own" vehicle
     if (profile.accountType === "admin") return null;
 
-    // Find vehicle assigned to this driver
+    // Use by_assignedDriverId index (new in schema) — O(1) instead of collect+find
     const vehicle = await ctx.db
       .query("vehicles")
-      .withIndex("by_active", (q: any) => q.eq("isActive", true))
-      .collect()
-      .then((vs) => vs.find((v) => v.assignedDriverId === identity.subject) ?? null);
+      .withIndex("by_assignedDriverId", (q: any) => q.eq("assignedDriverId", identity.subject))
+      .first();
 
-    return vehicle;
+    return vehicle ?? null;
   },
 });
 
@@ -137,7 +148,7 @@ export const getVehicle = query({
     const auth = await getDriverOrAdminIdentity(ctx);
     if (!auth) return null;
 
-    const vehicle = await ctx.db.get(args.vehicleId);
+    const vehicle = await ctx.db.get("vehicles", args.vehicleId);
     if (!vehicle) return null;
 
     // Drivers can only see their own vehicle
@@ -260,7 +271,7 @@ export const updateVehicle = mutation({
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
 
-    const vehicle = await ctx.db.get(args.vehicleId);
+    const vehicle = await ctx.db.get("vehicles", args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
     const { vehicleId, ...updates } = args;
@@ -272,7 +283,7 @@ export const updateVehicle = mutation({
       patch.registrationNumber = (patch.registrationNumber as string).toUpperCase();
     }
 
-    await ctx.db.patch(vehicleId, { ...patch, updatedAt: Date.now() });
+    await ctx.db.patch("vehicles", vehicleId, { ...patch, updatedAt: Date.now() });
 
     await ctx.db.insert("auditLogs", {
       actorId:   identity.subject,
@@ -294,7 +305,7 @@ export const assignDriver = mutation({
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
 
-    const vehicle = await ctx.db.get(args.vehicleId);
+    const vehicle = await ctx.db.get("vehicles", args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
     const driverProfile = await ctx.db
@@ -304,16 +315,17 @@ export const assignDriver = mutation({
     if (!driverProfile || driverProfile.accountType !== "driver")
       throw new Error("User is not a driver");
 
-    // Unassign from any other vehicle this driver is on
+    // Use by_assignedDriverId index — avoids unbounded collect of all vehicles
     const otherVehicles = await ctx.db
       .query("vehicles")
-      .collect()
-      .then((vs) => vs.filter((v) => v.assignedDriverId === args.driverId && v._id !== args.vehicleId));
+      .withIndex("by_assignedDriverId", (q: any) => q.eq("assignedDriverId", args.driverId))
+      .collect();
     for (const v of otherVehicles) {
-      await ctx.db.patch(v._id, { assignedDriverId: undefined, updatedAt: Date.now() });
+      if (v._id !== args.vehicleId)
+        await ctx.db.patch("vehicles", v._id, { assignedDriverId: undefined, updatedAt: Date.now() });
     }
 
-    await ctx.db.patch(args.vehicleId, {
+    await ctx.db.patch("vehicles", args.vehicleId, {
       assignedDriverId: args.driverId,
       updatedAt: Date.now(),
     });
@@ -344,10 +356,10 @@ export const unassignDriver = mutation({
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
 
-    const vehicle = await ctx.db.get(args.vehicleId);
+    const vehicle = await ctx.db.get("vehicles", args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
-    await ctx.db.patch(args.vehicleId, {
+    await ctx.db.patch("vehicles", args.vehicleId, {
       assignedDriverId: undefined,
       updatedAt: Date.now(),
     });
@@ -368,10 +380,10 @@ export const toggleVehicleActive = mutation({
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
 
-    const vehicle = await ctx.db.get(args.vehicleId);
+    const vehicle = await ctx.db.get("vehicles", args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
-    await ctx.db.patch(args.vehicleId, {
+    await ctx.db.patch("vehicles", args.vehicleId, {
       isActive: args.isActive,
       updatedAt: Date.now(),
     });
@@ -392,25 +404,26 @@ export const deleteVehicle = mutation({
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
 
-    const vehicle = await ctx.db.get(args.vehicleId);
+    const vehicle = await ctx.db.get("vehicles", args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
-    // Check for active schedules using this vehicle
-    const activeSchedules = await ctx.db
+    // Use by_vehicleId index (new in schema) — avoids unbounded collect of all schedules
+    const activeSchedule = await ctx.db
       .query("schedules")
-      .collect()
-      .then((ss) =>
-        ss.filter(
-          (s) =>
-            s.vehicleId === args.vehicleId &&
-            ["scheduled", "boarding", "in_transit"].includes(s.status),
-        ),
-      );
-    if (activeSchedules.length > 0) {
+      .withIndex("by_vehicleId", (q: any) => q.eq("vehicleId", args.vehicleId))
+      .filter((q) =>
+        q.or(
+          q.eq(q.field("status"), "scheduled"),
+          q.eq(q.field("status"), "boarding"),
+          q.eq(q.field("status"), "in_transit"),
+        )
+      )
+      .first();
+    if (activeSchedule) {
       throw new Error("Cannot delete a vehicle with active schedules");
     }
 
-    await ctx.db.delete(args.vehicleId);
+    await ctx.db.delete("vehicles", args.vehicleId);
 
     await ctx.db.insert("auditLogs", {
       actorId:   identity.subject,
@@ -433,7 +446,7 @@ export const driverUpdateVehicle = mutation({
   handler: async (ctx, args) => {
     const { identity, profile } = await requireDriverOrAdmin(ctx);
 
-    const vehicle = await ctx.db.get(args.vehicleId);
+    const vehicle = await ctx.db.get("vehicles", args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
     // Driver can only update their own assigned vehicle
@@ -445,7 +458,7 @@ export const driverUpdateVehicle = mutation({
     }
 
     const { vehicleId, ...updates } = args;
-    await ctx.db.patch(vehicleId, { ...updates, updatedAt: Date.now() });
+    await ctx.db.patch("vehicles", vehicleId, { ...updates, updatedAt: Date.now() });
   },
 });
 // ── Missing exports called by admin/vehicles/page.tsx ─────────────
@@ -499,7 +512,7 @@ export const assignVehicleToDriver = mutation({
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
 
-    const vehicle = await ctx.db.get(args.vehicleId);
+    const vehicle = await ctx.db.get("vehicles", args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
     const driverProfile = await ctx.db
@@ -509,15 +522,17 @@ export const assignVehicleToDriver = mutation({
     if (!driverProfile || driverProfile.accountType !== "driver")
       throw new Error("User is not a driver");
 
-    // Unassign this driver from any other vehicle first
-    const others = await ctx.db.query("vehicles").collect();
+    // Use by_assignedDriverId index — avoids unbounded collect of all vehicles
+    const others = await ctx.db
+      .query("vehicles")
+      .withIndex("by_assignedDriverId", (q: any) => q.eq("assignedDriverId", args.driverId))
+      .collect();
     for (const v of others) {
-      if (v.assignedDriverId === args.driverId && v._id !== args.vehicleId) {
-        await ctx.db.patch(v._id, { assignedDriverId: undefined, updatedAt: Date.now() });
-      }
+      if (v._id !== args.vehicleId)
+        await ctx.db.patch("vehicles", v._id, { assignedDriverId: undefined, updatedAt: Date.now() });
     }
 
-    await ctx.db.patch(args.vehicleId, {
+    await ctx.db.patch("vehicles", args.vehicleId, {
       assignedDriverId: args.driverId,
       updatedAt:        Date.now(),
     });
@@ -551,10 +566,10 @@ export const unassignVehicle = mutation({
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
 
-    const vehicle = await ctx.db.get(args.vehicleId);
+    const vehicle = await ctx.db.get("vehicles", args.vehicleId);
     if (!vehicle) throw new Error("Vehicle not found");
 
-    await ctx.db.patch(args.vehicleId, {
+    await ctx.db.patch("vehicles", args.vehicleId, {
       assignedDriverId: undefined,
       updatedAt:        Date.now(),
     });

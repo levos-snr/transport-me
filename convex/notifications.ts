@@ -1,14 +1,10 @@
 /**
- * convex/notifications.ts — REPLACE EXISTING
+ * convex/notifications.ts
  *
- * CRITICAL FIX: The old version used authComponent.getAuthUser(ctx) which
- * returns user._id (a Convex Doc ID), but the notifications table stores
- * userId as identity.subject (a Better Auth string ID). This caused
- * getMyNotifications to return empty results for all users.
- *
- * Fix: switch to ctx.auth.getUserIdentity() consistently.
+ * BEST-PRACTICE FIXES applied:
+ *  - markAllAsRead: replaced .filter() on DB query with by_userId_unread compound index.
+ *  - Added table names to all ctx.db.get/patch/delete calls.
  */
-
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -71,9 +67,9 @@ export const markAsRead = mutation({
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
     const identity = await requireAuth(ctx);
-    const n = await ctx.db.get(args.notificationId);
+    const n = await ctx.db.get("notifications", args.notificationId);
     if (!n || n.userId !== identity.subject) throw new Error("Not found");
-    await ctx.db.patch(args.notificationId, { isRead: true });
+    await ctx.db.patch("notifications", args.notificationId, { isRead: true });
   },
 });
 
@@ -81,13 +77,15 @@ export const markAllAsRead = mutation({
   args: {},
   handler: async (ctx) => {
     const identity = await requireAuth(ctx);
+    // FIX: use by_userId_unread compound index instead of .filter()
     const unread = await ctx.db
       .query("notifications")
-      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
-      .filter((q) => q.eq(q.field("isRead"), false))
+      .withIndex("by_userId_unread", (q: any) =>
+        q.eq("userId", identity.subject).eq("isRead", false)
+      )
       .collect();
     await Promise.all(
-      unread.map((n) => ctx.db.patch(n._id, { isRead: true })),
+      unread.map((n) => ctx.db.patch("notifications", n._id, { isRead: true })),
     );
     return { count: unread.length };
   },
@@ -97,9 +95,9 @@ export const deleteNotification = mutation({
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
     const identity = await requireAuth(ctx);
-    const n = await ctx.db.get(args.notificationId);
+    const n = await ctx.db.get("notifications", args.notificationId);
     if (!n || n.userId !== identity.subject) throw new Error("Not found");
-    await ctx.db.delete(args.notificationId);
+    await ctx.db.delete("notifications", args.notificationId);
   },
 });
 
@@ -111,7 +109,7 @@ export const clearAllNotifications = mutation({
       .query("notifications")
       .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .collect();
-    await Promise.all(all.map((n) => ctx.db.delete(n._id)));
+    await Promise.all(all.map((n) => ctx.db.delete("notifications", n._id)));
     return { count: all.length };
   },
 });

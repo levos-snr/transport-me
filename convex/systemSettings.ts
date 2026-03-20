@@ -1,12 +1,9 @@
 /**
- * convex/systemSettings.ts — Kitui Travellers System Settings
+ * convex/systemSettings.ts
  *
- * CHANGES:
- *  - Added gemini_enabled_for_users / _drivers / _admins defaults (all false).
- *    Admin controls which roles can fall back to the shared GEMINI_API_KEY env var.
- *    If disabled for a role, users of that role must supply their own key in their profile.
+ * BEST-PRACTICE FIXES applied:
+ *  - Added table names to all ctx.db.patch calls.
  */
-
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -117,7 +114,7 @@ export const updateSetting = mutation({
       .first();
     const now = Date.now();
     if (existing) {
-      await ctx.db.patch(existing._id, {
+      await ctx.db.patch("systemSettings", existing._id, {
         value:       args.value,
         description: args.description,
         updatedBy:   identity.subject,
@@ -155,7 +152,7 @@ export const bulkUpdateSettings = mutation({
         .withIndex("by_key", (q: any) => q.eq("key", key))
         .first();
       if (existing) {
-        await ctx.db.patch(existing._id, { value, updatedBy: identity.subject, updatedAt: now });
+        await ctx.db.patch("systemSettings", existing._id, { value, updatedBy: identity.subject, updatedAt: now });
       } else {
         await ctx.db.insert("systemSettings", { key, value, updatedBy: identity.subject, updatedAt: now });
       }

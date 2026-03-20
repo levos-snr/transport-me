@@ -1,6 +1,10 @@
 /**
  * convex/agentSettings.ts
- * Public queries for the AI scheduler agent UI.
+ *
+ * BEST-PRACTICE FIX:
+ *  getLastAgentRun: replaced .collect() + JS sort with .order("desc").first()
+ *  so we read at most one row from the index instead of loading every AI
+ *  audit log entry and sorting in memory.
  */
 import { query } from "./_generated/server";
 
@@ -22,11 +26,12 @@ export const getLastAgentRun = query({
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
-    const logs = await ctx.db
+    // Use .order("desc").first() instead of .collect() + JS sort —
+    // reads one row instead of the entire auditLogs table for "ai_scheduler"
+    return ctx.db
       .query("auditLogs")
       .withIndex("by_actorId", (q) => q.eq("actorId", "ai_scheduler"))
-      .collect();
-    if (logs.length === 0) return null;
-    return logs.sort((a, b) => b.createdAt - a.createdAt)[0];
+      .order("desc")
+      .first();
   },
 });
