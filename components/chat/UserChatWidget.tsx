@@ -30,6 +30,73 @@ import {
 import { cn } from "@/lib/utils";
 import { PaymentModal } from "@/components/payment/PaymentModal";
 
+// ── Browser fingerprint ────────────────────────────────────────────
+// Computed once per browser session and cached in localStorage.
+// Used server-side to detect multi-account abuse of the shared Gemini key.
+// NOT used when the user has their own personal API key.
+
+const FP_STORAGE_KEY = "kt_device_fp";
+
+async function computeFingerprint(): Promise<string> {
+  const signals: string[] = [];
+
+  // Canvas fingerprint — highly device-specific
+  try {
+    const canvas = document.createElement("canvas");
+    const ctx2d  = canvas.getContext("2d");
+    if (ctx2d) {
+      canvas.width  = 240;
+      canvas.height = 60;
+      ctx2d.textBaseline = "top";
+      ctx2d.font         = "14px Arial";
+      ctx2d.fillStyle    = "#f97316";
+      ctx2d.fillText("Kitui Travellers 🚌 AI", 2, 2);
+      ctx2d.fillStyle = "#0ea5e9";
+      ctx2d.fillRect(0, 30, 80, 20);
+      signals.push(canvas.toDataURL().slice(-64));
+    }
+  } catch { /* privacy mode / sandboxed — skip */ }
+
+  // Screen
+  signals.push(`${screen.width}x${screen.height}x${screen.colorDepth}`);
+
+  // Timezone + language
+  signals.push(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  signals.push(navigator.language);
+
+  // Hardware
+  signals.push(String(navigator.hardwareConcurrency || 0));
+  signals.push(String((navigator as any).deviceMemory || 0));
+
+  // Platform family (OS, not full UA to stay semi-stable across browser updates)
+  const ua = navigator.userAgent;
+  const platform = ua.includes("Win") ? "win"
+    : ua.includes("Mac")     ? "mac"
+    : ua.includes("Linux")   ? "linux"
+    : ua.includes("Android") ? "android"
+    : ua.includes("iPhone") || ua.includes("iPad") ? "ios"
+    : "other";
+  signals.push(platform);
+
+  const text   = signals.join("|");
+  const buffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const hex    = Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, "0")).join("");
+  return hex.slice(0, 32); // 32-char fingerprint
+}
+
+async function getOrCreateFingerprint(): Promise<string | null> {
+  try {
+    const stored = localStorage.getItem(FP_STORAGE_KEY);
+    if (stored && stored.length === 32) return stored;
+    const fresh = await computeFingerprint();
+    if (fresh) localStorage.setItem(FP_STORAGE_KEY, fresh);
+    return fresh || null;
+  } catch {
+    return null; // privacy mode or localStorage blocked
+  }
+}
+
+
 // ── Types ──────────────────────────────────────────────────────────
 
 interface ChatMessage {
@@ -81,10 +148,17 @@ export function UserChatWidget() {
   const [isLoading,      setIsLoading]     = React.useState(false);
   const [pendingPayment, setPendingPayment] = React.useState<PendingPayment | null>(null);
   const [hasUnread,      setHasUnread]     = React.useState(false);
+  // Device fingerprint — computed once on mount, cached in localStorage
+  const [fingerprint,    setFingerprint]   = React.useState<string | null>(null);
 
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
   const inputRef       = React.useRef<HTMLTextAreaElement>(null);
   const chatAction     = useAction(api.schedulerAgent.userChatAgent);
+
+  // Compute fingerprint on first mount (async, non-blocking)
+  React.useEffect(() => {
+    getOrCreateFingerprint().then(setFingerprint).catch(() => {});
+  }, []);
 
   // Auto-scroll
   React.useEffect(() => {
@@ -131,7 +205,7 @@ export function UserChatWidget() {
       .map(m => ({ role: m.role === "assistant" ? "model" as const : "user" as const, content: m.content }));
 
     try {
-      const response = await chatAction({ message: text.trim(), history });
+      const response = await chatAction({ message: text.trim(), history, fingerprint: fingerprint ?? undefined });
       setMessages(prev => [
         ...prev.filter(m => m.id !== "loading"),
         {

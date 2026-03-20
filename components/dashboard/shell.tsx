@@ -2,12 +2,12 @@
 /**
  * components/dashboard/shell.tsx
  *
- * CHANGES from original:
- *  1. USER_NAV: Notifications removed — moved to header bell (right of "Book a Trip")
- *  2. DashboardTopBar (desktop lg+): "Book a Trip" button → Notification bell with badge
- *  3. Mobile header: compact "Book" button + notification bell on the right
- *  4. DRIVER_NAV / ADMIN_NAV: Notifications remains in sidebar with badge (unchanged)
- *  5. UserChatWidget mounted at shell root — persists across every user tab
+ * CHANGES:
+ *  1. Banned users see a full-screen BanWall — no sidebar, no content, no bypass.
+ *  2. USER_NAV: Notifications removed → header bell (right of "Book a Trip").
+ *  3. DashboardTopBar contained in max-w-4xl to align with page content.
+ *  4. Mobile header: compact "Book" + notification bell.
+ *  5. UserChatWidget mounted at shell root (renders for accountType="user" only).
  */
 
 import Link from "next/link";
@@ -16,7 +16,7 @@ import {
   Bus, LayoutDashboard, Map, Ticket, Bell, User, LogOut,
   Moon, Sun, Menu, X, Users, Settings, BarChart3, Car,
   Calendar, Star, Loader2, Wallet, Tag,
-  FileText, UserCheck, ClipboardList, Truck,
+  FileText, UserCheck, ClipboardList, Truck, AlertTriangle,
 } from "lucide-react";
 import React from "react";
 import { cn } from "@/lib/utils";
@@ -27,9 +27,6 @@ import { api } from "@/convex/_generated/api";
 import { toast } from "sonner";
 import { UserChatWidget } from "@/components/chat/UserChatWidget";
 
-// ── Nav definitions ───────────────────────────────────────────────
-// USER_NAV intentionally excludes Notifications — it lives in the header bell.
-
 const USER_NAV = [
   { href: "/user/dashboard",     icon: LayoutDashboard, label: "Dashboard"     },
   { href: "/user/routes",        icon: Map,             label: "Browse Routes" },
@@ -38,7 +35,6 @@ const USER_NAV = [
   { href: "/user/profile",       icon: User,            label: "Profile"       },
 ];
 
-// Drivers keep Notifications in sidebar with badge
 const DRIVER_NAV = [
   { href: "/driver/dashboard",     icon: LayoutDashboard, label: "Dashboard"     },
   { href: "/driver/schedule",      icon: Calendar,        label: "My Schedule"   },
@@ -70,9 +66,55 @@ type ProfileShape = {
   phone?: string;
   fullName?: string;
   isBanned?: boolean;
+  banReason?: string;
 } | null;
 
-// ── Sidebar notification badge — only for driver/admin links ──────
+// ── Full-screen ban wall ──────────────────────────────────────
+// Banned users see ONLY this — the shell renders nothing else.
+
+function BanWall({ banReason, onSignOut, signingOut }: {
+  banReason?: string;
+  onSignOut: () => void;
+  signingOut: boolean;
+}) {
+  return (
+    <div className="flex h-screen items-center justify-center bg-background px-6">
+      <div className="max-w-sm w-full space-y-6 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-destructive/10 border border-destructive/20 flex items-center justify-center mx-auto">
+          <AlertTriangle className="size-8 text-destructive" />
+        </div>
+        <div className="space-y-2">
+          <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+            Account Suspended
+          </h1>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Your account has been suspended. You cannot access the Kitui Travellers platform.
+          </p>
+          {banReason && (
+            <div className="mt-3 p-3 rounded-xl bg-destructive/5 border border-destructive/15 text-left">
+              <p className="text-xs text-muted-foreground mb-0.5">Reason</p>
+              <p className="text-sm font-medium text-foreground">{banReason}</p>
+            </div>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          To appeal, contact{" "}
+          <span className="text-primary">support@kuittravellers.co.ke</span>
+        </p>
+        <button
+          onClick={onSignOut}
+          disabled={signingOut}
+          className="flex items-center gap-2 mx-auto px-5 py-2.5 rounded-xl border border-border text-sm text-muted-foreground hover:text-destructive hover:border-destructive/30 transition-colors disabled:opacity-50"
+        >
+          {signingOut ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4" />}
+          Sign out
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Sidebar notification badge (driver/admin notification links) ──
 
 function SidebarNotificationBadge() {
   const { isAuthenticated } = useConvexAuth();
@@ -85,17 +127,15 @@ function SidebarNotificationBadge() {
   );
 }
 
-// ── Header notification bell (all account types) ──────────────────
+// ── Header notification bell ──────────────────────────────────
 
 function NotificationHeaderBell({ accountType }: { accountType?: "user" | "driver" | "admin" }) {
   const { isAuthenticated } = useConvexAuth();
   const count = useQuery(api.notifications.getUnreadCount, !isAuthenticated ? "skip" : {});
-
   const href =
     accountType === "driver" ? "/driver/notifications" :
     accountType === "admin"  ? "/admin/notifications"  :
     "/user/notifications";
-
   return (
     <Link
       href={href}
@@ -112,14 +152,11 @@ function NotificationHeaderBell({ accountType }: { accountType?: "user" | "drive
   );
 }
 
-// ── Desktop top bar ───────────────────────────────────────────────
-// "Book a Trip" (users only) → Notification bell
-// Sits above the main content on large screens.
+// ── Desktop top bar — contained in max-w-4xl ─────────────────
 
 function DashboardTopBar({ profile }: { profile: ProfileShape }) {
   if (!profile) return null;
   const isUser = profile.accountType === "user";
-
   return (
     <div className="hidden lg:flex h-14 border-b border-border bg-background/95 backdrop-blur-sm shrink-0">
       <div className="max-w-4xl w-full mx-auto px-5 lg:px-8 flex items-center justify-end gap-2.5">
@@ -138,29 +175,27 @@ function DashboardTopBar({ profile }: { profile: ProfileShape }) {
   );
 }
 
-// ── Sidebar ───────────────────────────────────────────────────────
+// ── Sidebar ───────────────────────────────────────────────────
 
 function SidebarInner({
   navItems, profile, onClose, onSignOut, signingOut, theme, onToggleTheme,
 }: {
-  navItems:      NavItem[];
-  profile:       ProfileShape;
-  onClose?:      () => void;
-  onSignOut:     () => void;
-  signingOut:    boolean;
-  theme:         string;
+  navItems: NavItem[];
+  profile: ProfileShape;
+  onClose?: () => void;
+  onSignOut: () => void;
+  signingOut: boolean;
+  theme: string;
   onToggleTheme: () => void;
 }) {
   const pathname = usePathname();
-
   const displayName = profile?.fullName ?? profile?.phone ?? null;
-  const displaySub  =
+  const displaySub =
     profile?.fullName && profile?.phone ? profile.phone :
     profile?.accountType ? `${profile.accountType} account` : "Account active";
 
   return (
     <aside className="flex flex-col h-full bg-sidebar border-r border-sidebar-border w-full">
-      {/* Logo */}
       <div className="flex items-center justify-between h-16 px-4 border-b border-sidebar-border shrink-0">
         <Link href="/" className="flex items-center gap-2.5" onClick={onClose}>
           <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center shadow-sm shadow-primary/30">
@@ -180,7 +215,6 @@ function SidebarInner({
         )}
       </div>
 
-      {/* Role badge */}
       {profile && (
         <div className="px-4 py-2.5 border-b border-sidebar-border shrink-0 flex items-center gap-2">
           <span className={cn(
@@ -191,20 +225,14 @@ function SidebarInner({
           )}>
             {profile.accountType}
           </span>
-          {profile.isBanned && (
-            <span className="text-[10px] text-destructive bg-destructive/10 px-2 py-0.5 rounded-lg">Suspended</span>
-          )}
         </div>
       )}
 
-      {/* Navigation */}
       <nav className="flex-1 px-2 py-3 overflow-y-auto space-y-0.5">
         {navItems.map(({ href, icon: Icon, label }) => {
           const active = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
-          // Sidebar badge only for driver/admin notification links
           const showBadge = href.includes("notifications") &&
             (profile?.accountType === "driver" || profile?.accountType === "admin");
-
           return (
             <Link
               key={href}
@@ -227,7 +255,6 @@ function SidebarInner({
         })}
       </nav>
 
-      {/* Footer */}
       <div className="p-3 border-t border-sidebar-border shrink-0 space-y-1.5">
         <button
           onClick={onToggleTheme}
@@ -236,7 +263,6 @@ function SidebarInner({
           {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
           {theme === "dark" ? "Light mode" : "Dark mode"}
         </button>
-
         <div className="rounded-xl border border-border p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
@@ -269,7 +295,7 @@ function SidebarInner({
   );
 }
 
-// ── Dashboard shell ────────────────────────────────────────────────
+// ── Dashboard shell ────────────────────────────────────────────
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { theme, setTheme } = useTheme();
@@ -295,11 +321,22 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || profile === undefined) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <Loader2 className="size-6 text-primary animate-spin" />
       </div>
+    );
+  }
+
+  // ── BANNED: full-screen wall, no content, no navigation ──────────────────
+  if (profile?.isBanned) {
+    return (
+      <BanWall
+        banReason={(profile as any).banReason}
+        onSignOut={handleSignOut}
+        signingOut={signingOut}
+      />
     );
   }
 
@@ -314,13 +351,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-
-      {/* Desktop sidebar */}
       <div className="hidden lg:flex lg:w-56 xl:w-60 shrink-0">
         <SidebarInner {...sidebarProps} />
       </div>
 
-      {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
@@ -330,54 +364,33 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Main content column */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-
-        {/* ── Desktop top bar: Book a Trip + notification bell ───── */}
         <DashboardTopBar profile={(profile ?? null) as ProfileShape} />
 
-        {/* ── Mobile header ───────────────────────────────────────── */}
         <div className="lg:hidden flex items-center gap-3 h-14 px-4 border-b border-border bg-background shrink-0">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="p-2 rounded-xl text-muted-foreground hover:bg-muted transition-colors"
-          >
+          <button onClick={() => setSidebarOpen(true)} className="p-2 rounded-xl text-muted-foreground hover:bg-muted transition-colors">
             <Menu className="size-5" />
           </button>
-
           <Link href="/" className="flex items-center gap-2">
             <Bus className="size-4 text-primary" />
             <span className="font-black text-sm text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
               Kitui <span className="text-primary">Travellers</span>
             </span>
           </Link>
-
-          {/* Right side: Book a Trip + Bell */}
           <div className="ml-auto flex items-center gap-1.5">
             {profile?.accountType === "user" && (
-              <Link
-                href="/user/routes"
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors"
-              >
-                <Bus className="size-3" />
-                Book
+              <Link href="/user/routes" className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors">
+                <Bus className="size-3" /> Book
               </Link>
             )}
             <NotificationHeaderBell accountType={profile?.accountType} />
           </div>
         </div>
 
-        {/* Page content */}
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
 
-      {/*
-        AI Chat Widget — only renders for accountType="user".
-        Guard lives inside the widget. z-[35] so it sits below the
-        mobile sidebar overlay (z-40) and payment modal (z-50).
-      */}
       <UserChatWidget />
-
     </div>
   );
 }

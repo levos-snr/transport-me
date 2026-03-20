@@ -75,6 +75,10 @@ export default defineSchema({
     driverRating: v.optional(v.number()),           // rolling average — NEW
     totalRatings: v.optional(v.number()),           // count — NEW
 
+    // Personal Gemini API key (stored server-side only, never returned to client)
+    // Used by AI chat agent: own key → default key (if admin-enabled) → no AI
+    geminiApiKey: v.optional(v.string()),
+
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -456,4 +460,36 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_scheduleId", ["scheduleId"])
     .index("by_status", ["status"]),
+
+  // ── Gemini Allowlist ──────────────────────────────────────────
+  // Admin grants specific users access to the shared GEMINI_API_KEY env var.
+  // Used when gemini_X_mode = "allowlist" for their role.
+  geminiAllowlist: defineTable({
+    userId:    v.string(),           // Convex identity subject
+    email:     v.optional(v.string()), // denormalised for admin UI display
+    fullName:  v.optional(v.string()),
+    accountType: v.union(v.literal("user"), v.literal("driver"), v.literal("admin")),
+    grantedBy: v.string(),           // admin userId
+    grantedAt: v.number(),
+    note:      v.optional(v.string()),
+  })
+    .index("by_userId",    ["userId"])
+    .index("by_accountType", ["accountType"]),
+
+  // ── Device Fingerprints ───────────────────────────────────────
+  // Maps a browser fingerprint → userId.
+  // Prevents one person from creating multiple accounts to abuse the
+  // shared Gemini key ("Cursor-style" device-level free tier).
+  // A fingerprint is blocked from the shared key if it is linked to
+  // MORE THAN ONE userId (multi-account detection).
+  deviceFingerprints: defineTable({
+    fingerprint: v.string(),         // 32-char hex hash of browser signals
+    userId:      v.string(),         // first userId that used this fingerprint
+    firstSeenAt: v.number(),
+    lastSeenAt:  v.number(),
+    blocked:     v.optional(v.boolean()), // admin can manually block a fingerprint
+    blockReason: v.optional(v.string()),
+  })
+    .index("by_fingerprint", ["fingerprint"])
+    .index("by_userId",      ["userId"]),
 });

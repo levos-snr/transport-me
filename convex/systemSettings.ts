@@ -1,17 +1,10 @@
 /**
  * convex/systemSettings.ts — Kitui Travellers System Settings
  *
- * FIX: getAllSettings query now uses soft auth (returns null during the
- *      token-resolving window instead of throwing "Not authenticated").
- *      Mutations still use hard requireAdmin — correct for writes.
- *
- * Admin-controlled configuration:
- *  - commission_rate: number (default 0.15 = 15%)
- *  - maintenance_mode: boolean
- *  - allow_new_registrations: boolean
- *  - booking_code_prefix: string (default "KT")
- *  - support_phone: string
- *  - support_email: string
+ * CHANGES:
+ *  - Added gemini_enabled_for_users / _drivers / _admins defaults (all false).
+ *    Admin controls which roles can fall back to the shared GEMINI_API_KEY env var.
+ *    If disabled for a role, users of that role must supply their own key in their profile.
  */
 
 import { mutation, query } from "./_generated/server";
@@ -28,14 +21,18 @@ const DEFAULTS: Record<string, any> = {
   max_passengers_per_booking: 8,
   cancellation_window_hours:  2,
   ai_scheduler_enabled:       false,
+
+  // ── Gemini API key access control ─────────────────────────────
+  // When true, users of that role may fall back to the shared GEMINI_API_KEY
+  // env var if they have not set their own personal key.
+  // Admin tip: keep all false until you move to a paid Gemini plan.
+  gemini_enabled_for_users:   false,
+  gemini_enabled_for_drivers: false,
+  gemini_enabled_for_admins:  false,
 };
 
 // ── Auth helpers ──────────────────────────────────────────────
 
-/**
- * Hard check for mutations — always throws on failure.
- * Mutations called without auth are always a bug, not a race.
- */
 async function requireAdmin(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) throw new Error("Not authenticated");
@@ -48,11 +45,6 @@ async function requireAdmin(ctx: any) {
   return { identity, profile };
 }
 
-/**
- * Soft check for queries — returns null instead of throwing.
- * Prevents the "Not authenticated" error that fires during the brief
- * window between page load and Convex token confirmation.
- */
 async function getAdminIdentity(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) return null;
@@ -69,10 +61,8 @@ async function getAdminIdentity(ctx: any) {
 export const getAllSettings = query({
   args: {},
   handler: async (ctx) => {
-    // Soft check — return null during auth race, page re-runs when token resolves
     const auth = await getAdminIdentity(ctx);
     if (!auth) return null;
-
     const stored = await ctx.db.query("systemSettings").collect();
     const map: Record<string, any> = { ...DEFAULTS };
     for (const s of stored) map[s.key] = s.value;
@@ -83,12 +73,31 @@ export const getAllSettings = query({
 export const getSetting = query({
   args: { key: v.string() },
   handler: async (ctx, args) => {
-    // Public — no auth needed, used by booking flow and middleware
     const row = await ctx.db
       .query("systemSettings")
       .withIndex("by_key", (q: any) => q.eq("key", args.key))
       .first();
     return row?.value ?? DEFAULTS[args.key] ?? null;
+  },
+});
+
+/**
+ * Public query: can a given accountType use the shared Gemini key?
+ * Called by the chat agent (via internalQuery) and by profile pages
+ * to show the user their access status.
+ */
+export const getGeminiAccessForRole = query({
+  args: { accountType: v.union(v.literal("user"), v.literal("driver"), v.literal("admin")) },
+  handler: async (ctx, args) => {
+    const settingKey = `gemini_enabled_for_${args.accountType}s` as
+      | "gemini_enabled_for_users"
+      | "gemini_enabled_for_drivers"
+      | "gemini_enabled_for_admins";
+    const row = await ctx.db
+      .query("systemSettings")
+      .withIndex("by_key", (q: any) => q.eq("key", settingKey))
+      .first();
+    return (row?.value as boolean) ?? DEFAULTS[settingKey] ?? false;
   },
 });
 
@@ -106,7 +115,6 @@ export const updateSetting = mutation({
       .query("systemSettings")
       .withIndex("by_key", (q: any) => q.eq("key", args.key))
       .first();
-
     const now = Date.now();
     if (existing) {
       await ctx.db.patch(existing._id, {
@@ -124,7 +132,6 @@ export const updateSetting = mutation({
         updatedAt:   now,
       });
     }
-
     await ctx.db.insert("auditLogs", {
       actorId:  identity.subject,
       action:   "setting_updated",
@@ -142,28 +149,17 @@ export const bulkUpdateSettings = mutation({
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
     const now = Date.now();
-
     for (const { key, value } of args.settings) {
       const existing = await ctx.db
         .query("systemSettings")
         .withIndex("by_key", (q: any) => q.eq("key", key))
         .first();
       if (existing) {
-        await ctx.db.patch(existing._id, {
-          value,
-          updatedBy: identity.subject,
-          updatedAt: now,
-        });
+        await ctx.db.patch(existing._id, { value, updatedBy: identity.subject, updatedAt: now });
       } else {
-        await ctx.db.insert("systemSettings", {
-          key,
-          value,
-          updatedBy: identity.subject,
-          updatedAt: now,
-        });
+        await ctx.db.insert("systemSettings", { key, value, updatedBy: identity.subject, updatedAt: now });
       }
     }
-
     await ctx.db.insert("auditLogs", {
       actorId:  identity.subject,
       action:   "settings_bulk_updated",

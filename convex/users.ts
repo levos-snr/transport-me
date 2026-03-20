@@ -355,3 +355,45 @@ export const updateUserPassword = mutation({
     });
   },
 });
+// ── Gemini API key management ─────────────────────────────────
+// The key is stored server-side only.
+// getMyGeminiKeyStatus returns a boolean so the UI can show
+// "key saved" without ever exposing the actual key to the client.
+
+/** Returns whether the current user has a personal Gemini API key stored. */
+export const getMyGeminiKeyStatus = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return { hasKey: false };
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
+      .first();
+    return { hasKey: !!(profile?.geminiApiKey?.trim()) };
+  },
+});
+
+/**
+ * Save or clear a personal Gemini API key.
+ * Pass key="" or key=undefined to remove the key.
+ * The key is never returned to the client — only hasKey (boolean) is exposed.
+ */
+export const setMyGeminiKey = mutation({
+  args: { key: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const profile = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
+      .first();
+    if (!profile) throw new Error("Profile not found");
+    const trimmed = args.key?.trim() || undefined;
+    await ctx.db.patch(profile._id, {
+      geminiApiKey: trimmed,
+      updatedAt:    Date.now(),
+    });
+    return { saved: !!trimmed };
+  },
+});

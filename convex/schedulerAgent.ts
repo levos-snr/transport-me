@@ -697,12 +697,23 @@ export const chatGetProfile=internalQuery({
   handler:async(ctx,args)=>{
     const p=await ctx.db.query("userProfiles").withIndex("by_userId",q=>q.eq("userId",args.userId)).first();
     if(!p)return null;
-    return{fullName:p.fullName??null,email:p.email??null,phone:p.phone??null,
-      accountType:p.accountType,totalTrips:p.totalTrips??null,isBanned:p.isBanned??false,banReason:p.banReason??null};
+    return{
+      fullName:p.fullName??null,email:p.email??null,phone:p.phone??null,
+      accountType:p.accountType,totalTrips:p.totalTrips??null,
+      isBanned:p.isBanned??false,banReason:p.banReason??null,
+      // Personal Gemini key — only accessible server-side via internalQuery
+      geminiApiKey:p.geminiApiKey??null,
+    };
   },
 });
 
-// ── Public chat action ─────────────────────────────────────────────
+/**
+ * Internal query: can users of `accountType` fall back to the shared
+ * GEMINI_API_KEY env var?  Reads the admin-controlled system setting.
+ */
+// chatGetGeminiAccess is now handled by convex/geminiAccess.ts
+// userChatAgent delegates to internal.geminiAccess.checkSharedKeyAccess
+
 
 /** Parse retry-after seconds that Gemini embeds in 429 error messages */
 function parseGeminiRetrySeconds(msg: string): number | null {
@@ -723,17 +734,104 @@ function formatRateLimitMessage(retrySeconds: number | null): string {
 }
 
 export const userChatAgent = action({
-  args: { message: v.string(), history: v.array(v.object({ role: v.union(v.literal("user"), v.literal("model")), content: v.string() })) },
+  args: {
+    message:     v.string(),
+    history:     v.array(v.object({ role: v.union(v.literal("user"), v.literal("model")), content: v.string() })),
+    fingerprint: v.optional(v.string()), // 32-char browser fingerprint for device-level abuse prevention
+  },
   handler: async (ctx, args): Promise<{ message: string; errorType?: string; action?: { type: "open_payment"; bookingId: string; bookingCode: string; amount: number } }> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
     const userId = identity.subject;
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return { message: "The AI assistant is not configured. Please use the dashboard to book trips or contact support.", errorType: "config" };
-
+    // ── 1. Load profile ──────────────────────────────────────────────────────
     const profile = await ctx.runQuery(internal.schedulerAgent.chatGetProfile, { userId });
-    if (profile?.isBanned) return { message: `Your account is currently suspended.\nReason: ${profile.banReason ?? "Contact support for details."}\nYou cannot make bookings while suspended.` };
+
+    // ── 2. Hard block for banned users ───────────────────────────────────────
+    if (profile?.isBanned) {
+      return {
+        message: `🚫 Your account has been suspended.\n\nReason: ${profile.banReason ?? "Violation of terms of service"}\n\nYou cannot use this service while suspended. Contact support if you believe this is an error.`,
+        errorType: "banned",
+      };
+    }
+
+    // ── 3. Resolve which Gemini API key to use ───────────────────────────────
+    //  Priority: own key → shared key (if admin allows + device check passes) → error
+    const ownKey = profile?.geminiApiKey?.trim() || null;
+    let apiKey: string | null = ownKey;
+    let usingOwnKey = !!ownKey;
+
+    if (!apiKey) {
+      // Check allowlist/mode and device fingerprint for the shared key
+      const access = await ctx.runQuery(internal.geminiAccess.checkSharedKeyAccess, {
+        userId,
+        accountType: (profile?.accountType ?? "user") as "user" | "driver" | "admin",
+        fingerprint: args.fingerprint,
+      });
+
+      if (access.allowed) {
+        apiKey = process.env.GEMINI_API_KEY?.trim() || null;
+        usingOwnKey = false;
+
+        // Register the device fingerprint so future multi-account attempts are caught
+        if (access.allowed && args.fingerprint && apiKey) {
+          await ctx.runMutation(internal.geminiAccess.registerDeviceFingerprint, {
+            fingerprint: args.fingerprint,
+            userId,
+          });
+        }
+      } else {
+        // Access denied — surface the right message based on reason
+        const reason = access.reason;
+        if (reason === "device_conflict") {
+          return {
+            message:
+              `🖥️ **Device already in use by another account**\n\n` +
+              `${access.message}\n\n` +
+              `This protection prevents the shared API key from being abused by creating multiple accounts on the same device.`,
+            errorType: "device_conflict",
+          };
+        }
+        if (reason === "device_blocked") {
+          return {
+            message: `🚫 **This device has been blocked**\n\n${access.message}`,
+            errorType: "device_blocked",
+          };
+        }
+        if (reason === "not_allowlisted") {
+          return {
+            message:
+              `🔒 **You are not on the AI access list**\n\n` +
+              `${access.message}\n\n` +
+              `You can get your own free Gemini API key at https://aistudio.google.com/apikey (free tier: 1,500 requests/day) and add it in your profile settings.`,
+            errorType: "not_allowlisted",
+          };
+        }
+        // "off" or unknown
+        const roleHint =
+          profile?.accountType === "admin"
+            ? "Go to **Settings → AI Chat Settings** to enable access or add your own key."
+            : profile?.accountType === "driver"
+            ? "Go to **My Profile → AI Settings** to add your own Gemini API key."
+            : "Go to **My Profile → AI Settings** to add your own Gemini API key.";
+        return {
+          message:
+            `🔑 The AI assistant is not available to you right now.\n\n` +
+            `The admin has not enabled shared AI access for your account type, and you haven't added your own key.\n\n` +
+            `**${roleHint}**\n\n` +
+            `You can get a free Gemini API key at https://aistudio.google.com — the free tier gives 1,500 requests/day.\n\n` +
+            `In the meantime, use the dashboard directly to browse routes and book trips.`,
+          errorType: "no_key",
+        };
+      }
+    }
+
+    if (!apiKey) {
+      return {
+        message: "❌ The shared Gemini API key is not configured on the server. Contact the admin.",
+        errorType: "config",
+      };
+    }
 
     try {
       const genAI = new GoogleGenerativeAI(apiKey);
@@ -780,15 +878,24 @@ export const userChatAgent = action({
 
       // 429 rate limit / quota exceeded
       if (lower.includes("429") || lower.includes("too many requests") || lower.includes("quota") || lower.includes("generaterequests")) {
-        return { message: formatRateLimitMessage(parseGeminiRetrySeconds(errMsg)), errorType: "rate_limit" };
+        const retrySeconds = parseGeminiRetrySeconds(errMsg);
+        const baseMsg = formatRateLimitMessage(retrySeconds);
+        // If using own key, tell them it's their key that's rate-limited
+        const suffix = usingOwnKey
+          ? "\n\nThis limit is on your personal API key. The free tier allows 1,500 requests/day on the new Gemini API — check https://aistudio.google.com/apikey for your usage."
+          : "\n\nThis is the shared API key. Contact the admin if this keeps happening.";
+        return { message: baseMsg + suffix, errorType: "rate_limit" };
+      }
+      // Invalid API key
+      if (lower.includes("api_key") || lower.includes("invalid key") || lower.includes("api key")) {
+        const hint = usingOwnKey
+          ? "Your personal Gemini API key appears to be invalid. Update it in your profile settings."
+          : "The shared Gemini API key is invalid. Contact the admin.";
+        return { message: `❌ API key error\n\n${hint}`, errorType: "invalid_key" };
       }
       // Network / timeout
       if (lower.includes("network") || lower.includes("timeout") || lower.includes("econnrefused") || lower.includes("fetch failed")) {
         return { message: "❌ Connection error — couldn't reach the AI service.\n\nCheck your internet connection and try again.", errorType: "network" };
-      }
-      // Bad API key
-      if (lower.includes("api_key") || lower.includes("invalid key") || lower.includes("api key")) {
-        return { message: "❌ AI assistant configuration error (invalid API key).\n\nContact support or use the dashboard to book trips.", errorType: "config" };
       }
       // Catch-all
       return { message: "❌ Something went wrong. Please try again in a moment.\n\nIf this keeps happening, use the dashboard directly to browse routes and book trips.", errorType: "unknown" };
