@@ -36,7 +36,8 @@ export default function AdminDashboard() {
     return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
   }
 
-  const pendingDrivers = (drivers ?? []).filter(d => !d.isVerifiedDriver && !d.isBanned);
+  // FIX: cast drivers to any[] so TypeScript doesn't complain about the 'd' parameter
+  const pendingDrivers = ((drivers ?? []) as any[]).filter((d: any) => !d.isVerifiedDriver && !d.isBanned);
   const pendingReviews = (reviews as any)?.pending ?? 0;
 
   return (
