@@ -58,7 +58,6 @@ const DRIVER_NAV: NavItem[] = [
   { href: "/driver/earnings",      icon: BarChart3,       label: "Earnings"      },
   { href: "/driver/vehicle",       icon: Car,             label: "My Vehicle"    },
   { href: "/driver/routes",        icon: Map,             label: "Routes"        },
-  { href: "/driver/notifications", icon: Bell,            label: "Notifications" },
   { href: "/driver/profile",       icon: User,            label: "Profile"       },
 ];
 
