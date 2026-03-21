@@ -1,8 +1,11 @@
 /**
  * convex/bookings.ts
  *
- * BEST-PRACTICE FIXES applied:
- *  - Added table names to all ctx.db.get/patch calls.
+ * CHANGES in this version:
+ *  - createBooking: notifies the schedule's driver when a new booking is made
+ *  - cancelBooking: notifies the driver when a passenger cancels from their schedule
+ *  - notifyAdmins call replaced with inline admin fan-out (no circular dependency)
+ *  - All ctx.db.get/patch calls include table names
  */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
@@ -11,7 +14,6 @@ import { v } from "convex/values";
 
 function generateBookingCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  // KT- prefix = Kitui Travellers
   let code = "KT-";
   for (let i = 0; i < 5; i++) {
     code += chars[Math.floor(Math.random() * chars.length)];
@@ -29,6 +31,36 @@ async function requireAdmin(ctx: any) {
   if (!profile || profile.accountType !== "admin")
     throw new Error("Forbidden: admin access required");
   return { identity, profile };
+}
+
+/** Notify all admin accounts — inline fan-out (avoids calling another mutation) */
+async function notifyAdmins(
+  ctx: any,
+  payload: {
+    type: string;
+    title: string;
+    message: string;
+    data?: Record<string, unknown>;
+  },
+) {
+  const admins = await ctx.db
+    .query("userProfiles")
+    .withIndex("by_accountType", (q: any) => q.eq("accountType", "admin"))
+    .collect();
+  const now = Date.now();
+  await Promise.all(
+    admins.map((a: any) =>
+      ctx.db.insert("notifications", {
+        userId:    a.userId,
+        type:      payload.type,
+        title:     payload.title,
+        message:   payload.message,
+        isRead:    false,
+        data:      payload.data,
+        createdAt: now,
+      }),
+    ),
+  );
 }
 
 // ── Queries ───────────────────────────────────────────────────
@@ -73,7 +105,6 @@ export const getBooking = query({
   },
 });
 
-/** Enriched booking with schedule + route data */
 export const getBookingDetail = query({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
@@ -111,7 +142,6 @@ export const getAllBookings = query({
   },
 });
 
-/** Driver: confirmed bookings for a specific schedule */
 export const getBookingsBySchedule = query({
   args: { scheduleId: v.id("schedules") },
   handler: async (ctx, args) => {
@@ -191,7 +221,6 @@ export const createBooking = mutation({
       await ctx.db.patch("promoCodes", promo._id, { usedCount: promo.usedCount + 1 });
     }
 
-    // KT- prefix = Kitui Travellers
     let bookingCode = "";
     let attempts = 0;
     do {
@@ -207,7 +236,7 @@ export const createBooking = mutation({
     const now = Date.now();
     const bookingId = await ctx.db.insert("bookings", {
       userId,
-      scheduleId: args.scheduleId,
+      scheduleId:     args.scheduleId,
       bookingCode,
       status:         "pending",
       passengers:     args.passengers,
@@ -225,20 +254,50 @@ export const createBooking = mutation({
       updatedAt:      now,
     });
 
+    // ── Notify passenger ────────────────────────────────────────
     await ctx.db.insert("notifications", {
       userId,
-      type:    "booking_confirmed",
-      title:   "Booking Created",
-      message: `Booking ${bookingCode} created. Complete M-Pesa payment to confirm your seat.`,
-      isRead:  false,
-      data:    { bookingId },
+      type:      "booking_confirmed",
+      title:     "Booking Created",
+      message:   `Booking ${bookingCode} created. Complete M-Pesa payment to confirm your seat.`,
+      isRead:    false,
+      data:      { bookingId },
       createdAt: now,
     });
 
-    // FIX B: return totalAmount (post-discount) so the booking page can set
-    // pendingAmount correctly before firing the STK Push. Without this, the
-    // page used route.basePrice * passengerCount (pre-discount), causing Daraja
-    // to receive the wrong amount when a promo code was applied → 400 error.
+    // ── Notify driver (NEW) ─────────────────────────────────────
+    if (schedule.driverId) {
+      const paxCount  = args.passengers.length;
+      const remaining = schedule.availableSeats - paxCount;
+      await ctx.db.insert("notifications", {
+        userId:    schedule.driverId,
+        type:      "booking_confirmed",
+        title:     `New Booking — ${route.name}`,
+        message:   `${paxCount} passenger${paxCount > 1 ? "s" : ""} booked for your ${schedule.departureTime} departure. ${remaining} seat${remaining !== 1 ? "s" : ""} remaining.`,
+        isRead:    false,
+        data:      {
+          bookingId,
+          bookingCode,
+          scheduleId: args.scheduleId,
+          passengerCount: paxCount,
+          seatsRemaining: remaining,
+        },
+        createdAt: now,
+      });
+    }
+
+    // ── Notify admins when schedule is nearly full (≤10% seats left) ──
+    const remaining = schedule.availableSeats - args.passengers.length;
+    const fillPct   = ((schedule.totalSeats - remaining) / schedule.totalSeats) * 100;
+    if (fillPct >= 90) {
+      await notifyAdmins(ctx, {
+        type:    "system",
+        title:   `Schedule Nearly Full — ${route.name}`,
+        message: `${route.name} ${schedule.departureTime} is ${Math.round(fillPct)}% full. Only ${remaining} seat${remaining !== 1 ? "s" : ""} left.`,
+        data:    { scheduleId: args.scheduleId, bookingId, fillPct },
+      });
+    }
+
     return { bookingId, bookingCode, totalAmount };
   },
 });
@@ -274,23 +333,40 @@ export const cancelBooking = mutation({
       updatedAt:    now,
     });
 
+    // ── Notify passenger ────────────────────────────────────────
     await ctx.db.insert("notifications", {
-      userId:  booking.userId,
-      type:    "booking_cancelled",
-      title:   "Booking Cancelled",
-      message: `Your booking ${booking.bookingCode} has been cancelled.`,
-      isRead:  false,
-      data:    { bookingId: args.bookingId },
+      userId:    booking.userId,
+      type:      "booking_cancelled",
+      title:     "Booking Cancelled",
+      message:   `Your booking ${booking.bookingCode} has been cancelled.`,
+      isRead:    false,
+      data:      { bookingId: args.bookingId },
       createdAt: now,
     });
 
-    // Send email (non-blocking — fire and forget)
-    // Requires RESEND_API_KEY env var + user email to be stored
-    // TODO: retrieve user email from better-auth and call email action
+    // ── Notify driver (NEW) ─────────────────────────────────────
+    if (schedule?.driverId) {
+      const paxCount  = booking.passengers.length;
+      const newAvail  = schedule.availableSeats + paxCount;
+      await ctx.db.insert("notifications", {
+        userId:    schedule.driverId,
+        type:      "booking_cancelled",
+        title:     `Cancellation — ${booking.bookingCode}`,
+        message:   `${paxCount} passenger${paxCount > 1 ? "s" : ""} cancelled from your ${schedule.departureTime} departure. ${newAvail} seat${newAvail !== 1 ? "s" : ""} now available.`,
+        isRead:    false,
+        data:      {
+          bookingId:      args.bookingId,
+          bookingCode:    booking.bookingCode,
+          scheduleId:     booking.scheduleId,
+          passengerCount: paxCount,
+          seatsAvailable: newAvail,
+        },
+        createdAt: now,
+      });
+    }
   },
 });
 
-/** Admin: mark a booking as completed */
 export const adminCompleteBooking = mutation({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
@@ -300,12 +376,12 @@ export const adminCompleteBooking = mutation({
     if (booking.status !== "confirmed") throw new Error("Only confirmed bookings can be completed");
     await ctx.db.patch("bookings", args.bookingId, { status: "completed", updatedAt: Date.now() });
     await ctx.db.insert("notifications", {
-      userId:  booking.userId,
-      type:    "trip_completed",
-      title:   "Trip Completed",
-      message: `Booking ${booking.bookingCode} marked complete. Rate your journey!`,
-      isRead:  false,
-      data:    { bookingId: args.bookingId },
+      userId:    booking.userId,
+      type:      "trip_completed",
+      title:     "Trip Completed",
+      message:   `Booking ${booking.bookingCode} marked complete. Rate your journey!`,
+      isRead:    false,
+      data:      { bookingId: args.bookingId },
       createdAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
@@ -318,7 +394,6 @@ export const adminCompleteBooking = mutation({
   },
 });
 
-/** Admin: bulk cancel bookings */
 export const bulkCancelBookings = mutation({
   args: {
     bookingIds: v.array(v.id("bookings")),
@@ -348,12 +423,12 @@ export const bulkCancelBookings = mutation({
       });
 
       await ctx.db.insert("notifications", {
-        userId:  booking.userId,
-        type:    "booking_cancelled",
-        title:   "Booking Cancelled by Admin",
-        message: `Your booking ${booking.bookingCode} was cancelled.${args.reason ? ` Reason: ${args.reason}` : ""}`,
-        isRead:  false,
-        data:    { bookingId },
+        userId:    booking.userId,
+        type:      "booking_cancelled",
+        title:     "Booking Cancelled by Admin",
+        message:   `Your booking ${booking.bookingCode} was cancelled.${args.reason ? ` Reason: ${args.reason}` : ""}`,
+        isRead:    false,
+        data:      { bookingId },
         createdAt: now,
       });
 
@@ -372,11 +447,10 @@ export const bulkCancelBookings = mutation({
   },
 });
 
-/** Driver: toggle passenger check-in on a booking */
 export const checkinPassenger = mutation({
   args: {
-    bookingId:  v.id("bookings"),
-    checkedIn:  v.boolean(),
+    bookingId: v.id("bookings"),
+    checkedIn: v.boolean(),
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
@@ -384,15 +458,14 @@ export const checkinPassenger = mutation({
 
     const profile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_userId", q => q.eq("userId", identity.subject))
+      .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
     if (!profile || !["admin", "driver"].includes(profile.accountType))
       throw new Error("Forbidden");
 
-    const booking  = await ctx.db.get("bookings", args.bookingId);
+    const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking) throw new Error("Booking not found");
 
-    // Drivers can only check in passengers on their own schedule
     if (profile.accountType === "driver") {
       const schedule = await ctx.db.get("schedules", booking.scheduleId);
       if (!schedule || schedule.driverId !== identity.subject)
