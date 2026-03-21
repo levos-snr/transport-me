@@ -1,26 +1,19 @@
 import Link from "next/link";
 import {
-  ArrowRight, Bus, MapPin, Clock, Shield, Star,
-  Zap, Users, ChevronRight, Wifi, Wind, Power,
+  ArrowRight, Clock, Shield, Star,
+  Zap, Users, ChevronRight, Wifi, Wind, Power, MapPin,
 } from "lucide-react";
 import { Navbar } from "@/components/landing/navbar";
 import Footer from "@/components/landing/footer";
-
+import { HeroSection } from "@/components/landing/hero";
 
 // ── Static data ───────────────────────────────────────────────
-
-const STATS = [
-  { value: "29+",   label: "Active Routes"    },
-  { value: "50K+",  label: "Passengers Moved" },
-  { value: "98%",   label: "On-Time Rate"     },
-  { value: "4.8★",  label: "Average Rating"   },
-];
 
 const FEATURES = [
   {
     icon: Zap,
     title: "Instant Booking",
-    desc: "Book your seat in under 60 seconds. Receive a unique booking code KT-XXXXX and QR ticket instantly.",
+    desc: "Book your seat in under 60 seconds. Get a unique KT-XXXXX code and QR ticket instantly.",
     color: "text-amber-400",
     bg: "bg-amber-400/10",
   },
@@ -113,9 +106,9 @@ const STEPS = [
 ];
 
 const AMENITY_ICONS: Record<string, React.ReactNode> = {
-  wifi:     <Wifi  className="size-3" />,
-  ac:       <Wind  className="size-3" />,
-  charging: <Power className="size-3" />,
+  wifi:     <Wifi  className="size-3 shrink-0" />,
+  ac:       <Wind  className="size-3 shrink-0" />,
+  charging: <Power className="size-3 shrink-0" />,
 };
 
 // ── Page ──────────────────────────────────────────────────────
@@ -123,193 +116,20 @@ const AMENITY_ICONS: Record<string, React.ReactNode> = {
 export default function LandingPage() {
   return (
     <div className="min-h-screen bg-background text-foreground overflow-x-hidden">
-      {/* Navbar already handles auth state via authClient.useSession() */}
       <Navbar />
 
       {/* ── HERO ─────────────────────────────────────────────── */}
-      <section className="relative min-h-screen flex items-center pt-16 overflow-hidden">
-        {/* Gradient orbs */}
-        <div className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-40 -left-40 w-96 h-96 rounded-full bg-primary/20 blur-3xl opacity-60 animate-float" />
-          <div
-            className="absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-blue-500/15 blur-3xl opacity-50 animate-float"
-            style={{ animationDelay: "1.5s" }}
-          />
-          <div
-            className="absolute bottom-0 left-1/3 w-72 h-72 rounded-full bg-primary/10 blur-3xl opacity-40 animate-float"
-            style={{ animationDelay: "3s" }}
-          />
-        </div>
-
-        {/* Grid overlay */}
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.03]"
-          style={{
-            backgroundImage:
-              "linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px)",
-            backgroundSize: "60px 60px",
-          }}
-        />
-
-        <div className="relative z-10 w-full max-w-7xl mx-auto px-6 lg:px-12 grid lg:grid-cols-2 gap-16 items-center py-20">
-          {/* Left */}
-          <div className="space-y-8">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-mono uppercase tracking-widest">
-              <span className="size-1.5 rounded-full bg-primary animate-pulse" />
-              Kitui &amp; Eastern Kenya Routes
-            </div>
-
-            <h1
-              className="text-5xl sm:text-6xl lg:text-7xl font-black leading-[0.95] tracking-tight"
-              style={{ fontFamily: "var(--font-syne)" }}
-            >
-              Your Journey,
-              <br />
-              <span className="text-primary">Our Priority</span>
-            </h1>
-
-            <p className="text-lg text-muted-foreground leading-relaxed max-w-md">
-              Book bus, matatu, and coach tickets across Kitui and Eastern Kenya
-              in seconds. Live seat availability, instant QR tickets, and M-Pesa payment.
-            </p>
-
-            <div className="flex flex-wrap gap-3">
-              <Link
-                href="/routes"
-                className="group inline-flex items-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all duration-200 hover:gap-3 shadow-lg shadow-primary/20"
-              >
-                Browse Routes
-                <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
-              </Link>
-              <Link
-                href="/auth/signup"
-                className="inline-flex items-center gap-2 px-6 py-3 border border-border rounded-xl text-sm font-medium hover:bg-muted transition-colors"
-              >
-                <Users className="size-4" />
-                Join Free
-              </Link>
-            </div>
-
-            {/* Stats */}
-            <div className="flex flex-wrap gap-6 pt-2">
-              {STATS.map((s) => (
-                <div key={s.label}>
-                  <p
-                    className="text-2xl font-black text-primary"
-                    style={{ fontFamily: "var(--font-syne)" }}
-                  >
-                    {s.value}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{s.label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Right – Route card mockup */}
-          <div className="hidden lg:flex items-center justify-center relative">
-            <svg className="absolute inset-0 w-full h-full opacity-20" viewBox="0 0 400 400">
-              <circle cx="80"  cy="200" r="8" fill="#F97316" />
-              <circle cx="320" cy="200" r="8" fill="#F97316" />
-              <path
-                d="M 88 200 Q 200 120 312 200"
-                stroke="#F97316" strokeWidth="2" fill="none"
-                strokeDasharray="300" strokeDashoffset="300"
-                className="animate-route-dash"
-              />
-              <circle cx="200" cy="148" r="5" fill="#3B82F6" />
-            </svg>
-
-            <div className="relative w-[340px]">
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-2xl">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs text-muted-foreground font-mono uppercase tracking-wider">
-                    Upcoming Trip
-                  </span>
-                  <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-full">
-                    Confirmed
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="text-center">
-                    <p className="text-lg font-bold">KTI</p>
-                    <p className="text-xs text-muted-foreground">Kitui</p>
-                  </div>
-                  <div className="flex-1 flex items-center gap-1">
-                    <div className="flex-1 h-px bg-border" />
-                    <Bus className="size-4 text-primary" />
-                    <div className="flex-1 h-px bg-border" />
-                  </div>
-                  <div className="text-center">
-                    <p className="text-lg font-bold">NBI</p>
-                    <p className="text-xs text-muted-foreground">Nairobi</p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-center border-t border-border pt-4">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Departs</p>
-                    <p className="text-sm font-semibold">06:00 AM</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Duration</p>
-                    <p className="text-sm font-semibold">3h 30m</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Seat</p>
-                    <p className="text-sm font-semibold text-primary">07B</p>
-                  </div>
-                </div>
-                <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
-                  {/* Updated to KT- prefix (Kitui Travellers) */}
-                  <div className="font-mono text-xs tracking-widest text-muted-foreground">
-                    KT-K9X2F
-                  </div>
-                  <div className="grid grid-cols-3 gap-0.5">
-                    {Array.from({ length: 9 }).map((_, i) => (
-                      <div key={i} className="size-2 bg-foreground/80 rounded-sm" />
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div
-                className="absolute -top-4 -right-4 bg-primary text-primary-foreground rounded-xl px-3 py-2 shadow-lg animate-float"
-                style={{ animationDelay: "0.8s" }}
-              >
-                <p className="text-xs font-bold">KES 700</p>
-                <p className="text-xs opacity-80">Bus · 1 seat</p>
-              </div>
-
-              <div
-                className="absolute -bottom-8 left-4 bg-card border border-border rounded-xl px-4 py-2.5 shadow-lg animate-float"
-                style={{ animationDelay: "2s" }}
-              >
-                <div className="flex items-center gap-2">
-                  <Star className="size-3.5 text-amber-400 fill-amber-400" />
-                  <span className="text-sm font-semibold">4.8</span>
-                  <span className="text-xs text-muted-foreground">· Kitui Express</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Scroll indicator */}
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 opacity-50">
-          <span className="text-xs text-muted-foreground font-mono">scroll</span>
-          <div className="w-px h-8 bg-gradient-to-b from-muted-foreground to-transparent" />
-        </div>
-      </section>
+      <HeroSection />
 
       {/* ── POPULAR ROUTES ───────────────────────────────────── */}
-      <section className="py-24 px-6 lg:px-12 max-w-7xl mx-auto">
-        <div className="flex items-end justify-between mb-12">
+      <section className="py-16 sm:py-20 lg:py-24 px-4 sm:px-6 lg:px-10 xl:px-12 max-w-7xl mx-auto">
+        <div className="flex items-end justify-between mb-8 sm:mb-10 lg:mb-12">
           <div>
-            <p className="text-xs text-primary font-mono uppercase tracking-widest mb-2">
+            <p className="text-[10px] sm:text-xs text-primary font-mono uppercase tracking-widest mb-1.5 sm:mb-2">
               Most Booked
             </p>
             <h2
-              className="text-3xl sm:text-4xl font-black"
+              className="text-2xl sm:text-3xl lg:text-4xl font-black"
               style={{ fontFamily: "var(--font-syne)" }}
             >
               Popular Routes
@@ -317,50 +137,51 @@ export default function LandingPage() {
           </div>
           <Link
             href="/routes"
-            className="hidden sm:flex items-center gap-1 text-sm text-primary hover:underline"
+            className="hidden sm:flex items-center gap-1 text-xs sm:text-sm text-primary hover:underline"
           >
-            View all routes <ChevronRight className="size-4" />
+            View all <ChevronRight className="size-3.5" />
           </Link>
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* 1 col → 2 col → 4 col */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {POPULAR_ROUTES.map((route) => (
             <Link
               key={route.id}
               href={`/routes?from=${encodeURIComponent(route.from)}&to=${encodeURIComponent(route.to)}`}
-              className="group relative rounded-2xl border border-border bg-card p-5 hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5 transition-all duration-200"
+              className="group relative rounded-2xl border border-border bg-card p-4 sm:p-5 hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5 transition-all duration-200 flex flex-col"
             >
-              <div className="flex items-start justify-between mb-4">
-                <div>
-                  <p className="text-xs text-muted-foreground font-mono mb-1">{route.type}</p>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm">{route.from}</span>
-                    <ArrowRight className="size-3 text-primary" />
-                    <span className="font-bold text-sm">{route.to}</span>
+              <div className="flex items-start justify-between mb-3 sm:mb-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] text-muted-foreground font-mono mb-1">{route.type}</p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-sm truncate">{route.from}</span>
+                    <ArrowRight className="size-3 text-primary shrink-0" />
+                    <span className="font-bold text-sm truncate">{route.to}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 text-xs">
+                <div className="flex items-center gap-1 text-xs ml-2 shrink-0">
                   <Star className="size-3 text-amber-400 fill-amber-400" />
                   {route.rating}
                 </div>
               </div>
 
-              <div className="space-y-2 mb-4">
+              <div className="space-y-1.5 sm:space-y-2 mb-3 sm:mb-4">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Clock className="size-3" />
+                  <Clock className="size-3 shrink-0" />
                   {route.duration}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Users className="size-3" />
+                  <Users className="size-3 shrink-0" />
                   {route.seats} seats available
                 </div>
               </div>
 
-              <div className="flex gap-1.5 mb-4 min-h-[22px]">
+              <div className="flex gap-1.5 mb-3 sm:mb-4 min-h-[20px] flex-wrap">
                 {route.amenities.map((a) => (
                   <span
                     key={a}
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground bg-muted rounded-lg px-1.5 py-0.5"
+                    className="inline-flex items-center gap-1 text-[10px] text-muted-foreground bg-muted rounded-lg px-1.5 py-0.5"
                   >
                     {AMENITY_ICONS[a]}
                     {a}
@@ -368,18 +189,18 @@ export default function LandingPage() {
                 ))}
               </div>
 
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between mt-auto">
                 <div>
-                  <span className="text-lg font-black text-primary">
+                  <span className="text-base sm:text-lg font-black text-primary">
                     KES {route.price.toLocaleString()}
                   </span>
-                  <span className="text-xs text-muted-foreground"> /seat</span>
+                  <span className="text-[10px] sm:text-xs text-muted-foreground"> /seat</span>
                 </div>
-                <ChevronRight className="size-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                <ChevronRight className="size-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
               </div>
 
               {route.seats <= 5 && (
-                <div className="absolute top-3 right-3 text-xs bg-amber-400/20 text-amber-400 px-2 py-0.5 rounded-full">
+                <div className="absolute top-3 right-3 text-[10px] bg-amber-400/20 text-amber-400 px-2 py-0.5 rounded-full">
                   Only {route.seats} left
                 </div>
               )}
@@ -387,7 +208,7 @@ export default function LandingPage() {
           ))}
         </div>
 
-        <div className="sm:hidden mt-6 text-center">
+        <div className="sm:hidden mt-5 text-center">
           <Link href="/routes" className="text-sm text-primary hover:underline">
             View all routes →
           </Link>
@@ -395,34 +216,48 @@ export default function LandingPage() {
       </section>
 
       {/* ── HOW IT WORKS ─────────────────────────────────────── */}
-      <section className="py-24 bg-muted/30 border-y border-border">
-        <div className="max-w-7xl mx-auto px-6 lg:px-12">
-          <div className="text-center mb-16">
-            <p className="text-xs text-primary font-mono uppercase tracking-widest mb-2">
+      <section className="py-16 sm:py-20 lg:py-24 bg-muted/30 border-y border-border">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12">
+          <div className="text-center mb-10 sm:mb-12 lg:mb-16">
+            <p className="text-[10px] sm:text-xs text-primary font-mono uppercase tracking-widest mb-2">
               Simple Process
             </p>
             <h2
-              className="text-3xl sm:text-4xl font-black"
+              className="text-2xl sm:text-3xl lg:text-4xl font-black"
               style={{ fontFamily: "var(--font-syne)" }}
             >
               Travel in 3 Steps
             </h2>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8 relative">
-            <div className="hidden md:block absolute top-8 left-[16.67%] right-[16.67%] h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
-            {STEPS.map((step) => (
-              <div key={step.step} className="relative text-center">
-                <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 mb-6 relative z-10">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 relative">
+            {/* Connector line — tablet+ only */}
+            <div className="hidden sm:block absolute top-8 left-[16.67%] right-[16.67%] h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
+
+            {STEPS.map((step, i) => (
+              <div
+                key={step.step}
+                className="relative flex sm:flex-col items-start sm:items-center gap-4 sm:gap-0 sm:text-center"
+              >
+                {/* Step number */}
+                <div className="inline-flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 lg:w-16 lg:h-16 rounded-2xl bg-primary/10 border border-primary/20 mb-0 sm:mb-5 relative z-10 shrink-0">
                   <span
-                    className="text-2xl font-black text-primary"
+                    className="text-lg sm:text-xl lg:text-2xl font-black text-primary"
                     style={{ fontFamily: "var(--font-syne)" }}
                   >
                     {step.step}
                   </span>
                 </div>
-                <h3 className="font-bold text-lg mb-3">{step.title}</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">{step.desc}</p>
+
+                {/* Vertical connector for mobile */}
+                {i < STEPS.length - 1 && (
+                  <div className="sm:hidden absolute left-6 top-14 bottom-0 w-px bg-gradient-to-b from-primary/30 to-transparent h-full" />
+                )}
+
+                <div>
+                  <h3 className="font-bold text-base sm:text-lg mb-1.5 sm:mb-2 sm:mb-3">{step.title}</h3>
+                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">{step.desc}</p>
+                </div>
               </div>
             ))}
           </div>
@@ -430,65 +265,67 @@ export default function LandingPage() {
       </section>
 
       {/* ── FEATURES ─────────────────────────────────────────── */}
-      <section className="py-24 px-6 lg:px-12 max-w-7xl mx-auto">
-        <div className="text-center mb-16">
-          <p className="text-xs text-primary font-mono uppercase tracking-widest mb-2">
+      <section className="py-16 sm:py-20 lg:py-24 px-4 sm:px-6 lg:px-10 xl:px-12 max-w-7xl mx-auto">
+        <div className="text-center mb-10 sm:mb-12 lg:mb-16">
+          <p className="text-[10px] sm:text-xs text-primary font-mono uppercase tracking-widest mb-2">
             Why Kitui Travellers
           </p>
           <h2
-            className="text-3xl sm:text-4xl font-black"
+            className="text-2xl sm:text-3xl lg:text-4xl font-black"
             style={{ fontFamily: "var(--font-syne)" }}
           >
             Built for Kenyan Travellers
           </h2>
         </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+
+        {/* 1 → 2 → 4 columns */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 lg:gap-6">
           {FEATURES.map(({ icon: Icon, title, desc, color, bg }) => (
             <div
               key={title}
-              className="rounded-2xl border border-border bg-card p-6 hover:border-primary/30 transition-colors"
+              className="rounded-2xl border border-border bg-card p-5 sm:p-6 hover:border-primary/30 transition-colors"
             >
-              <div className={`inline-flex items-center justify-center w-10 h-10 rounded-xl ${bg} mb-4`}>
-                <Icon className={`size-5 ${color}`} />
+              <div className={`inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${bg} mb-3 sm:mb-4`}>
+                <Icon className={`size-4 sm:size-5 ${color}`} />
               </div>
-              <h3 className="font-semibold mb-2 text-foreground">{title}</h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">{desc}</p>
+              <h3 className="font-semibold text-sm sm:text-base mb-1.5 sm:mb-2 text-foreground">{title}</h3>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">{desc}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* ── CTA ──────────────────────────────────────────────── */}
-      <section className="py-24 px-6 lg:px-12">
-        <div className="max-w-4xl mx-auto text-center relative">
+      <section className="py-16 sm:py-20 lg:py-24 px-4 sm:px-6 lg:px-10 xl:px-12">
+        <div className="max-w-3xl lg:max-w-4xl mx-auto text-center relative">
           <div className="absolute inset-0 bg-primary/5 blur-3xl rounded-full" />
-          <div className="relative border border-primary/20 rounded-2xl p-12 bg-card">
-            <p className="text-xs text-primary font-mono uppercase tracking-widest mb-4">
+          <div className="relative border border-primary/20 rounded-2xl p-8 sm:p-10 lg:p-12 bg-card">
+            <p className="text-[10px] sm:text-xs text-primary font-mono uppercase tracking-widest mb-3 sm:mb-4">
               Get Started Today
             </p>
             <h2
-              className="text-3xl sm:text-5xl font-black mb-6"
+              className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mb-4 sm:mb-5 lg:mb-6 leading-tight"
               style={{ fontFamily: "var(--font-syne)" }}
             >
               Ready to Travel
               <br />
               <span className="text-primary">Smarter?</span>
             </h2>
-            <p className="text-muted-foreground max-w-md mx-auto mb-8">
+            <p className="text-sm sm:text-base text-muted-foreground max-w-sm sm:max-w-md mx-auto mb-6 sm:mb-8 leading-relaxed">
               Join thousands of Kenyan travellers who book with Kitui Travellers.
               Free to sign up — no hidden fees.
             </p>
-            <div className="flex flex-wrap justify-center gap-3">
+            <div className="flex flex-col sm:flex-row flex-wrap justify-center gap-2.5 sm:gap-3">
               <Link
                 href="/auth/signup"
-                className="group inline-flex items-center gap-2 px-8 py-3.5 bg-primary text-primary-foreground rounded-xl font-semibold hover:bg-primary/90 transition-all duration-200 shadow-lg shadow-primary/20"
+                className="group inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3 sm:py-3.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all duration-200 shadow-lg shadow-primary/20"
               >
                 Create Free Account
-                <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+                <ArrowRight className="size-4 transition-transform group-hover:translate-x-1 shrink-0" />
               </Link>
               <Link
                 href="/routes"
-                className="inline-flex items-center gap-2 px-8 py-3.5 border border-border rounded-xl font-medium text-sm hover:bg-muted transition-colors"
+                className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3 sm:py-3.5 border border-border rounded-xl font-medium text-sm hover:bg-muted transition-colors"
               >
                 Browse Routes
               </Link>
@@ -498,7 +335,7 @@ export default function LandingPage() {
       </section>
 
       {/* ── FOOTER ───────────────────────────────────────────── */}
-     <Footer />
+      <Footer />
     </div>
   );
 }
