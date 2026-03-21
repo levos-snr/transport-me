@@ -22,10 +22,9 @@ export function useProfile() {
   );
 
   const user =
-    (profileData as ({ user?: typeof session.user } & Record<string, unknown>) | null)
-      ?.user ??
-    session?.user ??
-    null;
+  	(profileData as Record<string, unknown> | null)?.user ??
+  	session?.user ??
+  	null;
 
   return {
     profile: profileData ?? null,

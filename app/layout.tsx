@@ -16,7 +16,7 @@ const syne = Syne({
   variable: "--font-syne",
   weight:   ["400", "500", "600", "700", "800"],
   display:  "swap",
-  preload:  true,
+  preload:  false,   // ← prevents build-time network fetch to Google Fonts
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -24,7 +24,7 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-mono",
   weight:   ["300", "400", "500", "600", "700"],
   display:  "swap",
-  preload:  true,
+  preload:  false,   // ← prevents build-time network fetch to Google Fonts
 });
 
 export const viewport: Viewport = {

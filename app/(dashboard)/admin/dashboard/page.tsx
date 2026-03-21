@@ -32,7 +32,7 @@ export default function AdminDashboard() {
     if (profile && profile.accountType !== "admin") router.replace("/dashboard");
   }, [profile, router]);
 
-  if (!profile || stats === undefined) {
+  if (!profile || stats == null) {
     return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
   }
 

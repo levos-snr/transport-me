@@ -1,24 +1,12 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: next.config.ts   (project root — same level as package.json)
-// REPLACES:  existing next.config.ts
-//
-// FIXES:
-//   1. Removed `eslint` key — no longer valid in next.config.ts (Next.js 16)
-//      ESLint config belongs in .eslintrc.json / eslint.config.mjs
-//   2. Removed /_next/static Cache-Control header override — Next.js sets
-//      immutable headers on static assets automatically; overriding it breaks
-//      Turbopack's dev-mode incremental rebuilds
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-  // ── PPR / Cache Components ───────────────────────────────────────────────
-  // Enables 'use cache' directive + Partial Prerendering.
-  // NOTE: Route segment configs (export const dynamic / runtime) are NOT
-  // compatible with cacheComponents. Remove them from any route file.
-  cacheComponents: true,
+// ROOT CAUSE OF INFINITE LOADING:
+// The previous config had this on /sw.js:
+//   Content-Security-Policy: "default-src 'self'; script-src 'self'"
+// This blocked eval(), which Turbopack/Webpack use for HMR + source maps.
+// That stalled the better-auth session init → infinite "Loading your dashboard…" spinner.
 
+const nextConfig: NextConfig = {
   // ── TypeScript ────────────────────────────────────────────────────────────
   typescript: {
     ignoreBuildErrors: false,
@@ -72,9 +60,6 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
         ],
       },
-      // ⚠️  DO NOT add /_next/static Cache-Control here.
-      //     Next.js manages immutable caching for static assets automatically.
-      //     Overriding it breaks Turbopack's incremental rebuilds in dev mode.
       {
         source: "/api/:path*",
         headers: [

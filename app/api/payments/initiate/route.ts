@@ -1,7 +1,7 @@
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // FILE PATH: app/api/payments/initiate/route.ts
-// REPLACES:  existing app/api/payments/initiate/route.ts
-// RUNTIME:   Node.js — pesafy uses node:crypto for password encryption
+// FIX:       Normalize phone to 254XXXXXXXXX before validation so that
+//            both "0706..." and "254706..." formats are accepted.
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 import { NextRequest, NextResponse } from "next/server";
@@ -19,6 +19,39 @@ interface InitiateBody {
   bookingCode: string;
 }
 
+/**
+ * Normalize any Kenyan phone number to the 254XXXXXXXXX format Daraja requires.
+ * Handles:
+ *   "0706 123 456"   → "254706123456"
+ *   "07061234567"    → "254706123456"  (strips extra digit if 11-digit local)
+ *   "254706123456"   → "254706123456"
+ *   "+254706123456"  → "254706123456"
+ *   "706123456"      → "254706123456"  (9-digit without leading 0)
+ */
+function toApiPhone(raw: string): string {
+  // Strip everything except digits
+  const d = raw.replace(/\D/g, "");
+
+  if (d.startsWith("254") && d.length === 12) return d;          // already 254XXXXXXXXX
+  if (d.startsWith("0")   && d.length === 10) return "254" + d.slice(1);  // 07XXXXXXXX → 2547XXXXXXXX
+  if (d.length === 9)                          return "254" + d;  // 7XXXXXXXX  → 2547XXXXXXXX
+  return d; // return as-is; validation below will catch anything else
+}
+
+/**
+ * Accept all valid Kenyan mobile numbers from any operator:
+ *   Safaricom : 2547[0-9]XXXXXXX
+ *   Airtel    : 2541[0-9]XXXXXXX
+ *   Telkom    : 2577[0-9]XXXXXXX
+ *
+ * Note: M-Pesa STK Push only works on Safaricom lines.
+ * We keep the validation broad and let Daraja return a meaningful error
+ * for non-Safaricom numbers rather than blocking at our layer.
+ */
+function isValidKenyanPhone(normalized: string): boolean {
+  return /^254(7|1)\d{8}$/.test(normalized);
+}
+
 export async function POST(request: NextRequest) {
   // ── Parse ─────────────────────────────────────────────────────────────────
   let body: InitiateBody;
@@ -28,10 +61,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const { paymentId, phoneNumber, amount, bookingCode } = body;
+  const { paymentId, phoneNumber: rawPhone, amount, bookingCode } = body;
 
-  // ── Validate inputs (saves Daraja API quota on bad requests) ──────────────
-  if (!paymentId || !phoneNumber || !amount || !bookingCode) {
+  // ── Validate required fields ───────────────────────────────────────────────
+  if (!paymentId || !rawPhone || !amount || !bookingCode) {
     return NextResponse.json(
       { success: false, error: "Missing required fields: paymentId, phoneNumber, amount, bookingCode" },
       { status: 400 },
@@ -40,10 +73,16 @@ export async function POST(request: NextRequest) {
   if (typeof amount !== "number" || amount <= 0 || !isFinite(amount)) {
     return NextResponse.json({ success: false, error: "Invalid amount" }, { status: 400 });
   }
-  // Enforce Safaricom 2547XXXXXXXX format
-  if (!/^2547\d{8}$/.test(phoneNumber)) {
+
+  // ── Normalize + validate phone ─────────────────────────────────────────────
+  const phoneNumber = toApiPhone(rawPhone);
+
+  if (!isValidKenyanPhone(phoneNumber)) {
     return NextResponse.json(
-      { success: false, error: "Invalid phone number — expected format 2547XXXXXXXX" },
+      {
+        success: false,
+        error: `Invalid phone number "${rawPhone}". Use format: 0712 345 678 or 254712345678`,
+      },
       { status: 400 },
     );
   }
@@ -87,11 +126,17 @@ export async function POST(request: NextRequest) {
     // Daraja hard limits: accountReference ≤ 12 chars, transactionDesc ≤ 13 chars
     const accountReference = bookingCode.replace(/-/g, "").slice(0, 12);
 
-    console.log("[payments/initiate] Firing STK Push:", { amount, phoneNumber, accountReference, environment });
+    console.log("[payments/initiate] Firing STK Push:", {
+      amount,
+      phoneNumber,   // normalized 254XXXXXXXXX
+      rawPhone,      // original for debugging
+      accountReference,
+      environment,
+    });
 
     const response = await mpesa.stkPush({
       amount,
-      phoneNumber,
+      phoneNumber,   // always 254XXXXXXXXX here
       callbackUrl,
       accountReference,
       transactionDesc: "KituiTravellers",

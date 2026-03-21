@@ -158,7 +158,7 @@ export default function AdminPromosPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>Promo Codes</h1>
-          <p className="text-sm text-muted-foreground">{promos ? `${promos.length} codes` : "Loading…"}</p>
+          <p className="text-sm text-muted-foreground">{promos ? `${(promos as any[]).length} codes` : "Loading…"}</p>
         </div>
         <button onClick={() => setShowAdd(true)}
           className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors shadow-sm shadow-primary/20">
@@ -180,7 +180,8 @@ export default function AdminPromosPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {(promos ?? []).map((p) => {
+                {/* FIX: cast promos to any[] so TypeScript doesn't complain about the 'p' parameter */}
+                {((promos ?? []) as any[]).map((p: any) => {
                   const expired    = p.expiresAt && p.expiresAt < Date.now();
                   const exhausted  = p.maxUses && p.usedCount >= p.maxUses;
                   const isPend     = pending === p._id;
@@ -234,7 +235,7 @@ export default function AdminPromosPage() {
                 })}
               </tbody>
             </table>
-            {(promos ?? []).length === 0 && (
+            {((promos ?? []) as any[]).length === 0 && (
               <div className="text-center py-12">
                 <Tag className="size-7 text-muted-foreground mx-auto mb-2 opacity-40" />
                 <p className="text-sm text-muted-foreground">No promo codes yet. Create one to offer discounts to passengers.</p>

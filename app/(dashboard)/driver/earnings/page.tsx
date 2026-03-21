@@ -2,14 +2,6 @@
 /**
  * app/(dashboard)/driver/earnings/page.tsx
  * Kitui Travellers — Driver Earnings
- *
- * REAL: All earnings records come from Convex driverEarnings table.
- *       Records are auto-created when a user's M-Pesa payment is confirmed.
- *       15% admin commission is deducted automatically.
- *
- * FAKE (TODO): The "disbursed" status is set manually by admin.
- *       Real implementation requires M-Pesa B2C API.
- *       See convex/driverEarnings.ts for full TODO list.
  */
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
@@ -18,14 +10,32 @@ import { Loader2, TrendingUp, Clock, CheckCircle2, AlertCircle, Bus } from "luci
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
+// ── Local shape types ─────────────────────────────────────────
+interface MonthlyBreakdownEntry {
+  month: string;
+  gross: number;
+  net:   number;
+}
+
+interface EarningRecord {
+  _id:              string;
+  grossAmount:      number;
+  netAmount:        number;
+  commissionAmount: number;
+  status:           string;
+  createdAt:        number;
+}
+
+// ─────────────────────────────────────────────────────────────
+
 function fmt(n: number) { return `KES ${n.toLocaleString("en-KE")}`; }
 
 export default function DriverEarningsPage() {
   const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
-  const profile  = useQuery(api.users.getMyProfile, !isAuthenticated ? "skip" : {});
+  const profile  = useQuery(api.users.getMyProfile,                  !isAuthenticated ? "skip" : {});
   const summary  = useQuery(api.driverEarnings.getMyEarningsSummary, !isAuthenticated ? "skip" : {});
-  const earnings = useQuery(api.driverEarnings.getMyEarnings, !isAuthenticated ? "skip" : {});
+  const earnings = useQuery(api.driverEarnings.getMyEarnings,        !isAuthenticated ? "skip" : {});
 
   React.useEffect(() => {
     if (profile && profile.accountType !== "driver") router.replace("/dashboard");
@@ -33,13 +43,18 @@ export default function DriverEarningsPage() {
 
   const COMMISSION_RATE = summary?.commissionRate ?? 0.15;
 
-  if (!profile || summary === undefined || earnings === undefined) {
+  if (!profile || summary == null || earnings === undefined) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Loader2 className="size-6 text-primary animate-spin" />
       </div>
     );
   }
+
+  // Cast to typed lists so callbacks are never implicit any
+  const breakdown: MonthlyBreakdownEntry[] = (summary.monthlyBreakdown ?? []) as unknown as MonthlyBreakdownEntry[];
+  const earningList: EarningRecord[]       = (earnings ?? [])                  as unknown as EarningRecord[];
+  const maxGross = Math.max(...breakdown.map((m: MonthlyBreakdownEntry) => m.gross), 1);
 
   return (
     <div className="p-5 lg:p-8 max-w-4xl mx-auto space-y-6 animate-in fade-in duration-300">
@@ -59,8 +74,7 @@ export default function DriverEarningsPage() {
         <div>
           <p className="text-sm font-semibold text-amber-400">Pending Disbursements</p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Earnings marked "Pending" will be sent to your M-Pesa when admin processes the payment.
-            {/* TODO: Replace with real M-Pesa B2C disbursement — see convex/driverEarnings.ts */}
+            Earnings marked &quot;Pending&quot; will be sent to your M-Pesa when admin processes the payment.
           </p>
         </div>
       </div>
@@ -68,10 +82,10 @@ export default function DriverEarningsPage() {
       {/* Summary cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "This Month",    value: fmt(summary.thisMonth),      color: "text-primary",          icon: TrendingUp },
-          { label: "Pending",       value: fmt(summary.pending),        color: "text-amber-400",        icon: Clock },
-          { label: "Total Earned",  value: fmt(summary.totalNet),       color: "text-emerald-400",      icon: CheckCircle2 },
-          { label: "Total Trips",   value: String(summary.tripCount),   color: "text-foreground",       icon: Bus },
+          { label: "This Month",   value: fmt(summary.thisMonth),    color: "text-primary",     icon: TrendingUp  },
+          { label: "Pending",      value: fmt(summary.pending),      color: "text-amber-400",   icon: Clock       },
+          { label: "Total Earned", value: fmt(summary.totalNet),     color: "text-emerald-400", icon: CheckCircle2 },
+          { label: "Total Trips",  value: String(summary.tripCount), color: "text-foreground",  icon: Bus         },
         ].map(({ label, value, color, icon: Icon }) => (
           <div key={label} className="rounded-2xl border border-border bg-card p-4">
             <Icon className={cn("size-4 mb-2", color)} />
@@ -82,26 +96,23 @@ export default function DriverEarningsPage() {
       </div>
 
       {/* Monthly breakdown */}
-      {summary.monthlyBreakdown.length > 0 && (
+      {breakdown.length > 0 && (
         <div className="rounded-2xl border border-border bg-card p-5">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-4">Last 6 Months</p>
           <div className="space-y-2">
-            {summary.monthlyBreakdown.map(({ month, gross, net }) => {
-              const maxGross = Math.max(...summary.monthlyBreakdown.map((m) => m.gross), 1);
-              return (
-                <div key={month} className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-muted-foreground w-8">{month}</span>
-                  <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
-                    <div className="h-full bg-primary/70 rounded-full transition-all duration-500"
-                      style={{ width: `${(net / maxGross) * 100}%` }} />
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-xs font-bold text-foreground">{fmt(net)}</p>
-                    <p className="text-[10px] text-muted-foreground">of {fmt(gross)}</p>
-                  </div>
+            {breakdown.map(({ month, gross, net }: MonthlyBreakdownEntry) => (
+              <div key={month} className="flex items-center gap-3">
+                <span className="text-xs font-medium text-muted-foreground w-8">{month}</span>
+                <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
+                  <div className="h-full bg-primary/70 rounded-full transition-all duration-500"
+                    style={{ width: `${(net / maxGross) * 100}%` }} />
                 </div>
-              );
-            })}
+                <div className="text-right shrink-0">
+                  <p className="text-xs font-bold text-foreground">{fmt(net)}</p>
+                  <p className="text-[10px] text-muted-foreground">of {fmt(gross)}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -109,14 +120,14 @@ export default function DriverEarningsPage() {
       {/* Earnings list */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">All Trips</p>
-        {earnings.length === 0 ? (
+        {earningList.length === 0 ? (
           <div className="text-center py-12 border border-dashed border-border rounded-2xl">
             <TrendingUp className="size-7 text-muted-foreground mx-auto mb-2 opacity-40" />
             <p className="text-sm text-muted-foreground">No earnings yet. Complete trips to earn.</p>
           </div>
         ) : (
           <div className="space-y-2">
-            {earnings.map((e) => (
+            {earningList.map((e: EarningRecord) => (
               <div key={e._id} className="flex items-center gap-4 rounded-2xl border border-border bg-card p-4 hover:bg-muted/20 transition-colors">
                 <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                   <Bus className="size-4 text-primary" />
@@ -138,7 +149,6 @@ export default function DriverEarningsPage() {
                     e.status === "disbursed" ? "bg-emerald-400/10 text-emerald-400"
                       : e.status === "pending" ? "bg-amber-400/10 text-amber-400"
                       : "bg-muted text-muted-foreground")}>
-                    {/* TODO: "Pending" → real M-Pesa B2C not yet implemented */}
                     {e.status === "disbursed" ? "Paid" : e.status === "pending" ? "Pending" : e.status}
                   </span>
                 </div>

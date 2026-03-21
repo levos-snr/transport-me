@@ -2,7 +2,6 @@
 /**
  * app/(dashboard)/user/routes/[routeId]/page.tsx
  * Kitui Travellers — Single Route Detail (inside dashboard)
- * FIX 4: Deep-link from booking detail → route detail
  */
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
@@ -12,9 +11,29 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft, Bus, Clock, MapPin, Star, ArrowRight,
-  Loader2, AlertCircle, Users, ChevronRight,
+  Loader2, AlertCircle, Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+// ── Local shape types ─────────────────────────────────────────
+interface Schedule {
+  _id:            Id<"schedules">;
+  status:         string;
+  departureTime:  string;
+  arrivalTime:    string;
+  totalSeats:     number;
+  availableSeats: number;
+}
+
+interface Review {
+  _id:            string;
+  rating:         number;
+  comment?:       string | null;
+  driverResponse?: string | null;
+  createdAt:      number;
+}
+
+// ─────────────────────────────────────────────────────────────
 
 function fmt(n: number) { return `KES ${n.toLocaleString("en-KE")}`; }
 function fmtDuration(mins: number) {
@@ -23,9 +42,8 @@ function fmtDuration(mins: number) {
 }
 
 export default function RouteDetailPage() {
-  const params    = useParams();
-  const { isAuthenticated } = useConvexAuth();
-  const routeId   = params.routeId as Id<"routes">;
+  const params  = useParams();
+  const routeId = params.routeId as Id<"routes">;
 
   const route     = useQuery(api.routes.getRoute,               { routeId });
   const schedules = useQuery(api.schedules.getSchedulesByRoute, { routeId });
@@ -44,11 +62,17 @@ export default function RouteDetailPage() {
     );
   }
 
-  const avgRating = reviews && reviews.length > 0
-    ? Math.round((reviews.reduce((s, r: any) => s + r.rating, 0) / reviews.length) * 10) / 10
+  // Typed lists — no implicit any in any callback
+  const reviewList:   Review[]   = (reviews   ?? []) as unknown as Review[];
+  const scheduleList: Schedule[] = (schedules ?? []) as unknown as Schedule[];
+
+  const avgRating = reviewList.length > 0
+    ? Math.round((reviewList.reduce((sum: number, r: Review) => sum + r.rating, 0) / reviewList.length) * 10) / 10
     : null;
 
-  const available = (schedules ?? []).filter((s) => ["scheduled","boarding"].includes(s.status));
+  const available: Schedule[] = scheduleList.filter(
+    (s: Schedule) => ["scheduled", "boarding"].includes(s.status)
+  );
 
   return (
     <div className="p-5 lg:p-8 max-w-2xl mx-auto space-y-6 animate-in fade-in duration-300">
@@ -62,7 +86,7 @@ export default function RouteDetailPage() {
             <span className="text-xs capitalize bg-muted px-2 py-0.5 rounded-lg text-muted-foreground">{route.vehicleType}</span>
             {avgRating && (
               <span className="flex items-center gap-1 text-xs text-amber-400">
-                <Star className="size-3 fill-amber-400" /> {avgRating} ({reviews!.length})
+                <Star className="size-3 fill-amber-400" /> {avgRating} ({reviewList.length})
               </span>
             )}
           </div>
@@ -79,10 +103,10 @@ export default function RouteDetailPage() {
       {/* Info card */}
       <div className="rounded-2xl border border-border bg-card p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
-          { icon: Clock,  label: "Duration",  value: fmtDuration(route.durationMinutes) },
-          { icon: MapPin, label: "Distance",  value: `${route.distanceKm}km` },
-          { icon: Users,  label: "Capacity",  value: `${available.length > 0 ? available[0].totalSeats : "—"} seats` },
-          { icon: Bus,    label: "Vehicle",   value: route.vehicleType, cap: true },
+          { icon: Clock,  label: "Duration", value: fmtDuration(route.durationMinutes) },
+          { icon: MapPin, label: "Distance", value: `${route.distanceKm}km` },
+          { icon: Users,  label: "Capacity", value: `${available.length > 0 ? available[0].totalSeats : "—"} seats` },
+          { icon: Bus,    label: "Vehicle",  value: route.vehicleType, cap: true },
         ].map(({ icon: Icon, label, value, cap }) => (
           <div key={label} className="text-center space-y-1">
             <Icon className="size-4 text-primary mx-auto" />
@@ -98,7 +122,7 @@ export default function RouteDetailPage() {
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Stops</p>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-bold text-foreground">{route.origin}</span>
-            {route.stops.map((stop) => (
+            {(route.stops as string[]).map((stop: string) => (
               <React.Fragment key={stop}>
                 <ArrowRight className="size-3.5 text-muted-foreground shrink-0" />
                 <span className="text-sm text-muted-foreground bg-muted px-2 py-0.5 rounded-lg">{stop}</span>
@@ -115,7 +139,7 @@ export default function RouteDetailPage() {
         <div className="rounded-2xl border border-border bg-card p-5">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Amenities</p>
           <div className="flex flex-wrap gap-2">
-            {route.amenities.map((a) => (
+            {(route.amenities as string[]).map((a: string) => (
               <span key={a} className="text-xs capitalize bg-primary/10 text-primary border border-primary/20 px-3 py-1.5 rounded-xl font-medium">{a}</span>
             ))}
           </div>
@@ -131,7 +155,7 @@ export default function RouteDetailPage() {
           <div className="px-5 py-6 text-sm text-muted-foreground italic">No departures available at this time</div>
         ) : (
           <div className="divide-y divide-border/50">
-            {available.map((s) => (
+            {available.map((s: Schedule) => (
               <div key={s._id} className="flex items-center justify-between px-5 py-4 hover:bg-muted/20 transition-colors">
                 <div className="flex items-center gap-3">
                   <div className={cn("w-2 h-2 rounded-full shrink-0",
@@ -160,7 +184,7 @@ export default function RouteDetailPage() {
       </Link>
 
       {/* Reviews */}
-      {reviews && reviews.length > 0 && (
+      {reviewList.length > 0 && (
         <div className="rounded-2xl border border-border bg-card overflow-hidden">
           <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -173,14 +197,14 @@ export default function RouteDetailPage() {
             )}
           </div>
           <div className="divide-y divide-border/50">
-            {(reviews as any[]).map((r) => (
+            {reviewList.map((r: Review) => (
               <div key={r._id} className="px-5 py-4 space-y-1.5">
                 <div className="flex gap-0.5">
                   {[1,2,3,4,5].map((n) => (
                     <Star key={n} className={cn("size-3.5", n <= r.rating ? "text-amber-400 fill-amber-400" : "text-muted-foreground/30")} />
                   ))}
                 </div>
-                {r.comment && <p className="text-sm text-foreground leading-relaxed">"{r.comment}"</p>}
+                {r.comment && <p className="text-sm text-foreground leading-relaxed">&quot;{r.comment}&quot;</p>}
                 {r.driverResponse && (
                   <p className="text-xs text-primary pl-3 border-l-2 border-primary/30">
                     <span className="font-semibold">Kitui Travellers: </span>{r.driverResponse}

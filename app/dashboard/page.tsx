@@ -20,7 +20,7 @@ export default function DashboardHubPage() {
 
   // Fire sync on mount — backfills missing Convex data, idempotent
   React.useEffect(() => {
-    if (isAuthenticated) syncMyProfile().catch(() => {});
+    if (isAuthenticated) syncMyProfile({}).catch(() => {});
   }, [isAuthenticated]); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {

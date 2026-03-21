@@ -1,37 +1,11 @@
 /**
  * convex/admin.ts
- *
- * BEST-PRACTICE FIXES applied:
- *  1. AUTH: replaced authComponent.getAuthUser() with ctx.auth.getUserIdentity()
- *     — the old code compared user._id (Convex Doc ID) against by_userId which
- *     stores identity.subject (JWT string), causing every admin check to fail.
- *  2. Removed try/catch in getAdminIdentity that was swallowing real errors.
- *  3. actorId in audit logs now uses identity.subject (consistent with all other files).
- *  4. getRecentBookings: .order("desc").take(n) instead of full collect+sort+slice.
- *  5. listAllProfiles: uses by_accountType index when accountType filter provided.
- *  6. getAllRoutesAdmin: uses by_active index when isActive filter provided.
- *  7. getAllBookingsAdmin: uses by_status index when status filter provided.
- *  8. getAuditLogs: uses by_resource index when resource filter provided.
- *  9. cancelBookingAdmin: added table names to ctx.db.get/patch calls.
- * 10. updatePromoCode/togglePromoCode/deletePromoCode: added table names.
- *
- * All admin-only mutations — ban/unban, role changes, stats queries,
- * promo codes, driver verification, audit logs.
- *
- * FIX: All queries use soft auth (getAdminIdentity) returning null/[]
- *      instead of throwing during the token-resolving window.
- *      Mutations still use hard requireAdmin.
  */
 
 import { mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 
 // ── Auth helpers ──────────────────────────────────────────────
-// FIX: use ctx.auth.getUserIdentity() (returns identity.subject, a JWT string)
-// instead of authComponent.getAuthUser() (returns user._id, a Convex Doc ID).
-// userProfiles.by_userId stores identity.subject, so the old code silently
-// returned null for every profile lookup.  Also removed try/catch in
-// getAdminIdentity that was swallowing real errors.
 
 /** Hard check for mutations — throws on failure */
 async function requireAdmin(ctx: any) {
@@ -92,14 +66,9 @@ export const getDashboardStats = query({
       const d = new Date(now);
       d.setMonth(d.getMonth() - i);
       const monthStart = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-      const monthEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59).getTime();
+      const monthEnd   = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59).getTime();
       const value = allBookings
-        .filter(
-          (b) =>
-            b.paymentStatus === "paid" &&
-            b.createdAt >= monthStart &&
-            b.createdAt <= monthEnd
-        )
+        .filter((b) => b.paymentStatus === "paid" && b.createdAt >= monthStart && b.createdAt <= monthEnd)
         .reduce((sum, b) => sum + b.totalAmount, 0);
       months.push({ month: d.toLocaleString("en-KE", { month: "short" }), value });
     }
@@ -118,7 +87,6 @@ export const getRecentBookings = query({
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    // Use .order("desc").take() — reads only N rows instead of full table
     return ctx.db.query("bookings").order("desc").take(args.limit ?? 10);
   },
 });
@@ -127,22 +95,20 @@ export const getRecentBookings = query({
 
 export const listAllProfiles = query({
   args: {
-    accountType: v.optional(
-      v.union(v.literal("user"), v.literal("driver"), v.literal("admin"))
-    ),
-    search: v.optional(v.string()),
+    accountType: v.optional(v.union(v.literal("user"), v.literal("driver"), v.literal("admin"))),
+    search:      v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
 
-    // Use by_accountType index when filter provided — avoids unbounded collect
     let profiles = args.accountType
       ? await ctx.db
           .query("userProfiles")
           .withIndex("by_accountType", (q: any) => q.eq("accountType", args.accountType!))
           .collect()
       : await ctx.db.query("userProfiles").collect();
+
     if (args.search) {
       const s = args.search.toLowerCase();
       profiles = profiles.filter(
@@ -157,11 +123,7 @@ export const listAllProfiles = query({
 });
 
 export const banUser = mutation({
-  args: {
-    userId:       v.string(),
-    reason:       v.optional(v.string()),
-    banExpiresIn: v.optional(v.number()),
-  },
+  args: { userId: v.string(), reason: v.optional(v.string()), banExpiresIn: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
     const profile = await ctx.db
@@ -170,15 +132,9 @@ export const banUser = mutation({
       .first();
     if (!profile) throw new Error("User profile not found");
 
-    const banExpiresAt = args.banExpiresIn
-      ? Date.now() + args.banExpiresIn * 1000
-      : undefined;
-
+    const banExpiresAt = args.banExpiresIn ? Date.now() + args.banExpiresIn * 1000 : undefined;
     await ctx.db.patch("userProfiles", profile._id, {
-      isBanned: true,
-      banReason: args.reason ?? "Violation of terms of service",
-      banExpiresAt,
-      updatedAt: Date.now(),
+      isBanned: true, banReason: args.reason ?? "Violation of terms of service", banExpiresAt, updatedAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
       actorId: identity.subject, action: "user_banned",
@@ -260,14 +216,10 @@ export const revokeAdminAccess = mutation({
 // ── Route management ──────────────────────────────────────────
 
 export const getAllRoutesAdmin = query({
-  args: {
-    search:   v.optional(v.string()),
-    isActive: v.optional(v.boolean()),
-  },
+  args: { search: v.optional(v.string()), isActive: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    // Use by_active index when filter provided — avoids unbounded collect
     let routes = args.isActive !== undefined
       ? await ctx.db
           .query("routes")
@@ -305,18 +257,15 @@ export const toggleRouteActive = mutation({
 export const getAllBookingsAdmin = query({
   args: {
     search: v.optional(v.string()),
-    status: v.optional(
-      v.union(
-        v.literal("pending"), v.literal("confirmed"),
-        v.literal("cancelled"), v.literal("completed"), v.literal("refunded"),
-      )
-    ),
+    status: v.optional(v.union(
+      v.literal("pending"), v.literal("confirmed"),
+      v.literal("cancelled"), v.literal("completed"), v.literal("refunded"),
+    )),
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    // Use by_status index when filter provided — avoids unbounded collect
     let bookings = args.status
       ? await ctx.db
           .query("bookings")
@@ -326,9 +275,7 @@ export const getAllBookingsAdmin = query({
     if (args.search) {
       const s = args.search.toLowerCase();
       bookings = bookings.filter(
-        (b) =>
-          b.bookingCode.toLowerCase().includes(s) ||
-          b.userId.toLowerCase().includes(s)
+        (b) => b.bookingCode.toLowerCase().includes(s) || b.userId.toLowerCase().includes(s)
       );
     }
     bookings.sort((a, b) => b.createdAt - a.createdAt);
@@ -345,7 +292,7 @@ export const cancelBookingAdmin = mutation({
     if (!["pending", "confirmed"].includes(booking.status))
       throw new Error("Booking cannot be cancelled");
 
-    const now = Date.now();
+    const now      = Date.now();
     const schedule = await ctx.db.get("schedules", booking.scheduleId);
     if (schedule) {
       await ctx.db.patch("schedules", booking.scheduleId, {
@@ -398,7 +345,7 @@ export const verifyDriver = mutation({
     await ctx.db.patch("userProfiles", profile._id, { isVerifiedDriver: args.isVerified, updatedAt: Date.now() });
     await ctx.db.insert("notifications", {
       userId: args.userId, type: "system",
-      title: args.isVerified ? "Driver Account Verified ✓" : "Driver Verification Removed",
+      title:   args.isVerified ? "Driver Account Verified ✓" : "Driver Verification Removed",
       message: args.isVerified
         ? "Your driver account has been verified. You can now be assigned to routes."
         : "Your driver verification status has been removed. Contact admin for details.",
@@ -448,7 +395,9 @@ export const createPromoCode = mutation({
     return ctx.db.insert("promoCodes", {
       code, discountType: args.discountType, discountValue: args.discountValue,
       description: args.description, maxUses: args.maxUses, expiresAt: args.expiresAt,
-      usedCount: 0, isActive: true, createdBy: admin._id, createdAt: Date.now(),
+      usedCount: 0, isActive: true,
+      createdBy: identity.subject,  // ← was `admin._id` (undefined); use identity.subject
+      createdAt: Date.now(),
     });
   },
 });
@@ -468,7 +417,7 @@ export const updatePromoCode = mutation({
     const promo = await ctx.db.get("promoCodes", args.promoId);
     if (!promo) throw new Error("Promo code not found");
     const { promoId, ...updates } = args;
-    const patch: Record<string, any> = {};
+    const patch: Record<string, unknown> = {};
     for (const [k, val] of Object.entries(updates)) {
       if (val !== undefined) patch[k] = val;
     }
@@ -528,8 +477,9 @@ export const validatePromoCode = query({
         : Math.min(promo.discountValue, args.amount);
     return {
       valid: true, discount,
-      finalAmount: args.amount - discount,
-      discountType: promo.discountType, discountValue: promo.discountValue,
+      finalAmount:   args.amount - discount,
+      discountType:  promo.discountType,
+      discountValue: promo.discountValue,
     };
   },
 });
@@ -584,14 +534,10 @@ export const getAdminEarnings = query({
 // ── Audit logs ────────────────────────────────────────────────
 
 export const getAuditLogs = query({
-  args: {
-    resource: v.optional(v.string()),
-    limit:    v.optional(v.number()),
-  },
+  args: { resource: v.optional(v.string()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    // Use by_resource index when filter provided — avoids unbounded collect
     const logs = args.resource
       ? await ctx.db
           .query("auditLogs")

@@ -9,7 +9,11 @@
 import { useSession } from "@/lib/auth-client";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import React from "react";
+import { useRouter } from "next/navigation";
+import React, { useEffect } from "react";
+
+
+
 
 /**
  * useAuth - Hook for authenticated components
@@ -65,10 +69,10 @@ export function useAuth() {
  * ```
  */
 export function useProtected() {
-  const router = React.useRouter?.();
+  const router = useRouter();
   const { session, isLoading } = useAuth();
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!isLoading && !session) {
       router?.push("/auth/login?from=" + window.location.pathname);
     }

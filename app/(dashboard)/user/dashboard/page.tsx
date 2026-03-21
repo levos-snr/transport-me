@@ -1,9 +1,6 @@
 "use client";
 /**
- * app/(dashboard)/user/dashboard/page.tsx — RESTORED ORIGINAL
- *
- * Restored to original layout: max-w-4xl, p-5 lg:p-8, single "Book a Trip"
- * button removed (it lives in the header via shell.tsx).
+ * app/(dashboard)/user/dashboard/page.tsx
  */
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
@@ -14,15 +11,25 @@ import {
   CheckCircle2, Clock, XCircle, Ticket, TrendingUp, AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Id } from "@/convex/_generated/dataModel";
+
+// ── Local shape type ──────────────────────────────────────────
+interface Booking {
+  _id:         Id<"bookings">;
+  bookingCode: string;
+  status:      string;
+  totalAmount: number;
+  passengers:  { name: string }[];
+}
+
+// ─────────────────────────────────────────────────────────────
 
 function fmt(n: number) { return `KES ${n.toLocaleString("en-KE")}`; }
 
-/** Returns the first name from a full name string */
 function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
 }
 
-/** Returns a time-appropriate greeting */
 function greeting(): string {
   const h = new Date().getHours();
   if (h < 12) return "Good morning";
@@ -40,10 +47,10 @@ const STATUS_CFG = {
 
 export default function UserDashboard() {
   const { isAuthenticated } = useConvexAuth();
-  const profile       = useQuery(api.users.getMyProfile,           !isAuthenticated ? "skip" : {});
-  const bookings      = useQuery(api.bookings.getMyBookings,        !isAuthenticated ? "skip" : {});
-  const spending      = useQuery(api.payments.getMySpendingSummary, !isAuthenticated ? "skip" : {});
-  const unreadCount   = useQuery(api.notifications.getUnreadCount,  !isAuthenticated ? "skip" : {});
+  const profile     = useQuery(api.users.getMyProfile,           !isAuthenticated ? "skip" : {});
+  const bookings    = useQuery(api.bookings.getMyBookings,        !isAuthenticated ? "skip" : {});
+  const spending    = useQuery(api.payments.getMySpendingSummary, !isAuthenticated ? "skip" : {});
+  const unreadCount = useQuery(api.notifications.getUnreadCount,  !isAuthenticated ? "skip" : {});
 
   if (!profile || bookings === undefined) {
     return (
@@ -53,7 +60,6 @@ export default function UserDashboard() {
     );
   }
 
-  // ── Derive display name ─────────────────────────────────────
   const displayName: string | null =
     profile.fullName
       ? firstName(profile.fullName)
@@ -63,16 +69,18 @@ export default function UserDashboard() {
       ? profile.phone
       : null;
 
-  // ── Booking stats ───────────────────────────────────────────
-  const recentBookings = (bookings ?? []).slice(0, 4);
-  const confirmedCount = (bookings ?? []).filter((b) => b.status === "confirmed").length;
-  const completedCount = (bookings ?? []).filter((b) => b.status === "completed").length;
-  const needsReview    = (bookings ?? []).filter((b) => b.status === "completed").length;
+  // Typed list — eliminates implicit any on all callbacks
+  const bookingList: Booking[] = (bookings ?? []) as unknown as Booking[];
+
+  const recentBookings: Booking[] = bookingList.slice(0, 4);
+  const confirmedCount = bookingList.filter((b: Booking) => b.status === "confirmed").length;
+  const completedCount = bookingList.filter((b: Booking) => b.status === "completed").length;
+  const needsReview    = bookingList.filter((b: Booking) => b.status === "completed").length;
 
   return (
     <div className="p-5 lg:p-8 max-w-4xl mx-auto space-y-6 animate-in fade-in duration-300">
 
-      {/* ── Greeting ── */}
+      {/* Greeting */}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <p className="text-sm text-muted-foreground">{greeting()}</p>
@@ -83,7 +91,6 @@ export default function UserDashboard() {
               "Welcome back 👋"
             )}
           </h1>
-          {/* Sub-line: show phone if name is already in heading, else show email */}
           <p className="text-sm text-muted-foreground mt-0.5">
             {profile.fullName && profile.phone
               ? profile.phone
@@ -94,7 +101,7 @@ export default function UserDashboard() {
         </div>
       </div>
 
-      {/* ── Ban notice ── */}
+      {/* Ban notice */}
       {profile.isBanned && (
         <div className="flex items-start gap-3 p-4 rounded-2xl border border-destructive/20 bg-destructive/5">
           <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
@@ -107,7 +114,7 @@ export default function UserDashboard() {
         </div>
       )}
 
-      {/* ── Review prompt ── */}
+      {/* Review prompt */}
       {needsReview > 0 && (
         <div className="flex items-center gap-3 p-4 rounded-2xl border border-amber-400/20 bg-amber-400/5">
           <Star className="size-5 text-amber-400 shrink-0" />
@@ -119,16 +126,14 @@ export default function UserDashboard() {
               Your feedback helps other Kitui travellers choose the right departure.
             </p>
           </div>
-          <Link
-            href="/user/bookings"
-            className="text-xs text-amber-400 font-bold hover:underline shrink-0 flex items-center gap-1"
-          >
+          <Link href="/user/bookings"
+            className="text-xs text-amber-400 font-bold hover:underline shrink-0 flex items-center gap-1">
             View <ArrowRight className="size-3" />
           </Link>
         </div>
       )}
 
-      {/* ── Stats ── */}
+      {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: "Confirmed",     value: confirmedCount,               color: "text-blue-400",    icon: CheckCircle2 },
@@ -146,16 +151,14 @@ export default function UserDashboard() {
         ))}
       </div>
 
-      {/* ── Recent bookings ── */}
+      {/* Recent bookings */}
       <div>
         <div className="flex items-center justify-between mb-3">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Recent Bookings
           </p>
-          <Link
-            href="/user/bookings"
-            className="text-xs text-primary hover:underline flex items-center gap-1"
-          >
+          <Link href="/user/bookings"
+            className="text-xs text-primary hover:underline flex items-center gap-1">
             All bookings <ArrowRight className="size-3" />
           </Link>
         </div>
@@ -163,24 +166,19 @@ export default function UserDashboard() {
           <div className="text-center py-10 border border-dashed border-border rounded-2xl">
             <Ticket className="size-7 text-muted-foreground mx-auto mb-2 opacity-40" />
             <p className="text-sm text-muted-foreground">No bookings yet</p>
-            <Link
-              href="/user/routes"
-              className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:bg-primary/90 transition-colors"
-            >
+            <Link href="/user/routes"
+              className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:bg-primary/90 transition-colors">
               Browse Routes <ArrowRight className="size-3" />
             </Link>
           </div>
         ) : (
           <div className="space-y-2">
-            {recentBookings.map((b: any) => {
-              const cfg = STATUS_CFG[b.status as keyof typeof STATUS_CFG] ?? STATUS_CFG.pending;
+            {recentBookings.map((b: Booking) => {
+              const cfg        = STATUS_CFG[b.status as keyof typeof STATUS_CFG] ?? STATUS_CFG.pending;
               const StatusIcon = cfg.icon;
               return (
-                <Link
-                  key={b._id}
-                  href={`/user/bookings/${b._id}`}
-                  className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all group"
-                >
+                <Link key={b._id} href={`/user/bookings/${b._id}`}
+                  className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all group">
                   <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", cfg.bg)}>
                     <Bus className={cn("size-4", cfg.color)} />
                   </div>
@@ -205,18 +203,15 @@ export default function UserDashboard() {
         )}
       </div>
 
-      {/* ── Quick links ── */}
+      {/* Quick links */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {[
-          { href: "/user/routes",        icon: MapPin,     label: "Find Routes",                  color: "text-primary"       },
-          { href: "/user/spending",       icon: TrendingUp, label: "My Spending",                  color: "text-emerald-400"   },
-          { href: "/user/notifications",  icon: Bell,       label: `${unreadCount ?? 0} Alerts`,   color: "text-amber-400"     },
+          { href: "/user/routes",        icon: MapPin,     label: "Find Routes",                color: "text-primary"     },
+          { href: "/user/spending",      icon: TrendingUp, label: "My Spending",                color: "text-emerald-400" },
+          { href: "/user/notifications", icon: Bell,       label: `${unreadCount ?? 0} Alerts`, color: "text-amber-400"   },
         ].map(({ href, icon: Icon, label, color }) => (
-          <Link
-            key={href}
-            href={href}
-            className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all"
-          >
+          <Link key={href} href={href}
+            className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all">
             <Icon className={cn("size-5 shrink-0", color)} />
             <span className="text-sm font-medium text-foreground">{label}</span>
           </Link>

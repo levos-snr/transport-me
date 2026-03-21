@@ -1,18 +1,6 @@
 "use client";
 /**
  * app/(dashboard)/admin/settings/page.tsx
- *
- * Added: AI Settings section now includes three per-role Gemini toggles:
- *  - gemini_enabled_for_users
- *  - gemini_enabled_for_drivers
- *  - gemini_enabled_for_admins
- *
- * When a toggle is ON, users of that role may fall back to the shared
- * GEMINI_API_KEY env var if they haven't set their own key.
- * When OFF, they must supply their own key in their profile.
- *
- * Also: admin can paste their own key into Settings here instead of going
- * to their profile (convenience — uses the same setMyGeminiKey mutation).
  */
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
@@ -24,6 +12,32 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+
+// ── Types ─────────────────────────────────────────────────────
+
+interface SettingsField {
+  key:          string;
+  label:        string;
+  type:         string;
+  placeholder?: string;
+  step?:        string;
+  min?:         string;
+  max?:         string;
+}
+
+interface SettingsToggle {
+  key:   string;
+  label: string;
+  desc:  string;
+}
+
+interface SettingsSection {
+  title:            string;
+  isAI?:            boolean;
+  isGeminiControl?: boolean;
+  fields?:          SettingsField[];
+  toggles?:         SettingsToggle[];
+}
 
 // ── Admin personal key section ────────────────────────────────
 
@@ -122,7 +136,7 @@ export default function AdminSettingsPage() {
   const lastRun    = useQuery(api.agentSettings.getLastAgentRun,  !isAuthenticated ? "skip" : {});
   const updateBulk = useMutation(api.systemSettings.bulkUpdateSettings);
 
-  const [form,   setForm]   = React.useState<Record<string, any> | null>(null);
+  const [form,   setForm]   = React.useState<Record<string, unknown> | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [dirty,  setDirty]  = React.useState(false);
 
@@ -131,10 +145,15 @@ export default function AdminSettingsPage() {
   }, [profile, router]);
 
   React.useEffect(() => {
-    if (settings && !form) setForm({ ...settings });
+    if (settings && !form) setForm({ ...(settings as Record<string, unknown>) });
   }, [settings, form]);
 
-  const set = (key: string, value: any) => {
+  // Typed accessors — JSX never receives `unknown`
+  const val     = (key: string): unknown => form?.[key];
+  const strVal  = (key: string): string  => String(form?.[key] ?? "");
+  const boolVal = (key: string): boolean => Boolean(form?.[key]);
+
+  const set = (key: string, value: unknown) => {
     setForm((f) => (f ? { ...f, [key]: value } : f));
     setDirty(true);
   };
@@ -154,21 +173,21 @@ export default function AdminSettingsPage() {
     return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
   }
 
-  const SECTIONS = [
+  const SECTIONS: SettingsSection[] = [
     {
       title: "Company Info",
       fields: [
-        { key: "company_name",        label: "Company Name",        type: "text",  placeholder: "Kitui Travellers" },
-        { key: "support_phone",       label: "Support Phone",       type: "text",  placeholder: "+254 700 000000" },
-        { key: "support_email",       label: "Support Email",       type: "email", placeholder: "support@…" },
-        { key: "booking_code_prefix", label: "Booking Code Prefix", type: "text",  placeholder: "KT" },
+        { key: "company_name",        label: "Company Name",        type: "text",   placeholder: "Kitui Travellers" },
+        { key: "support_phone",       label: "Support Phone",       type: "text",   placeholder: "+254 700 000000" },
+        { key: "support_email",       label: "Support Email",       type: "email",  placeholder: "support@…" },
+        { key: "booking_code_prefix", label: "Booking Code Prefix", type: "text",   placeholder: "KT" },
       ],
     },
     {
       title: "Business Rules",
       fields: [
         { key: "commission_rate",            label: "Admin Commission Rate (0–1)", type: "number", step: "0.01", min: "0", max: "1" },
-        { key: "max_passengers_per_booking", label: "Max Passengers Per Booking",  type: "number", min: "1", max: "50" },
+        { key: "max_passengers_per_booking", label: "Max Passengers Per Booking",  type: "number", min: "1",    max: "50" },
         { key: "cancellation_window_hours",  label: "Cancellation Window (hours)", type: "number", min: "0" },
       ],
     },
@@ -191,16 +210,26 @@ export default function AdminSettingsPage() {
       ],
     },
     {
-      title: "AI Chat — Shared Key Access Control",
-      isAI: true,
+      title:           "AI Chat — Shared Key Access Control",
+      isAI:            true,
       isGeminiControl: true,
-      // No toggles here — managed in Users → AI Access tab with the new mode system
-      toggles: [],
+      toggles:         [],
     },
   ];
 
-  const lastRunDate    = lastRun ? new Date(lastRun.createdAt).toLocaleString("en-KE", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
-  const lastRunDetails = lastRun?.details as any;
+  // ── Pre-extract lastRun details as typed strings so JSX never sees `unknown` ──
+  const lastRunDate    = lastRun
+    ? new Date(lastRun.createdAt).toLocaleString("en-KE", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    : null;
+  const lastRunDetails   = lastRun?.details as Record<string, unknown> | undefined;
+  const cleanup          = lastRunDetails?.cleanup as Record<string, unknown> | undefined;
+  const warnings         = Array.isArray(lastRunDetails?.warnings) ? (lastRunDetails.warnings as string[]) : [];
+  const schedulesCreated = lastRunDetails?.schedulesCreated != null ? String(lastRunDetails.schedulesCreated) : null;
+  const isPlural         = lastRunDetails?.schedulesCreated !== 1;
+  const triggeredBy      = String(lastRunDetails?.triggeredBy ?? "unknown");
+  const reasoning        = lastRunDetails?.reasoning != null ? String(lastRunDetails.reasoning) : null;
+  const cleanupDeleted   = cleanup != null ? String(cleanup.deleted ?? 0) : null;
+  const cleanupCompleted = cleanup != null ? String(cleanup.completed ?? 0) : null;
 
   return (
     <div className="p-5 lg:p-8 max-w-3xl mx-auto space-y-6 animate-in fade-in duration-300">
@@ -220,7 +249,7 @@ export default function AdminSettingsPage() {
         )}
       </div>
 
-      {form.maintenance_mode && (
+      {boolVal("maintenance_mode") && (
         <div className="flex items-center gap-3 p-4 rounded-2xl border border-destructive/20 bg-destructive/5">
           <AlertCircle className="size-5 text-destructive shrink-0" />
           <p className="text-sm font-medium text-destructive">Maintenance mode is ON — passengers cannot make bookings</p>
@@ -244,19 +273,26 @@ export default function AdminSettingsPage() {
 
           <div className="p-5 space-y-4">
             {/* Text fields */}
-            {section.fields?.map(({ key, label, type, placeholder, step, min, max }) => (
-              <div key={key} className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">{label}</label>
-                <input type={type} value={form[key] ?? ""} placeholder={placeholder}
-                  onChange={(e) => set(key, type === "number" ? Number(e.target.value) : e.target.value)}
-                  step={step} min={min} max={max}
-                  className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" />
+            {section.fields?.map((field) => (
+              <div key={field.key} className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground">{field.label}</label>
+                <input
+                  type={field.type}
+                  value={strVal(field.key)}
+                  placeholder={field.placeholder}
+                  onChange={(e) => set(field.key, field.type === "number" ? Number(e.target.value) : e.target.value)}
+                  step={field.step}
+                  min={field.min}
+                  max={field.max}
+                  className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
+                />
               </div>
             ))}
 
             {/* Toggles */}
             {section.toggles?.map(({ key, label, desc }) => {
-              const isGeminiToggle = key.startsWith("gemini_enabled");
+              const on             = boolVal(key);
+              const isVioletToggle = key.startsWith("gemini_enabled") || key === "ai_scheduler_enabled";
               return (
                 <div key={key} className="flex items-center justify-between gap-4 py-1">
                   <div>
@@ -264,25 +300,23 @@ export default function AdminSettingsPage() {
                     <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
                   </div>
                   <button
-                    onClick={() => set(key, !form[key])}
+                    onClick={() => set(key, !val(key))}
                     className={cn(
                       "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors shrink-0",
-                      form[key]
-                        ? isGeminiToggle
-                          ? "bg-violet-400/10 text-violet-400 hover:bg-violet-400/20"
-                          : key === "ai_scheduler_enabled"
+                      on
+                        ? isVioletToggle
                           ? "bg-violet-400/10 text-violet-400 hover:bg-violet-400/20"
                           : "bg-primary/10 text-primary hover:bg-primary/20"
                         : "bg-muted text-muted-foreground hover:bg-muted/70"
                     )}
                   >
-                    {form[key] ? <><ToggleRight className="size-4" /> On</> : <><ToggleLeft className="size-4" /> Off</>}
+                    {on ? <><ToggleRight className="size-4" /> On</> : <><ToggleLeft className="size-4" /> Off</>}
                   </button>
                 </div>
               );
             })}
 
-            {/* Gemini control section: redirect to Users → AI Access tab */}
+            {/* Gemini control section */}
             {section.isGeminiControl && (
               <>
                 <div className="flex items-start gap-3 p-4 rounded-xl bg-violet-400/5 border border-violet-400/15 text-sm">
@@ -294,7 +328,7 @@ export default function AdminSettingsPage() {
                       <a href="/admin/users" className="text-violet-400 hover:underline font-medium">
                         User Management → AI Access tab
                       </a>
-                      .{" "}You can grant specific users access there, or switch an entire role to "All".
+                      .{" "}You can grant specific users access there, or switch an entire role to &quot;All&quot;.
                     </p>
                   </div>
                 </div>
@@ -315,24 +349,24 @@ export default function AdminSettingsPage() {
                         {lastRun.action === "ai_scheduler_ran" ? "Success" : "Failed"}
                       </span>
                     </div>
-                    {lastRunDetails?.schedulesCreated !== undefined && (
+                    {schedulesCreated !== null && (
                       <p className="text-xs text-foreground">
-                        <span className="font-semibold">{lastRunDetails.schedulesCreated}</span>{" "}
-                        schedule{lastRunDetails.schedulesCreated !== 1 ? "s" : ""} created · triggered by{" "}
-                        <span className="capitalize">{lastRunDetails.triggeredBy ?? "unknown"}</span>
+                        <span className="font-semibold">{schedulesCreated}</span>{" "}
+                        schedule{isPlural ? "s" : ""} created · triggered by{" "}
+                        <span className="capitalize">{triggeredBy}</span>
                       </p>
                     )}
-                    {lastRunDetails?.cleanup && (
+                    {cleanupDeleted !== null && (
                       <p className="text-xs text-muted-foreground">
-                        Cleanup: {lastRunDetails.cleanup.deleted ?? 0} deleted, {lastRunDetails.cleanup.completed ?? 0} completed
+                        Cleanup: {cleanupDeleted} deleted, {cleanupCompleted} completed
                       </p>
                     )}
-                    {lastRunDetails?.reasoning && (
-                      <p className="text-xs text-muted-foreground leading-relaxed">{lastRunDetails.reasoning}</p>
+                    {reasoning !== null && (
+                      <p className="text-xs text-muted-foreground leading-relaxed">{reasoning}</p>
                     )}
-                    {lastRunDetails?.warnings?.length > 0 && (
+                    {warnings.length > 0 && (
                       <ul className="space-y-0.5">
-                        {lastRunDetails.warnings.map((w: string, i: number) => (
+                        {warnings.map((w, i) => (
                           <li key={i} className="text-xs text-amber-400 flex items-center gap-1">
                             <AlertCircle className="size-2.5 shrink-0" /> {w}
                           </li>

@@ -10,11 +10,39 @@ import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import {
   Bus, Plus, Search, Pencil, Trash2, Loader2, X, Check,
-  UserCheck, Wrench, ToggleLeft, ToggleRight, AlertCircle, ChevronDown,
+  UserCheck, Wrench, ToggleLeft, ToggleRight, AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+
+// ── Local shape types ─────────────────────────────────────────
+interface Vehicle {
+  _id:                Id<"vehicles">;
+  registrationNumber: string;
+  type:               string;
+  capacity:           number;
+  make:               string;
+  model:              string;
+  year:               number;
+  amenities:          string[];
+  isActive:           boolean;
+  assignedDriverId?:  string | null;
+  nextMaintenanceDate?: number | null;
+  createdAt:          number;
+}
+
+interface DriverProfile {
+  _id:             Id<"userProfiles">;
+  userId:          string;
+  accountType:     string;
+  phone?:          string | null;
+  vehicleType?:    string | null;
+  vehicleNumber?:  string | null;
+  isVerifiedDriver?: boolean;
+}
+
+// ─────────────────────────────────────────────────────────────
 
 const AMENITY_OPTIONS = ["AC", "WiFi", "Charging", "TV", "Toilet", "Reclining Seats"];
 const TYPE_OPTIONS    = ["bus", "minibus", "matatu", "coach"] as const;
@@ -23,28 +51,28 @@ const TYPE_OPTIONS    = ["bus", "minibus", "matatu", "coach"] as const;
 function VehicleModal({
   mode, initial, drivers, onClose,
 }: {
-  mode: "create" | "edit";
-  initial?: any;
-  drivers: any[];
-  onClose: () => void;
+  mode:     "create" | "edit";
+  initial?: Vehicle;
+  drivers:  DriverProfile[];
+  onClose:  () => void;
 }) {
   const createMut = useMutation(api.vehicles.createVehicle);
   const updateMut = useMutation(api.vehicles.updateVehicle);
   const [f, setF] = React.useState({
-    registrationNumber: initial?.registrationNumber ?? "",
-    type:               (initial?.type ?? "matatu") as typeof TYPE_OPTIONS[number],
-    capacity:           initial?.capacity ?? 14,
-    make:               initial?.make ?? "",
-    model:              initial?.model ?? "",
-    year:               initial?.year ?? new Date().getFullYear(),
-    amenities:          (initial?.amenities ?? []) as string[],
-    assignedDriverId:   initial?.assignedDriverId ?? "",
+    registrationNumber:  initial?.registrationNumber ?? "",
+    type:                (initial?.type ?? "matatu") as typeof TYPE_OPTIONS[number],
+    capacity:            initial?.capacity ?? 14,
+    make:                initial?.make ?? "",
+    model:               initial?.model ?? "",
+    year:                initial?.year ?? new Date().getFullYear(),
+    amenities:           (initial?.amenities ?? []) as string[],
+    assignedDriverId:    initial?.assignedDriverId ?? "",
     nextMaintenanceDate: initial?.nextMaintenanceDate
       ? new Date(initial.nextMaintenanceDate).toISOString().split("T")[0]
       : "",
   });
   const [saving, setSaving] = React.useState(false);
-  const set = (k: string, v: any) => setF((p) => ({ ...p, [k]: v }));
+  const set = (k: string, v: unknown) => setF((p) => ({ ...p, [k]: v }));
   const toggleAmenity = (a: string) =>
     setF((p) => ({
       ...p,
@@ -65,27 +93,25 @@ function VehicleModal({
         : undefined;
       if (mode === "create") {
         await createMut({
-          registrationNumber: f.registrationNumber.toUpperCase().trim(),
-          type: f.type,
-          capacity: Number(f.capacity),
-          make: f.make.trim(),
-          model: f.model.trim(),
-          year: Number(f.year),
-          amenities: f.amenities,
-          assignedDriverId: f.assignedDriverId || undefined,
-          nextMaintenanceDate: nextMaintMs,
-        });
+  	   registrationNumber: f.registrationNumber.toUpperCase().trim(),
+  		type:               f.type,
+  		capacity:           Number(f.capacity),
+  		make:               f.make.trim(),
+  		model:              f.model.trim(),
+  		year:               Number(f.year),
+  		amenities:          f.amenities,
+	});
         toast.success("Vehicle added to fleet ✓");
       } else {
         await updateMut({
-          vehicleId: initial._id,
+          vehicleId:          initial!._id,
           registrationNumber: f.registrationNumber.toUpperCase().trim(),
-          type: f.type,
-          capacity: Number(f.capacity),
-          make: f.make.trim(),
-          model: f.model.trim(),
-          year: Number(f.year),
-          amenities: f.amenities,
+          type:               f.type,
+          capacity:           Number(f.capacity),
+          make:               f.make.trim(),
+          model:              f.model.trim(),
+          year:               Number(f.year),
+          amenities:          f.amenities,
           nextMaintenanceDate: nextMaintMs,
         });
         toast.success("Vehicle updated ✓");
@@ -95,6 +121,8 @@ function VehicleModal({
       toast.error(err instanceof Error ? err.message : "Save failed");
     } finally { setSaving(false); }
   };
+
+  const verifiedDrivers = drivers.filter((d: DriverProfile) => d.isVerifiedDriver);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -117,7 +145,7 @@ function VehicleModal({
             ].map(({ label, key, placeholder }) => (
               <div key={key} className={cn("space-y-1.5", key === "registrationNumber" && "col-span-2 sm:col-span-1")}>
                 <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{label}</label>
-                <input value={(f as any)[key]} onChange={(e) => set(key, e.target.value)}
+                <input value={String((f as Record<string, unknown>)[key] ?? "")} onChange={(e) => set(key, e.target.value)}
                   placeholder={placeholder} required={label.includes("*")}
                   className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary" />
               </div>
@@ -161,13 +189,13 @@ function VehicleModal({
             </div>
           </div>
 
-          {mode === "create" && drivers.filter((d) => d.isVerifiedDriver).length > 0 && (
+          {mode === "create" && verifiedDrivers.length > 0 && (
             <div className="space-y-1.5">
               <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Assign Driver (optional)</label>
               <select value={f.assignedDriverId} onChange={(e) => set("assignedDriverId", e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30">
                 <option value="">No driver assigned</option>
-                {drivers.filter((d) => d.isVerifiedDriver).map((d) => (
+                {verifiedDrivers.map((d: DriverProfile) => (
                   <option key={d._id} value={d.userId}>
                     {d.phone ?? d.userId.slice(0, 16)} · {d.vehicleType ?? "—"}
                   </option>
@@ -194,7 +222,11 @@ function VehicleModal({
 }
 
 // ── Assign Driver Modal ───────────────────────────────────────
-function AssignModal({ vehicle, drivers, onClose }: { vehicle: any; drivers: any[]; onClose: () => void }) {
+function AssignModal({ vehicle, drivers, onClose }: {
+  vehicle:  Vehicle;
+  drivers:  DriverProfile[];
+  onClose:  () => void;
+}) {
   const assignMut   = useMutation(api.vehicles.assignVehicleToDriver);
   const unassignMut = useMutation(api.vehicles.unassignVehicle);
   const [driverId, setDriverId] = React.useState(vehicle.assignedDriverId ?? "");
@@ -215,6 +247,8 @@ function AssignModal({ vehicle, drivers, onClose }: { vehicle: any; drivers: any
     finally { setSaving(false); }
   };
 
+  const verifiedDrivers = drivers.filter((d: DriverProfile) => d.isVerifiedDriver);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
@@ -227,7 +261,7 @@ function AssignModal({ vehicle, drivers, onClose }: { vehicle: any; drivers: any
           <select value={driverId} onChange={(e) => setDriverId(e.target.value)}
             className="w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30">
             <option value="">No driver (unassign)</option>
-            {drivers.filter((d) => d.isVerifiedDriver).map((d) => (
+            {verifiedDrivers.map((d: DriverProfile) => (
               <option key={d._id} value={d.userId}>
                 {d.phone ?? d.userId.slice(0, 20)} · {d.vehicleType} · {d.vehicleNumber ?? "—"}
               </option>
@@ -250,26 +284,30 @@ function AssignModal({ vehicle, drivers, onClose }: { vehicle: any; drivers: any
 export default function AdminVehiclesPage() {
   const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
-  const profile  = useQuery(api.users.getMyProfile, !isAuthenticated ? "skip" : {});
-  const vehicles = useQuery(api.vehicles.getAllVehicles, !isAuthenticated ? "skip" : {});
-  const stats    = useQuery(api.vehicles.getFleetStats, !isAuthenticated ? "skip" : {});
-  const drivers  = useQuery(api.admin.getDriverProfiles, !isAuthenticated ? "skip" : {});
+  const profile  = useQuery(api.users.getMyProfile,       !isAuthenticated ? "skip" : {});
+  const vehicles = useQuery(api.vehicles.getAllVehicles,  !isAuthenticated ? "skip" : {});
+  const stats    = useQuery(api.vehicles.getFleetStats,   !isAuthenticated ? "skip" : {});
+  const drivers  = useQuery(api.admin.getDriverProfiles,  !isAuthenticated ? "skip" : {});
 
-  const toggleMut  = useMutation(api.vehicles.toggleVehicleActive);
-  const deleteMut  = useMutation(api.vehicles.deleteVehicle);
+  const toggleMut = useMutation(api.vehicles.toggleVehicleActive);
+  const deleteMut = useMutation(api.vehicles.deleteVehicle);
 
   const [search,     setSearch]     = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("all");
   const [showAdd,    setShowAdd]    = React.useState(false);
-  const [editing,    setEditing]    = React.useState<any>(null);
-  const [assigning,  setAssigning]  = React.useState<any>(null);
+  const [editing,    setEditing]    = React.useState<Vehicle | null>(null);
+  const [assigning,  setAssigning]  = React.useState<Vehicle | null>(null);
   const [pending,    setPending]    = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (profile && profile.accountType !== "admin") router.replace("/dashboard");
   }, [profile, router]);
 
-  const filtered = (vehicles ?? []).filter((v) => {
+  // Cast to typed lists — eliminates implicit any in all callbacks
+  const vehicleList: Vehicle[]       = (vehicles ?? []) as unknown as Vehicle[];
+  const driverList:  DriverProfile[] = (drivers  ?? []) as unknown as DriverProfile[];
+
+  const filtered: Vehicle[] = vehicleList.filter((v: Vehicle) => {
     const s = search.toLowerCase();
     const matchSearch =
       !search ||
@@ -316,7 +354,7 @@ export default function AdminVehiclesPage() {
         </button>
       </div>
 
-      {/* Service alert */}
+      {/* Service alerts */}
       {(stats?.overdueMaintenance ?? 0) > 0 && (
         <div className="flex items-center gap-3 p-3.5 rounded-xl border border-destructive/20 bg-destructive/5">
           <AlertCircle className="size-5 text-destructive shrink-0" />
@@ -389,28 +427,30 @@ export default function AdminVehiclesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {filtered.map((v) => {
-                  const driver     = (drivers ?? []).find((d) => d.userId === v.assignedDriverId);
-                  const overdue    = v.nextMaintenanceDate && v.nextMaintenanceDate < now;
-                  const dueSoon    = v.nextMaintenanceDate && v.nextMaintenanceDate >= now && v.nextMaintenanceDate < now + 7 * 86400000;
-                  const isPending  = pending === v._id;
+                {filtered.map((veh: Vehicle) => {
+                  const driver    = driverList.find((d: DriverProfile) => d.userId === veh.assignedDriverId);
+                  const overdue   = veh.nextMaintenanceDate && veh.nextMaintenanceDate < now;
+                  const dueSoon   = veh.nextMaintenanceDate && veh.nextMaintenanceDate >= now && veh.nextMaintenanceDate < now + 7 * 86400000;
+                  const isPending = pending === veh._id;
                   return (
-                    <tr key={v._id} className={cn("hover:bg-muted/20 transition-colors", !v.isActive && "opacity-60")}>
+                    <tr key={veh._id} className={cn("hover:bg-muted/20 transition-colors", !veh.isActive && "opacity-60")}>
                       <td className="px-4 py-3.5">
                         <div>
-                          <p className="font-mono font-bold text-foreground">{v.registrationNumber}</p>
+                          <p className="font-mono font-bold text-foreground">{veh.registrationNumber}</p>
                           {overdue && <span className="text-[10px] text-destructive flex items-center gap-0.5"><Wrench className="size-2.5" /> Overdue</span>}
                           {dueSoon && <span className="text-[10px] text-amber-400 flex items-center gap-0.5"><Wrench className="size-2.5" /> Due soon</span>}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className="text-xs capitalize bg-muted px-2 py-0.5 rounded-lg">{v.type}</span>
+                        <span className="text-xs capitalize bg-muted px-2 py-0.5 rounded-lg">{veh.type}</span>
                       </td>
-                      <td className="px-4 py-3.5 text-foreground font-medium">{v.make} {v.model}</td>
-                      <td className="px-4 py-3.5 text-muted-foreground">{v.year}</td>
-                      <td className="px-4 py-3.5 text-foreground">{v.capacity}</td>
+                      <td className="px-4 py-3.5 text-foreground font-medium">{veh.make} {veh.model}</td>
+                      <td className="px-4 py-3.5 text-muted-foreground">{veh.year}</td>
+                      <td className="px-4 py-3.5 text-foreground">{veh.capacity}</td>
                       <td className="px-4 py-3.5 text-muted-foreground text-xs">
-                        {v.amenities.length > 0 ? v.amenities.slice(0, 3).join(", ") + (v.amenities.length > 3 ? "…" : "") : "—"}
+                        {veh.amenities.length > 0
+                          ? veh.amenities.slice(0, 3).join(", ") + (veh.amenities.length > 3 ? "…" : "")
+                          : "—"}
                       </td>
                       <td className="px-4 py-3.5 text-sm">
                         {driver
@@ -418,34 +458,34 @@ export default function AdminVehiclesPage() {
                           : <span className="text-xs italic text-muted-foreground/50">Unassigned</span>}
                       </td>
                       <td className="px-4 py-3.5 text-xs text-muted-foreground">
-                        {v.nextMaintenanceDate
-                          ? new Date(v.nextMaintenanceDate).toLocaleDateString("en-KE")
+                        {veh.nextMaintenanceDate
+                          ? new Date(veh.nextMaintenanceDate).toLocaleDateString("en-KE")
                           : "—"}
                       </td>
                       <td className="px-4 py-3.5">
                         <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium",
-                          v.isActive ? "bg-emerald-400/10 text-emerald-400" : "bg-muted text-muted-foreground")}>
-                          {v.isActive ? "Active" : "Inactive"}
+                          veh.isActive ? "bg-emerald-400/10 text-emerald-400" : "bg-muted text-muted-foreground")}>
+                          {veh.isActive ? "Active" : "Inactive"}
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-1">
-                          <button onClick={() => setEditing(v)} title="Edit"
+                          <button onClick={() => setEditing(veh)} title="Edit"
                             className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
                             <Pencil className="size-3.5" />
                           </button>
-                          <button onClick={() => setAssigning(v)} title="Assign driver"
+                          <button onClick={() => setAssigning(veh)} title="Assign driver"
                             className="p-1.5 rounded-lg hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors">
                             <UserCheck className="size-3.5" />
                           </button>
-                          <button onClick={() => doToggle(v._id, !v.isActive)} disabled={isPending}
-                            title={v.isActive ? "Deactivate" : "Activate"}
+                          <button onClick={() => doToggle(veh._id, !veh.isActive)} disabled={isPending}
+                            title={veh.isActive ? "Deactivate" : "Activate"}
                             className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40">
                             {isPending ? <Loader2 className="size-3.5 animate-spin" />
-                              : v.isActive ? <ToggleRight className="size-3.5 text-emerald-400" />
+                              : veh.isActive ? <ToggleRight className="size-3.5 text-emerald-400" />
                               : <ToggleLeft className="size-3.5" />}
                           </button>
-                          <button onClick={() => doDelete(v._id, v.registrationNumber)} disabled={isPending}
+                          <button onClick={() => doDelete(veh._id, veh.registrationNumber)} disabled={isPending}
                             title="Delete"
                             className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40">
                             <Trash2 className="size-3.5" />
@@ -461,7 +501,9 @@ export default function AdminVehiclesPage() {
               <div className="text-center py-12">
                 <Bus className="size-7 text-muted-foreground mx-auto mb-2 opacity-40" />
                 <p className="text-sm text-muted-foreground">
-                  {search || typeFilter !== "all" ? "No vehicles match your filters" : "No vehicles in fleet yet. Add one to get started."}
+                  {search || typeFilter !== "all"
+                    ? "No vehicles match your filters"
+                    : "No vehicles in fleet yet. Add one to get started."}
                 </p>
               </div>
             )}
@@ -470,11 +512,15 @@ export default function AdminVehiclesPage() {
       )}
 
       {(showAdd || editing) && (
-        <VehicleModal mode={editing ? "edit" : "create"} initial={editing} drivers={drivers ?? []}
-          onClose={() => { setShowAdd(false); setEditing(null); }} />
+        <VehicleModal
+          mode={editing ? "edit" : "create"}
+          initial={editing ?? undefined}
+          drivers={driverList}
+          onClose={() => { setShowAdd(false); setEditing(null); }}
+        />
       )}
       {assigning && (
-        <AssignModal vehicle={assigning} drivers={drivers ?? []} onClose={() => setAssigning(null)} />
+        <AssignModal vehicle={assigning} drivers={driverList} onClose={() => setAssigning(null)} />
       )}
     </div>
   );

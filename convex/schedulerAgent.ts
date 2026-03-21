@@ -255,10 +255,11 @@ export const getAgentSettings=internalQuery({args:{},handler:async(ctx)=>{
 // SCHEDULE AGENT — INTERNAL ACTIONS + PUBLIC ACTION + CRONS
 // ════════════════════════════════════════════════════════════════════
 
-export const cleanupPastSchedules=internalAction({args:{},handler:async(ctx)=>{
+export const cleanupPastSchedules=internalAction({args:{},handler:async(ctx):Promise<{deleted:number;completed:number}>=>{
   const r=await ctx.runMutation(internal.schedulerAgent.cleanupPastSchedulesMutation,{});
   console.log(`[Scheduler] Cleanup: ${r.deleted} deleted, ${r.completed} completed`);return r;
 }});
+
 // FIX: removed runAction wrapper — cleanupPastSchedules was just calling
 // cleanupPastSchedulesMutation, adding billing/overhead for no reason.
 export const runMidnightCleanup=internalAction({args:{},handler:async(ctx)=>{

@@ -2,20 +2,19 @@
 /**
  * app/(dashboard)/driver/vehicle/page.tsx
  * Kitui Travellers — Driver's Assigned Vehicle
- * Data from Convex api.vehicles.getMyVehicle — no mock data.
  */
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Loader2, Bus, AlertCircle, Check, Wrench, Calendar, Shield } from "lucide-react";
+import { Loader2, Bus, AlertCircle, Check, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
 export default function DriverVehiclePage() {
   const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
-  const profile = useQuery(api.users.getMyProfile, !isAuthenticated ? "skip" : {});
-  const vehicle = useQuery(api.vehicles.getMyVehicle, !isAuthenticated ? "skip" : {});
+  const profile = useQuery(api.users.getMyProfile,     !isAuthenticated ? "skip" : {});
+  const vehicle = useQuery(api.vehicles.getMyVehicle,  !isAuthenticated ? "skip" : {});
 
   React.useEffect(() => {
     if (profile && profile.accountType !== "driver") router.replace("/dashboard");
@@ -25,10 +24,13 @@ export default function DriverVehiclePage() {
     return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
   }
 
-  const now = Date.now();
+  const now            = Date.now();
   const serviceOverdue = vehicle?.nextMaintenanceDate && vehicle.nextMaintenanceDate < now;
   const serviceSoon    = vehicle?.nextMaintenanceDate && vehicle.nextMaintenanceDate >= now
     && vehicle.nextMaintenanceDate < now + 7 * 86400000;
+
+  // Cast amenities to string[] so the .map() callback is typed
+  const amenities: string[] = (vehicle?.amenities ?? []) as string[];
 
   if (!vehicle) {
     return (
@@ -89,11 +91,11 @@ export default function DriverVehiclePage() {
         </div>
         <div className="p-5 space-y-0 divide-y divide-border/50">
           {[
-            { label: "Registration",   value: vehicle.registrationNumber },
-            { label: "Make & Model",   value: `${vehicle.make} ${vehicle.model}` },
-            { label: "Type",           value: vehicle.type,       cap: true },
-            { label: "Year",           value: String(vehicle.year) },
-            { label: "Seat Capacity",  value: `${vehicle.capacity} passengers` },
+            { label: "Registration",     value: vehicle.registrationNumber },
+            { label: "Make & Model",     value: `${vehicle.make} ${vehicle.model}` },
+            { label: "Type",             value: vehicle.type,        cap: true },
+            { label: "Year",             value: String(vehicle.year) },
+            { label: "Seat Capacity",    value: `${vehicle.capacity} passengers` },
             {
               label: "Last Service",
               value: vehicle.lastMaintenanceDate
@@ -119,11 +121,11 @@ export default function DriverVehiclePage() {
       </div>
 
       {/* Amenities */}
-      {vehicle.amenities.length > 0 && (
+      {amenities.length > 0 && (
         <div className="rounded-2xl border border-border bg-card p-5">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Amenities</p>
           <div className="flex flex-wrap gap-2">
-            {vehicle.amenities.map((a) => (
+            {amenities.map((a: string) => (
               <span key={a} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/10 border border-primary/20 text-xs font-medium text-primary">
                 <Check className="size-3" /> {a}
               </span>

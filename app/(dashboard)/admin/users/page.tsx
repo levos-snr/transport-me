@@ -1,23 +1,42 @@
 "use client";
 /**
  * app/(dashboard)/admin/users/page.tsx
- *
- * ADDITIONS:
- *  1. "AI Access" tab shows per-role mode selector (off / all / allowlist)
- *     and the full allowlist with grant/revoke per user.
- *  2. In the Users table, a Sparkles icon lets admin grant/revoke per user.
- *  3. Allowlist entries show email/name, account type, date granted.
  */
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import {
   Users, Search, Shield, ShieldOff, Trash2, Loader2, Crown, UserX,
-  AlertCircle, Sparkles, SparkleIcon, ToggleLeft, ToggleRight, X,
+  AlertCircle, Sparkles, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import { Id } from "@/convex/_generated/dataModel";
+
+// ── Local shape types (mirror what the Convex queries return) ──
+interface UserProfile {
+  _id:         Id<"userProfiles">;
+  userId:      string;
+  accountType: "user" | "driver" | "admin";
+  fullName?:   string | null;
+  email?:      string | null;
+  phone?:      string | null;
+  isBanned?:   boolean;
+  createdAt:   number;
+}
+
+interface AllowlistEntry {
+  _id:         Id<"geminiAllowlist">;
+  userId:      string;
+  accountType: string;
+  fullName?:   string | null;
+  email?:      string | null;
+  grantedAt:   number;
+  note?:       string | null;
+}
+
+// ─────────────────────────────────────────────────────────────
 
 const ROLE_COLORS = {
   admin:  "bg-primary/10 text-primary",
@@ -27,23 +46,11 @@ const ROLE_COLORS = {
 
 type GeminiMode = "off" | "all" | "allowlist";
 
-const MODE_LABELS: Record<GeminiMode, string> = {
-  off:       "Off — no shared access",
-  all:       "All — entire role",
-  allowlist: "Allowlist — selected users only",
-};
-
-const MODE_COLORS: Record<GeminiMode, string> = {
-  off:       "text-muted-foreground bg-muted",
-  all:       "text-emerald-400 bg-emerald-400/10",
-  allowlist: "text-violet-400 bg-violet-400/10",
-};
-
 function ModeSelector({ role, currentMode, onChange, disabled }: {
-  role: "user" | "driver" | "admin";
+  role:        "user" | "driver" | "admin";
   currentMode: GeminiMode;
-  onChange: (mode: GeminiMode) => void;
-  disabled: boolean;
+  onChange:    (mode: GeminiMode) => void;
+  disabled:    boolean;
 }) {
   return (
     <div className="flex items-center gap-1 rounded-xl border border-border overflow-hidden bg-background">
@@ -55,7 +62,7 @@ function ModeSelector({ role, currentMode, onChange, disabled }: {
           className={cn(
             "px-3 py-1.5 text-xs font-medium transition-colors capitalize whitespace-nowrap disabled:opacity-50",
             currentMode === m
-              ? m === "off" ? "bg-muted text-muted-foreground"
+              ? m === "off"    ? "bg-muted text-muted-foreground"
                 : m === "all" ? "bg-emerald-400/15 text-emerald-400"
                 : "bg-violet-400/15 text-violet-400"
               : "text-muted-foreground hover:bg-muted/60"
@@ -72,48 +79,51 @@ export default function AdminUsersPage() {
   const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
 
-  const profile       = useQuery(api.users.getMyProfile,               !isAuthenticated ? "skip" : {});
-  const users         = useQuery(api.admin.listAllProfiles,             !isAuthenticated ? "skip" : {});
-  const modes         = useQuery(api.geminiAccess.getGeminiModes,       !isAuthenticated ? "skip" : {});
-  const allowlist     = useQuery(api.geminiAccess.getGeminiAllowlist,   !isAuthenticated ? "skip" : {});
+  const profile   = useQuery(api.users.getMyProfile,             !isAuthenticated ? "skip" : {});
+  const users     = useQuery(api.admin.listAllProfiles,           !isAuthenticated ? "skip" : {});
+  const modes     = useQuery(api.geminiAccess.getGeminiModes,     !isAuthenticated ? "skip" : {});
+  const allowlist = useQuery(api.geminiAccess.getGeminiAllowlist, !isAuthenticated ? "skip" : {});
 
-  const banMut        = useMutation(api.admin.banUser);
-  const unbanMut      = useMutation(api.admin.unbanUser);
-  const deleteMut     = useMutation(api.admin.deleteUser);
-  const promoteMut    = useMutation(api.admin.promoteToAdmin);
-  const revokeMut     = useMutation(api.admin.revokeAdminAccess);
-  const grantAIMut    = useMutation(api.geminiAccess.grantGeminiAccess);
-  const revokeAIMut   = useMutation(api.geminiAccess.revokeGeminiAccess);
-  const setModeMut    = useMutation(api.geminiAccess.setGeminiMode);
+  const banMut      = useMutation(api.admin.banUser);
+  const unbanMut    = useMutation(api.admin.unbanUser);
+  const deleteMut   = useMutation(api.admin.deleteUser);
+  const promoteMut  = useMutation(api.admin.promoteToAdmin);
+  const revokeMut   = useMutation(api.admin.revokeAdminAccess);
+  const grantAIMut  = useMutation(api.geminiAccess.grantGeminiAccess);
+  const revokeAIMut = useMutation(api.geminiAccess.revokeGeminiAccess);
+  const setModeMut  = useMutation(api.geminiAccess.setGeminiMode);
 
-  const [tab,         setTab]        = React.useState<"users" | "ai">("users");
-  const [search,      setSearch]     = React.useState("");
-  const [roleFilter,  setRoleFilter] = React.useState<"all" | "user" | "driver" | "admin">("all");
-  const [pending,     setPending]    = React.useState<string | null>(null);
+  const [tab,          setTab]          = React.useState<"users" | "ai">("users");
+  const [search,       setSearch]       = React.useState("");
+  const [roleFilter,   setRoleFilter]   = React.useState<"all" | "user" | "driver" | "admin">("all");
+  const [pending,      setPending]      = React.useState<string | null>(null);
   const [modeChanging, setModeChanging] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (profile && profile.accountType !== "admin") router.replace("/dashboard");
   }, [profile, router]);
 
-  // Build a quick Set of userIds already on the allowlist
+  // Cast to local interfaces so every callback parameter is fully typed
+  const userList:      UserProfile[]    = (users     ?? []) as unknown as UserProfile[];
+  const allowlistList: AllowlistEntry[] = (allowlist ?? []) as unknown as AllowlistEntry[];
+
   const allowlistSet = React.useMemo(
-    () => new Set((allowlist ?? []).map((e: any) => e.userId)),
-    [allowlist]
+    () => new Set(allowlistList.map((e: AllowlistEntry) => e.userId)),
+    [allowlistList]
   );
 
-  const filtered = (users ?? []).filter((u) => {
+  const filtered: UserProfile[] = userList.filter((u: UserProfile) => {
     const matchRole   = roleFilter === "all" || u.accountType === roleFilter;
     const s           = search.toLowerCase();
     const matchSearch = !search ||
       u.userId.toLowerCase().includes(s) ||
-      (u.phone ?? "").includes(s) ||
-      (u.email ?? "").toLowerCase().includes(s) ||
+      (u.phone    ?? "").includes(s) ||
+      (u.email    ?? "").toLowerCase().includes(s) ||
       (u.fullName ?? "").toLowerCase().includes(s);
     return matchRole && matchSearch;
   });
 
-  const doAction = async (fn: () => Promise<any>, successMsg: string, id: string) => {
+  const doAction = async (fn: () => Promise<unknown>, successMsg: string, id: string) => {
     setPending(id);
     try { await fn(); toast.success(successMsg); }
     catch (err) { toast.error(err instanceof Error ? err.message : "Failed"); }
@@ -145,11 +155,10 @@ export default function AdminUsersPage() {
             {users ? `${users.length} accounts` : "Loading…"}
           </p>
         </div>
-        {/* Tab switcher */}
         <div className="flex rounded-xl border border-input overflow-hidden bg-background">
           {(["users", "ai"] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)}
-              className={cn("px-4 h-9 text-sm font-medium transition-colors capitalize",
+              className={cn("px-4 h-9 text-sm font-medium transition-colors",
                 tab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
               {t === "ai" ? "AI Access" : "Users"}
             </button>
@@ -163,9 +172,9 @@ export default function AdminUsersPage() {
           {/* Stats */}
           <div className="grid grid-cols-3 gap-3">
             {[
-              { label: "Passengers", value: (users ?? []).filter(u => u.accountType === "user").length,   color: "text-foreground" },
-              { label: "Drivers",    value: (users ?? []).filter(u => u.accountType === "driver").length, color: "text-blue-400"   },
-              { label: "Banned",     value: (users ?? []).filter(u => u.isBanned).length,                 color: "text-destructive"},
+              { label: "Passengers", value: userList.filter((u: UserProfile) => u.accountType === "user").length,   color: "text-foreground"  },
+              { label: "Drivers",    value: userList.filter((u: UserProfile) => u.accountType === "driver").length, color: "text-blue-400"    },
+              { label: "Banned",     value: userList.filter((u: UserProfile) => u.isBanned).length,                 color: "text-destructive" },
             ].map(({ label, value, color }) => (
               <div key={label} className="rounded-2xl border border-border bg-card p-4 text-center">
                 <p className={cn("text-2xl font-black", color)} style={{ fontFamily: "var(--font-syne)" }}>{value}</p>
@@ -208,13 +217,12 @@ export default function AdminUsersPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/50">
-                    {filtered.map((u) => {
+                    {filtered.map((u: UserProfile) => {
                       const isPending   = pending === u.userId;
                       const isMe        = u.userId === profile?.userId;
                       const hasAIAccess = allowlistSet.has(u.userId);
                       return (
                         <tr key={u._id} className={cn("hover:bg-muted/20 transition-colors", u.isBanned && "opacity-60 bg-destructive/5")}>
-                          {/* Name / Email */}
                           <td className="px-4 py-3.5">
                             <p className="font-medium text-foreground text-sm">{u.fullName ?? "—"}</p>
                             <p className="text-xs text-muted-foreground">{u.email ?? u.userId.slice(0, 16) + "…"}</p>
@@ -233,7 +241,7 @@ export default function AdminUsersPage() {
                               ? <span className="text-xs text-destructive font-medium">Banned</span>
                               : <span className="text-xs text-emerald-400">Active</span>}
                           </td>
-                          {/* AI Access column */}
+                          {/* AI Access */}
                           <td className="px-4 py-3.5">
                             <button
                               disabled={isPending || isMe}
@@ -252,9 +260,7 @@ export default function AdminUsersPage() {
                                   : "bg-muted text-muted-foreground hover:bg-muted/70"
                               )}
                             >
-                              {isPending
-                                ? <Loader2 className="size-3 animate-spin" />
-                                : <Sparkles className="size-3" />}
+                              {isPending ? <Loader2 className="size-3 animate-spin" /> : <Sparkles className="size-3" />}
                               {hasAIAccess ? "Granted" : "Grant"}
                             </button>
                           </td>
@@ -276,7 +282,7 @@ export default function AdminUsersPage() {
                                       </button>}
                                   {u.accountType !== "admin"
                                     ? <button disabled={isPending} title="Promote to admin"
-                                        onClick={() => { if (!confirm(`Promote to admin?`)) return; doAction(() => promoteMut({ userId: u.userId }), "Promoted to admin", u.userId); }}
+                                        onClick={() => { if (!confirm("Promote to admin?")) return; doAction(() => promoteMut({ userId: u.userId }), "Promoted to admin", u.userId); }}
                                         className="p-1.5 rounded-lg hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors disabled:opacity-40">
                                         <Crown className="size-3.5" />
                                       </button>
@@ -315,7 +321,7 @@ export default function AdminUsersPage() {
       {tab === "ai" && (
         <div className="space-y-6">
 
-          {/* Mode selectors per role */}
+          {/* Mode selectors */}
           <div className="rounded-2xl border border-violet-400/20 bg-card overflow-hidden">
             <div className="flex items-center gap-2 px-5 py-3.5 border-b border-violet-400/15 bg-violet-400/5">
               <Sparkles className="size-3.5 text-violet-400" />
@@ -324,14 +330,13 @@ export default function AdminUsersPage() {
               </p>
             </div>
             <div className="p-5 space-y-5">
-              {/* Warning */}
               <div className="flex items-start gap-3 p-3 rounded-xl bg-amber-400/5 border border-amber-400/15 text-xs text-amber-400">
                 <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
                 <div>
                   <p className="font-semibold mb-1">Free tier: 20 requests/day per model</p>
                   <p>
                     <strong>Off</strong> — nobody in that role uses the shared key; they must add their own.{" "}
-                    <strong>All</strong> — entire role can use it (subject to device check — one account per device).{" "}
+                    <strong>All</strong> — entire role can use it (subject to device check).{" "}
                     <strong>Allowlist</strong> — only users you explicitly grant below can use it.
                   </p>
                 </div>
@@ -340,16 +345,17 @@ export default function AdminUsersPage() {
               {modes && (
                 <div className="space-y-4">
                   {(["user", "driver", "admin"] as const).map((role) => {
-                    const modeKey = `${role}Mode` as "userMode" | "driverMode" | "adminMode";
-                    const current = modes[modeKey];
+                    const modeKey    = `${role}Mode` as "userMode" | "driverMode" | "adminMode";
+                    const current    = modes[modeKey] as GeminiMode;
                     const isChanging = modeChanging === role;
+                    const roleCount  = allowlistList.filter((e: AllowlistEntry) => e.accountType === role).length;
                     return (
                       <div key={role} className="flex items-center justify-between gap-4 flex-wrap">
                         <div>
                           <p className="text-sm font-semibold text-foreground capitalize">{role}s</p>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             {current === "allowlist"
-                              ? `${(allowlist ?? []).filter((e: any) => e.accountType === role).length} user${(allowlist ?? []).filter((e: any) => e.accountType === role).length !== 1 ? "s" : ""} on allowlist`
+                              ? `${roleCount} user${roleCount !== 1 ? "s" : ""} on allowlist`
                               : current === "all"
                               ? `All ${role}s may use the shared key (device-limited)`
                               : `No ${role}s can use the shared key`}
@@ -374,22 +380,22 @@ export default function AdminUsersPage() {
 
           {/* Allowlist */}
           <div className="rounded-2xl border border-border bg-card overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-muted/20">
+            <div className="px-5 py-3.5 border-b border-border bg-muted/20">
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                Allowlist — {(allowlist ?? []).length} users granted
+                Allowlist — {allowlistList.length} users granted
               </p>
             </div>
 
             {allowlist === undefined ? (
               <div className="flex items-center justify-center py-10"><Loader2 className="size-5 text-primary animate-spin" /></div>
-            ) : allowlist.length === 0 ? (
+            ) : allowlistList.length === 0 ? (
               <div className="text-center py-10 text-sm text-muted-foreground">
                 <Sparkles className="size-6 mx-auto mb-2 opacity-30" />
-                No users on the allowlist yet. Grant access from the Users tab or switch a role to "All".
+                No users on the allowlist yet. Grant access from the Users tab or switch a role to &quot;All&quot;.
               </div>
             ) : (
               <div className="divide-y divide-border/50">
-                {(allowlist as any[]).map((entry) => {
+                {allowlistList.map((entry: AllowlistEntry) => {
                   const isPending = pending === entry.userId;
                   return (
                     <div key={entry._id} className="flex items-center gap-3 px-5 py-3.5">
@@ -408,7 +414,7 @@ export default function AdminUsersPage() {
                           <span className="ml-1.5">
                             Granted {new Date(entry.grantedAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}
                           </span>
-                          {entry.note && <span className="ml-1.5 italic text-muted-foreground/60">"{entry.note}"</span>}
+                          {entry.note && <span className="ml-1.5 italic text-muted-foreground/60">&quot;{entry.note}&quot;</span>}
                         </p>
                       </div>
                       <button

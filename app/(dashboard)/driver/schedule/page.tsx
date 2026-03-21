@@ -2,7 +2,6 @@
 /**
  * app/(dashboard)/driver/schedule/page.tsx
  * Kitui Travellers — Driver Schedule
- * Enhanced: shows agent countdown + next auto-transition for each active trip.
  */
 import React from "react";
 import { useQuery, useMutation, useAction, useConvexAuth } from "convex/react";
@@ -10,11 +9,31 @@ import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import {
   Calendar, Clock, Bus, Users, Navigation, Loader2,
-  CheckCircle2, Cpu, Timer,
+  CheckCircle2, Cpu,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+
+// ── Local shape types ─────────────────────────────────────────
+interface Schedule {
+  _id:            Id<"schedules">;
+  status:         string;
+  departureTime:  string;
+  arrivalTime:    string;
+  totalSeats:     number;
+  availableSeats: number;
+  routeId:        string;
+  date?:          string | null;
+}
+
+interface Route {
+  _id:         string;
+  origin:      string;
+  destination: string;
+}
+
+// ─────────────────────────────────────────────────────────────
 
 const STATUS_COLORS: Record<string, string> = {
   scheduled:  "bg-emerald-400/10 text-emerald-400 border-emerald-400/20",
@@ -34,37 +53,41 @@ const STATUS_DOT: Record<string, string> = {
 
 const NEXT_STATUS: Record<string, { value: string; label: string }> = {
   scheduled:  { value: "boarding",   label: "Open Boarding" },
-  boarding:   { value: "in_transit", label: "Depart"         },
-  in_transit: { value: "arrived",    label: "Mark Arrived"   },
+  boarding:   { value: "in_transit", label: "Depart"        },
+  in_transit: { value: "arrived",    label: "Mark Arrived"  },
 };
 
-// Agent status mini-badge for each card
+// ── Agent status mini-badge ───────────────────────────────────
 function AgentBadge({ scheduleId }: { scheduleId: string }) {
   const getStatus = useAction(api.schedulerAgent.getDriverScheduleStatus);
-  const [info, setInfo] = React.useState<any>(null);
+  const [info, setInfo] = React.useState<Record<string, unknown> | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
     getStatus({ scheduleId: scheduleId as Id<"schedules"> })
-      .then(r => { if (!cancelled) setInfo(r); })
+      .then(r => { if (!cancelled) setInfo(r as Record<string, unknown>); })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [scheduleId, getStatus]);
 
   if (!info) return null;
 
-  const mins = info.suggestedNext === "boarding" ? info.minsToDepart - 15
-             : info.suggestedNext === "in_transit" ? info.minsToDepart
-             : info.suggestedNext === "arrived" ? info.minsToArrive
+  const suggestedNext  = info.suggestedNext ? String(info.suggestedNext) : null;
+  const minsToDepart   = Number(info.minsToDepart ?? 0);
+  const minsToArrive   = Number(info.minsToArrive ?? 0);
+
+  const mins = suggestedNext === "boarding"   ? minsToDepart - 15
+             : suggestedNext === "in_transit" ? minsToDepart
+             : suggestedNext === "arrived"    ? minsToArrive
              : null;
 
-  if (mins === null || !info.suggestedNext) return (
+  if (mins === null || !suggestedNext) return (
     <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
       <Cpu className="size-2.5" /> Agent monitoring
     </div>
   );
 
-  const label = info.suggestedNext.replace("_", " ");
+  const label = suggestedNext.replace("_", " ");
   const soon  = mins <= 5;
 
   return (
@@ -76,12 +99,13 @@ function AgentBadge({ scheduleId }: { scheduleId: string }) {
   );
 }
 
+// ── Main page ─────────────────────────────────────────────────
 export default function DriverSchedulePage() {
   const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
-  const profile   = useQuery(api.users.getMyProfile,       !isAuthenticated ? "skip" : {});
-  const schedules = useQuery(api.schedules.getMySchedules,  !isAuthenticated ? "skip" : {});
-  const routes    = useQuery(api.routes.getActiveRoutes,    !isAuthenticated ? "skip" : {});
+  const profile   = useQuery(api.users.getMyProfile,      !isAuthenticated ? "skip" : {});
+  const schedules = useQuery(api.schedules.getMySchedules, !isAuthenticated ? "skip" : {});
+  const routes    = useQuery(api.routes.getActiveRoutes,   !isAuthenticated ? "skip" : {});
   const updateStatus = useMutation(api.schedules.updateMyScheduleStatus);
   const [updating, setUpdating] = React.useState<string | null>(null);
 
@@ -92,7 +116,10 @@ export default function DriverSchedulePage() {
   const doUpdate = async (scheduleId: string, status: string) => {
     setUpdating(scheduleId);
     try {
-      await updateStatus({ scheduleId: scheduleId as Id<"schedules">, status: status as any });
+      await updateStatus({
+        scheduleId: scheduleId as Id<"schedules">,
+        status: status as "boarding" | "in_transit" | "arrived" | "cancelled",
+      });
       toast.success(`Status → ${status.replace("_", " ")}`);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Failed"); }
     finally { setUpdating(null); }
@@ -102,9 +129,17 @@ export default function DriverSchedulePage() {
     return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
   }
 
-  const active  = (schedules ?? []).filter(s => ["scheduled", "boarding", "in_transit"].includes(s.status))
-                                    .sort((a, b) => a.departureTime.localeCompare(b.departureTime));
-  const history = (schedules ?? []).filter(s => ["arrived", "cancelled"].includes(s.status)).slice(0, 8);
+  // Typed lists — no implicit any on any callback
+  const scheduleList: Schedule[] = (schedules ?? []) as unknown as Schedule[];
+  const routeList:    Route[]    = (routes    ?? []) as unknown as Route[];
+
+  const active: Schedule[] = scheduleList
+    .filter((s: Schedule) => ["scheduled", "boarding", "in_transit"].includes(s.status))
+    .sort((a: Schedule, b: Schedule) => a.departureTime.localeCompare(b.departureTime));
+
+  const history: Schedule[] = scheduleList
+    .filter((s: Schedule) => ["arrived", "cancelled"].includes(s.status))
+    .slice(0, 8);
 
   return (
     <div className="p-5 lg:p-8 max-w-3xl mx-auto space-y-6 animate-in fade-in duration-300">
@@ -133,14 +168,12 @@ export default function DriverSchedulePage() {
           </div>
         ) : (
           <div className="space-y-3">
-            {active.map((s) => {
-              const route     = (routes ?? []).find((r: any) => r._id === s.routeId);
-              const nextSt    = NEXT_STATUS[s.status];
+            {active.map((s: Schedule) => {
+              const route      = routeList.find((r: Route) => r._id === s.routeId);
+              const nextSt     = NEXT_STATUS[s.status];
               const isUpdating = updating === s._id;
-
               return (
                 <div key={s._id} className="rounded-2xl border border-primary/20 bg-primary/5 p-5 space-y-3">
-                  {/* Route + status */}
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                     <div className="flex items-center gap-2">
                       <div className={cn("w-2.5 h-2.5 rounded-full shrink-0", STATUS_DOT[s.status])} />
@@ -153,17 +186,14 @@ export default function DriverSchedulePage() {
                     </span>
                   </div>
 
-                  {/* Times + seats */}
                   <div className="flex items-center gap-4 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1"><Clock className="size-3" />{s.departureTime} → {s.arrivalTime}</span>
                     <span className="flex items-center gap-1"><Users className="size-3" />{s.totalSeats - s.availableSeats}/{s.totalSeats}</span>
                     {s.date && <span className="ml-auto text-muted-foreground/60">{s.date}</span>}
                   </div>
 
-                  {/* Agent badge */}
                   <AgentBadge scheduleId={s._id} />
 
-                  {/* Manual override button */}
                   {nextSt && (
                     <button onClick={() => doUpdate(s._id, nextSt.value)} disabled={isUpdating}
                       className="w-full h-9 rounded-xl border border-border bg-background text-sm font-semibold flex items-center justify-center gap-2 hover:bg-muted transition-colors disabled:opacity-50 text-foreground">
@@ -189,8 +219,8 @@ export default function DriverSchedulePage() {
         <section>
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Recent History</p>
           <div className="space-y-1.5">
-            {history.map((s) => {
-              const route = (routes ?? []).find((r: any) => r._id === s.routeId);
+            {history.map((s: Schedule) => {
+              const route = routeList.find((r: Route) => r._id === s.routeId);
               return (
                 <div key={s._id} className="flex items-center gap-3 p-3.5 rounded-xl border border-border bg-card">
                   <div className={cn("w-2 h-2 rounded-full shrink-0", STATUS_DOT[s.status])} />
@@ -198,7 +228,7 @@ export default function DriverSchedulePage() {
                     <p className="text-sm text-foreground truncate">
                       {route ? `${route.origin} → ${route.destination}` : "Unknown route"}
                     </p>
-                    <p className="text-xs text-muted-foreground">{s.departureTime} {s.date ? `· ${s.date}` : ""}</p>
+                    <p className="text-xs text-muted-foreground">{s.departureTime}{s.date ? ` · ${s.date}` : ""}</p>
                   </div>
                   <span className={cn("text-[10px] px-2 py-0.5 rounded-full font-medium border capitalize shrink-0", STATUS_COLORS[s.status])}>
                     {s.status}

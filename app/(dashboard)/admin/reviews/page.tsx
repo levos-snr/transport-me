@@ -77,7 +77,7 @@ function RespondModal({ review, onClose }: { review: any; onClose: () => void })
 export default function AdminReviewsPage() {
   const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
-  const profile = useQuery(api.users.getMyProfile, !isAuthenticated ? "skip" : {});
+  const profile    = useQuery(api.users.getMyProfile, !isAuthenticated ? "skip" : {});
   const allReviews = useQuery(api.reviews.getAllReviews, !isAuthenticated ? "skip" : {});
   const stats      = useQuery(api.reviews.getReviewStats, !isAuthenticated ? "skip" : {});
   const routes     = useQuery(api.routes.getActiveRoutes, !isAuthenticated ? "skip" : {});
@@ -94,7 +94,8 @@ export default function AdminReviewsPage() {
     if (profile && profile.accountType !== "admin") router.replace("/dashboard");
   }, [profile, router]);
 
-  const filtered = (allReviews ?? []).filter((r) => {
+  // FIX: cast allReviews to any[] so TypeScript doesn't complain about the 'r' parameter
+  const filtered = ((allReviews ?? []) as any[]).filter((r: any) => {
     const matchState =
       filterState === "all" ||
       (filterState === "verified" && r.isVerified) ||
@@ -135,10 +136,10 @@ export default function AdminReviewsPage() {
       {stats && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label: "Total",    value: stats.total,    color: "text-foreground" },
-            { label: "Verified", value: stats.verified, color: "text-emerald-400" },
-            { label: "Pending",  value: stats.pending,  color: "text-amber-400" },
-            { label: "Avg. Rating", value: `${stats.avgRating}★`, color: "text-primary" },
+            { label: "Total",       value: (stats as any).total,      color: "text-foreground" },
+            { label: "Verified",    value: (stats as any).verified,   color: "text-emerald-400" },
+            { label: "Pending",     value: (stats as any).pending,    color: "text-amber-400" },
+            { label: "Avg. Rating", value: `${(stats as any).avgRating}★`, color: "text-primary" },
           ].map(({ label, value, color }) => (
             <div key={label} className="rounded-2xl border border-border bg-card p-4 text-center">
               <p className={cn("text-2xl font-black", color)} style={{ fontFamily: "var(--font-syne)" }}>{value}</p>
@@ -149,11 +150,11 @@ export default function AdminReviewsPage() {
       )}
 
       {/* Rating distribution */}
-      {stats && stats.total > 0 && (
+      {stats && (stats as any).total > 0 && (
         <div className="rounded-2xl border border-border bg-card p-5">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-4">Rating Distribution</p>
           <div className="space-y-2">
-            {stats.distribution.map(({ rating, count, percentage }) => (
+            {((stats as any).distribution as any[]).map(({ rating, count, percentage }) => (
               <div key={rating} className="flex items-center gap-3">
                 <div className="flex items-center gap-1 w-16 shrink-0">
                   <span className="text-sm font-medium text-foreground">{rating}</span>
@@ -200,9 +201,9 @@ export default function AdminReviewsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((r) => {
+          {filtered.map((r: any) => {
             const isPend = pending === r._id;
-            const route = (routes ?? []).find((ro: any) => ro._id === r.routeId);
+            const route = ((routes ?? []) as any[]).find((ro: any) => ro._id === r.routeId);
             return (
               <div key={r._id}
                 className={cn("rounded-2xl border bg-card p-5 transition-opacity",

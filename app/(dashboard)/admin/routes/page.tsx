@@ -13,7 +13,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Id } from "@/convex/_generated/dataModel";
+import { Id, Doc } from "@/convex/_generated/dataModel";
 
 export default function AdminRoutesPage() {
   const profile      = useQuery(api.users.getMyProfile);
@@ -54,7 +54,7 @@ export default function AdminRoutesPage() {
   };
 
   const isLoading = routes === undefined;
-  const list = routes ?? [];
+  const list: Doc<"routes">[] = routes ?? [];
 
   return (
     <div className="p-5 lg:p-8 max-w-7xl mx-auto space-y-6 animate-in fade-in duration-500">
@@ -62,7 +62,7 @@ export default function AdminRoutesPage() {
         <div>
           <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>Routes</h1>
           <p className="text-sm text-muted-foreground">
-            {isLoading ? "Loading…" : `${list.filter(r => r.isActive).length} active · ${list.filter(r => !r.isActive).length} inactive`}
+            {isLoading ? "Loading…" : `${list.filter((r: Doc<"routes">) => r.isActive).length} active · ${list.filter((r: Doc<"routes">) => !r.isActive).length} inactive`}
           </p>
         </div>
         <Link href="/admin/routes/new"
@@ -97,7 +97,7 @@ export default function AdminRoutesPage() {
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {list.map(route => (
+          {list.map((route: Doc<"routes">) => (
             <div key={route._id}
               className={cn("rounded-2xl border bg-card p-5 flex flex-col gap-4 transition-all",
                 route.isActive ? "border-border hover:border-primary/30" : "border-border/50 opacity-70")}>

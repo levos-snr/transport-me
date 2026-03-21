@@ -60,14 +60,14 @@ export const driverOnboardingSchema = z.object({
     .min(5, "License number must be at least 5 characters")
     .max(20, "License number too long"),
   vehicleType: z.enum(["bus", "minibus", "matatu", "coach"], {
-    required_error: "Please select a vehicle type",
-  }),
+  error: "Please select a vehicle type",
+}),
   vehicleNumber: z
     .string()
     .min(5, "Vehicle registration number is required")
     .max(15),
   vehicleCapacity: z
-    .number({ invalid_type_error: "Capacity must be a number" })
+    .number({ error: "Capacity must be a number" })
     .int("Capacity must be a whole number")
     .min(1, "Capacity must be at least 1")
     .max(100, "Capacity cannot exceed 100"),
@@ -94,8 +94,8 @@ export const bookingSchema = z.object({
     .max(10, "Maximum 10 passengers per booking"),
   promoCode: z.string().optional(),
   paymentMethod: z.enum(["mpesa", "card", "cash"], {
-    required_error: "Please select a payment method",
-  }),
+  error: "Please select a payment method",
+}),
   notes: z.string().max(200, "Notes must be under 200 characters").optional(),
 });
 

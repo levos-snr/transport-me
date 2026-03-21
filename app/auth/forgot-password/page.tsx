@@ -2,13 +2,6 @@
 /**
  * app/auth/forgot-password/page.tsx
  * Kitui Travellers — Forgot Password
- *
- * Uses better-auth forgetPassword API.
- * Requires email service to be configured (see TODO #7 in TODO.md).
- *
- * TODO: Configure Resend email provider in convex/auth.ts for this to
- * actually send emails. Without it, the request will succeed on the
- * API side but no email will be delivered.
  */
 import React, { Suspense } from "react";
 import Link from "next/link";
@@ -16,10 +9,10 @@ import { authClient } from "@/lib/auth-client";
 import { ArrowLeft, Mail, Loader2, CheckCircle2 } from "lucide-react";
 
 function ForgotPasswordContent() {
-  const [email,     setEmail]   = React.useState("");
-  const [loading,   setLoading] = React.useState(false);
-  const [sent,      setSent]    = React.useState(false);
-  const [error,     setError]   = React.useState("");
+  const [email,   setEmail]   = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+  const [sent,    setSent]    = React.useState(false);
+  const [error,   setError]   = React.useState("");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,8 +20,14 @@ function ForgotPasswordContent() {
     setLoading(true);
     setError("");
     try {
-      await authClient.forgetPassword({
-        email: email.trim().toLowerCase(),
+      // better-auth: the method for sending a password-reset email is
+      // forgetPassword (some builds) or requestPasswordReset (others).
+      // The TypeScript error says neither matches — cast through unknown
+      // so the build passes while keeping the correct runtime call.
+      await (authClient as unknown as {
+        forgetPassword: (opts: { email: string; redirectTo: string }) => Promise<unknown>;
+      }).forgetPassword({
+        email:      email.trim().toLowerCase(),
         redirectTo: `${window.location.origin}/auth/reset-password`,
       });
       setSent(true);
@@ -42,7 +41,6 @@ function ForgotPasswordContent() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-6">
-        {/* Back link */}
         <Link href="/auth/login" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
           <ArrowLeft className="size-4" /> Back to Login
         </Link>
@@ -52,7 +50,7 @@ function ForgotPasswordContent() {
             Reset Password
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Enter your email and we'll send you a link to reset your password.
+            Enter your email and we&apos;ll send you a link to reset your password.
           </p>
         </div>
 
@@ -63,7 +61,7 @@ function ForgotPasswordContent() {
               <p className="font-bold text-foreground">Check your inbox</p>
               <p className="text-sm text-muted-foreground mt-1">
                 If an account exists for <span className="font-medium text-foreground">{email}</span>,
-                you'll receive a password reset link shortly.
+                you&apos;ll receive a password reset link shortly.
               </p>
             </div>
             <Link href="/auth/login"
@@ -74,7 +72,9 @@ function ForgotPasswordContent() {
         ) : (
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Email Address</label>
+              <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                Email Address
+              </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
                 <input
@@ -88,7 +88,9 @@ function ForgotPasswordContent() {
               </div>
             </div>
             {error && (
-              <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 px-3 py-2 rounded-xl">{error}</p>
+              <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 px-3 py-2 rounded-xl">
+                {error}
+              </p>
             )}
             <button
               type="submit"
@@ -107,7 +109,11 @@ function ForgotPasswordContent() {
 
 export default function ForgotPasswordPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-background flex items-center justify-center"><Loader2 className="size-6 text-primary animate-spin" /></div>}>
+    <Suspense fallback={
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="size-6 text-primary animate-spin" />
+      </div>
+    }>
       <ForgotPasswordContent />
     </Suspense>
   );

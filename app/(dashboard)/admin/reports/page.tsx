@@ -30,7 +30,7 @@ export default function AdminReportsPage() {
   const cancelledBookings = (bookings ?? []).filter((b: any) => b.status === "cancelled").length;
   const conversionRate   = totalBookings > 0 ? Math.round((paidBookings / totalBookings) * 100) : 0;
 
-  if (!profile || stats === undefined || commission === undefined) {
+  if (!profile || stats == null || commission == null) {
     return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
   }
 

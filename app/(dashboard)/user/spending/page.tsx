@@ -1,21 +1,41 @@
 "use client";
 /**
- * app/(dashboard)/user/spending/page.tsx — REPLACE EXISTING
- * FIX 4: Each transaction links to /user/transactions/[paymentId]
+ * app/(dashboard)/user/spending/page.tsx
  */
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import Link from "next/link";
-import { Loader2, Wallet, TrendingUp, CreditCard, RefreshCw, ChevronRight } from "lucide-react";
+import { Loader2, Wallet, CreditCard, RefreshCw, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Id } from "@/convex/_generated/dataModel";
+
+// ── Local shape types ─────────────────────────────────────────
+interface MonthlyEntry {
+  month:  string;
+  amount: number;
+  trips:  number;
+}
+
+interface Transaction {
+  _id:                 Id<"walletTransactions">;
+  type:                string;
+  amount:              number;
+  description:         string;
+  createdAt:           number;
+  mpesaReceiptNumber?: string | null;
+  paymentId?:          string | null;
+  bookingId?:          string | null;
+}
+
+// ─────────────────────────────────────────────────────────────
 
 function fmt(n: number) { return `KES ${n.toLocaleString("en-KE")}`; }
 
 const TYPE_CFG = {
-  payment: { label: "Payment", color: "text-foreground",        bg: "bg-primary/10",      icon: CreditCard },
-  refund:  { label: "Refund",  color: "text-emerald-400",       bg: "bg-emerald-400/10",  icon: RefreshCw  },
-  failed:  { label: "Failed",  color: "text-muted-foreground",  bg: "bg-muted",           icon: CreditCard },
+  payment: { label: "Payment", color: "text-foreground",       bg: "bg-primary/10",     icon: CreditCard },
+  refund:  { label: "Refund",  color: "text-emerald-400",      bg: "bg-emerald-400/10", icon: RefreshCw  },
+  failed:  { label: "Failed",  color: "text-muted-foreground", bg: "bg-muted",          icon: CreditCard },
 };
 
 export default function UserSpendingPage() {
@@ -27,7 +47,11 @@ export default function UserSpendingPage() {
     return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="size-6 text-primary animate-spin" /></div>;
   }
 
-  const maxMonth = Math.max(...(summary?.monthlyBreakdown ?? []).map((m) => m.amount), 1);
+  // Typed lists — eliminates all implicit any in callbacks
+  const breakdown: MonthlyEntry[] = (summary?.monthlyBreakdown ?? []) as unknown as MonthlyEntry[];
+  const txnList:   Transaction[]  = (txns    ?? [])                   as unknown as Transaction[];
+
+  const maxMonth = Math.max(...breakdown.map((m: MonthlyEntry) => m.amount), 1);
 
   return (
     <div className="p-5 lg:p-8 max-w-3xl mx-auto space-y-6 animate-in fade-in duration-300">
@@ -39,9 +63,9 @@ export default function UserSpendingPage() {
       {summary && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label: "This Month",   value: fmt(summary.thisMonth),     color: "text-primary" },
-            { label: "Total Spent",  value: fmt(summary.totalSpent),    color: "text-foreground" },
-            { label: "Refunded",     value: fmt(summary.totalRefunded), color: "text-emerald-400" },
+            { label: "This Month",   value: fmt(summary.thisMonth),     color: "text-primary"          },
+            { label: "Total Spent",  value: fmt(summary.totalSpent),    color: "text-foreground"       },
+            { label: "Refunded",     value: fmt(summary.totalRefunded), color: "text-emerald-400"      },
             { label: "Transactions", value: summary.transactionCount,   color: "text-muted-foreground" },
           ].map(({ label, value, color }) => (
             <div key={label} className="rounded-2xl border border-border bg-card p-4 text-center">
@@ -52,11 +76,11 @@ export default function UserSpendingPage() {
         </div>
       )}
 
-      {summary && summary.monthlyBreakdown.length > 0 && (
+      {breakdown.length > 0 && (
         <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Last 6 Months</p>
           <div className="space-y-2">
-            {summary.monthlyBreakdown.map(({ month, amount }) => (
+            {breakdown.map(({ month, amount }: MonthlyEntry) => (
               <div key={month} className="flex items-center gap-3">
                 <span className="text-xs font-medium text-muted-foreground w-8">{month}</span>
                 <div className="flex-1 h-2.5 rounded-full bg-muted overflow-hidden">
@@ -70,22 +94,21 @@ export default function UserSpendingPage() {
         </div>
       )}
 
-      {/* Transactions list — each links to detail page (FIX 4) */}
+      {/* Transactions list */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Transactions</p>
-        {(txns ?? []).length === 0 ? (
+        {txnList.length === 0 ? (
           <div className="text-center py-10 border border-dashed border-border rounded-2xl">
             <Wallet className="size-7 text-muted-foreground mx-auto mb-2 opacity-40" />
             <p className="text-sm text-muted-foreground">No transactions yet</p>
           </div>
         ) : (
           <div className="space-y-2">
-            {(txns as any[]).map((t) => {
+            {txnList.map((t: Transaction) => {
               const cfg  = TYPE_CFG[t.type as keyof typeof TYPE_CFG] ?? TYPE_CFG.payment;
               const Icon = cfg.icon;
-              // FIX 4: link to transaction detail if paymentId is stored
-              const detailHref = t.paymentId ? `/user/transactions/${t.paymentId}` : null;
-              const bookingHref = t.bookingId ? `/user/bookings/${t.bookingId}` : null;
+              const detailHref  = t.paymentId  ? `/user/transactions/${t.paymentId}`  : null;
+              const bookingHref = t.bookingId  ? `/user/bookings/${t.bookingId}`      : null;
 
               const content = (
                 <>
@@ -114,15 +137,12 @@ export default function UserSpendingPage() {
               );
 
               const linkHref = detailHref ?? bookingHref;
-              if (linkHref) {
-                return (
-                  <Link key={t._id} href={linkHref}
-                    className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all">
-                    {content}
-                  </Link>
-                );
-              }
-              return (
+              return linkHref ? (
+                <Link key={t._id} href={linkHref}
+                  className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all">
+                  {content}
+                </Link>
+              ) : (
                 <div key={t._id} className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card">
                   {content}
                 </div>
