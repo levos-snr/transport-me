@@ -31,11 +31,7 @@ export default defineSchema({
   // ── User profiles ────────────────────────────────────────────
   userProfiles: defineTable({
     userId: v.string(),
-    accountType: v.union(
-      v.literal("user"),
-      v.literal("driver"),
-      v.literal("admin"),
-    ),
+    accountType: v.union(v.literal("user"), v.literal("driver"), v.literal("admin")),
     phone: v.optional(v.string()),
     avatar: v.optional(v.string()),
     isOnboarded: v.boolean(),
@@ -45,16 +41,18 @@ export default defineSchema({
     email: v.optional(v.string()),
 
     // Extended profile
-    dateOfBirth: v.optional(v.number()),          // epoch ms
+    dateOfBirth: v.optional(v.number()), // epoch ms
     nationalId: v.optional(v.string()),
-    emergencyContact: v.optional(v.object({
-      name: v.string(),
-      phone: v.string(),
-      relationship: v.optional(v.string()),
-    })),
+    emergencyContact: v.optional(
+      v.object({
+        name: v.string(),
+        phone: v.string(),
+        relationship: v.optional(v.string()),
+      })
+    ),
     preferredPaymentMethod: v.optional(v.string()), // e.g. "mpesa"
-    walletBalance: v.optional(v.number()),           // KES — if you add a wallet feature
-    totalTrips: v.optional(v.number()),              // denormalised counter
+    walletBalance: v.optional(v.number()), // KES — if you add a wallet feature
+    totalTrips: v.optional(v.number()), // denormalised counter
     loyaltyPoints: v.optional(v.number()),
 
     // Ban management (admin-controlled)
@@ -64,16 +62,15 @@ export default defineSchema({
 
     // Driver-specific
     licenseNumber: v.optional(v.string()),
-    licenseExpiry: v.optional(v.number()),          // epoch ms — NEW
-    vehicleType: v.optional(v.union(
-      v.literal("bus"), v.literal("minibus"),
-      v.literal("matatu"), v.literal("coach"),
-    )),
+    licenseExpiry: v.optional(v.number()), // epoch ms — NEW
+    vehicleType: v.optional(
+      v.union(v.literal("bus"), v.literal("minibus"), v.literal("matatu"), v.literal("coach"))
+    ),
     vehicleNumber: v.optional(v.string()),
     vehicleCapacity: v.optional(v.number()),
     isVerifiedDriver: v.optional(v.boolean()),
-    driverRating: v.optional(v.number()),           // rolling average — NEW
-    totalRatings: v.optional(v.number()),           // count — NEW
+    driverRating: v.optional(v.number()), // rolling average — NEW
+    totalRatings: v.optional(v.number()), // count — NEW
 
     // Personal Gemini API key (stored server-side only, never returned to client)
     // Used by AI chat agent: own key → default key (if admin-enabled) → no AI
@@ -101,10 +98,10 @@ export default defineSchema({
     createdBy: v.string(),
 
     // NEW fields
-    imageUrl: v.optional(v.string()),               // route hero image
-    tags: v.optional(v.array(v.string())),          // e.g. ["express", "overnight"]
-    peakHourSurcharge: v.optional(v.number()),      // percentage, e.g. 0.2 = 20%
-    returnRouteId: v.optional(v.id("routes")),      // linked return route
+    imageUrl: v.optional(v.string()), // route hero image
+    tags: v.optional(v.array(v.string())), // e.g. ["express", "overnight"]
+    peakHourSurcharge: v.optional(v.number()), // percentage, e.g. 0.2 = 20%
+    returnRouteId: v.optional(v.id("routes")), // linked return route
 
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -118,18 +115,20 @@ export default defineSchema({
     routeId: v.id("routes"),
     driverId: v.optional(v.string()),
     vehicleId: v.optional(v.id("vehicles")),
-    departureTime: v.string(),   // "HH:MM" wall-clock time
+    departureTime: v.string(), // "HH:MM" wall-clock time
     arrivalTime: v.string(),
     date: v.optional(v.string()), // NEW: "YYYY-MM-DD" — the specific run date
     totalSeats: v.number(),
     availableSeats: v.number(),
     price: v.optional(v.number()), // NEW: per-schedule price override (falls back to route basePrice)
     status: v.union(
-      v.literal("scheduled"), v.literal("boarding"),
-      v.literal("in_transit"), v.literal("arrived"),
-      v.literal("cancelled"),
+      v.literal("scheduled"),
+      v.literal("boarding"),
+      v.literal("in_transit"),
+      v.literal("arrived"),
+      v.literal("cancelled")
     ),
-    notes: v.optional(v.string()),        // NEW: driver/admin notes
+    notes: v.optional(v.string()), // NEW: driver/admin notes
     recurrenceRule: v.optional(v.string()), // NEW: iCal RRULE string for repeating schedules
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -144,26 +143,28 @@ export default defineSchema({
   // ── Vehicles ─────────────────────────────────────────────────
   vehicles: defineTable({
     registrationNumber: v.string(),
-    type: v.union(
-      v.literal("bus"), v.literal("minibus"),
-      v.literal("matatu"), v.literal("coach"),
-    ),
+    type: v.union(v.literal("bus"), v.literal("minibus"), v.literal("matatu"), v.literal("coach")),
     capacity: v.number(),
     make: v.string(),
     model: v.string(),
     year: v.number(),
-    color: v.optional(v.string()),          // NEW
-    fuelType: v.optional(v.union(           // NEW
-      v.literal("petrol"), v.literal("diesel"),
-      v.literal("electric"), v.literal("hybrid"),
-    )),
-    photoUrl: v.optional(v.string()),       // NEW
+    color: v.optional(v.string()), // NEW
+    fuelType: v.optional(
+      v.union(
+        // NEW
+        v.literal("petrol"),
+        v.literal("diesel"),
+        v.literal("electric"),
+        v.literal("hybrid")
+      )
+    ),
+    photoUrl: v.optional(v.string()), // NEW
     isActive: v.boolean(),
     amenities: v.array(v.string()),
     assignedDriverId: v.optional(v.string()),
     lastMaintenanceDate: v.optional(v.number()),
     nextMaintenanceDate: v.optional(v.number()),
-    insuranceExpiry: v.optional(v.number()),  // NEW: epoch ms
+    insuranceExpiry: v.optional(v.number()), // NEW: epoch ms
     inspectionExpiry: v.optional(v.number()), // NEW: epoch ms — NTSA inspection sticker
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -180,35 +181,41 @@ export default defineSchema({
     scheduleId: v.id("schedules"),
     bookingCode: v.string(),
     status: v.union(
-      v.literal("pending"), v.literal("confirmed"),
-      v.literal("cancelled"), v.literal("completed"),
-      v.literal("refunded"),
+      v.literal("pending"),
+      v.literal("confirmed"),
+      v.literal("cancelled"),
+      v.literal("completed"),
+      v.literal("refunded")
     ),
-    passengers: v.array(v.object({
-      name: v.string(),
-      idNumber: v.optional(v.string()),
-      seatNumber: v.optional(v.string()),
-      phone: v.optional(v.string()),        // NEW: per-passenger contact
-    })),
+    passengers: v.array(
+      v.object({
+        name: v.string(),
+        idNumber: v.optional(v.string()),
+        seatNumber: v.optional(v.string()),
+        phone: v.optional(v.string()), // NEW: per-passenger contact
+      })
+    ),
     totalAmount: v.number(),
     promoCode: v.optional(v.string()),
     discountAmount: v.optional(v.number()),
     paymentStatus: v.union(
-      v.literal("pending"), v.literal("paid"),
-      v.literal("failed"), v.literal("refunded"),
+      v.literal("pending"),
+      v.literal("paid"),
+      v.literal("failed"),
+      v.literal("refunded")
     ),
     paymentMethod: v.optional(v.string()),
     paymentReference: v.optional(v.string()),
     paymentId: v.optional(v.id("payments")),
 
     // NEW fields
-    boardingPoint: v.optional(v.string()),  // specific stop where passenger boards
+    boardingPoint: v.optional(v.string()), // specific stop where passenger boards
     alightingPoint: v.optional(v.string()), // specific stop where passenger alights
-    tripDate: v.optional(v.string()),       // "YYYY-MM-DD" — denormalised for quick queries
-    ticketUrl: v.optional(v.string()),      // generated PDF/QR ticket URL
-    checkedIn: v.optional(v.boolean()),     // driver scanned ticket
+    tripDate: v.optional(v.string()), // "YYYY-MM-DD" — denormalised for quick queries
+    ticketUrl: v.optional(v.string()), // generated PDF/QR ticket URL
+    checkedIn: v.optional(v.boolean()), // driver scanned ticket
     checkedInAt: v.optional(v.number()),
-    refundAmount: v.optional(v.number()),   // actual amount refunded (may differ from totalAmount)
+    refundAmount: v.optional(v.number()), // actual amount refunded (may differ from totalAmount)
     refundedAt: v.optional(v.number()),
 
     notes: v.optional(v.string()),
@@ -221,7 +228,7 @@ export default defineSchema({
     .index("by_bookingCode", ["bookingCode"])
     .index("by_status", ["status"])
     .index("by_paymentStatus", ["paymentStatus"])
-    .index("by_tripDate", ["tripDate"]),    // NEW index
+    .index("by_tripDate", ["tripDate"]), // NEW index
 
   // ── Payments (M-Pesa STK Push) ────────────────────────────────
   payments: defineTable({
@@ -232,9 +239,11 @@ export default defineSchema({
     merchantRequestId: v.optional(v.string()),
     checkoutRequestId: v.optional(v.string()),
     status: v.union(
-      v.literal("pending"), v.literal("processing"),
-      v.literal("completed"), v.literal("failed"),
-      v.literal("refunded"),
+      v.literal("pending"),
+      v.literal("processing"),
+      v.literal("completed"),
+      v.literal("failed"),
+      v.literal("refunded")
     ),
     mpesaReceiptNumber: v.optional(v.string()),
     mpesaTransactionDate: v.optional(v.number()),
@@ -244,13 +253,16 @@ export default defineSchema({
     attemptCount: v.number(),
 
     // NEW fields
-    transactionType: v.optional(v.union(    // STK push vs manual cash/bank
-      v.literal("stk_push"),
-      v.literal("manual"),
-      v.literal("wallet"),
-    )),
-    initiatedBy: v.optional(v.string()),    // userId of admin if manual
-    rawCallback: v.optional(v.any()),       // raw M-Pesa callback payload for debugging
+    transactionType: v.optional(
+      v.union(
+        // STK push vs manual cash/bank
+        v.literal("stk_push"),
+        v.literal("manual"),
+        v.literal("wallet")
+      )
+    ),
+    initiatedBy: v.optional(v.string()), // userId of admin if manual
+    rawCallback: v.optional(v.any()), // raw M-Pesa callback payload for debugging
 
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -264,11 +276,7 @@ export default defineSchema({
   // ── Wallet / money usage history ──────────────────────────────
   walletTransactions: defineTable({
     userId: v.string(),
-    type: v.union(
-      v.literal("payment"),
-      v.literal("refund"),
-      v.literal("failed"),
-    ),
+    type: v.union(v.literal("payment"), v.literal("refund"), v.literal("failed")),
     amount: v.number(),
     description: v.string(),
     bookingId: v.optional(v.id("bookings")),
@@ -303,12 +311,12 @@ export default defineSchema({
     userId: v.string(),
     bookingId: v.id("bookings"),
     routeId: v.id("routes"),
-    driverId: v.optional(v.string()),   // NEW: link to driver being reviewed
+    driverId: v.optional(v.string()), // NEW: link to driver being reviewed
     rating: v.number(),
     driverRating: v.optional(v.number()), // NEW: separate driver rating
     comment: v.optional(v.string()),
     isVerified: v.boolean(),
-    isHidden: v.optional(v.boolean()),  // NEW: admin can hide inappropriate reviews
+    isHidden: v.optional(v.boolean()), // NEW: admin can hide inappropriate reviews
     driverResponse: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
@@ -316,18 +324,22 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_routeId", ["routeId"])
     .index("by_bookingId", ["bookingId"])
-    .index("by_driverId", ["driverId"]),  // NEW index
+    .index("by_driverId", ["driverId"]), // NEW index
 
   // ── Notifications ─────────────────────────────────────────────
   notifications: defineTable({
     userId: v.string(),
     type: v.union(
-      v.literal("booking_confirmed"), v.literal("booking_cancelled"),
-      v.literal("payment_received"), v.literal("payment_failed"),
-      v.literal("trip_reminder"), v.literal("trip_started"),
-      v.literal("trip_completed"), v.literal("system"),
-      v.literal("promo"),           // NEW
-      v.literal("review_request"),  // NEW: prompt user to review after trip
+      v.literal("booking_confirmed"),
+      v.literal("booking_cancelled"),
+      v.literal("payment_received"),
+      v.literal("payment_failed"),
+      v.literal("trip_reminder"),
+      v.literal("trip_started"),
+      v.literal("trip_completed"),
+      v.literal("system"),
+      v.literal("promo"), // NEW
+      v.literal("review_request") // NEW: prompt user to review after trip
     ),
     title: v.string(),
     message: v.string(),
@@ -365,11 +377,11 @@ export default defineSchema({
       v.literal("pending"),
       v.literal("processing"),
       v.literal("disbursed"),
-      v.literal("failed"),
+      v.literal("failed")
     ),
     mpesaReference: v.optional(v.string()),
-    disbursedAt: v.optional(v.number()),  // NEW: epoch ms when B2C was confirmed
-    notes: v.optional(v.string()),        // NEW: admin notes / failure reason
+    disbursedAt: v.optional(v.number()), // NEW: epoch ms when B2C was confirmed
+    notes: v.optional(v.string()), // NEW: admin notes / failure reason
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -384,8 +396,7 @@ export default defineSchema({
     description: v.optional(v.string()),
     updatedBy: v.string(),
     updatedAt: v.number(),
-  })
-    .index("by_key", ["key"]),
+  }).index("by_key", ["key"]),
 
   // ── Passenger Manifest ────────────────────────────────────────
   // Was referenced in the changelog but missing from the schema.
@@ -413,29 +424,31 @@ export default defineSchema({
   // NEW table: users can raise issues; admins respond.
   supportTickets: defineTable({
     userId: v.string(),
-    bookingId: v.optional(v.id("bookings")),   // linked booking if relevant
+    bookingId: v.optional(v.id("bookings")), // linked booking if relevant
     subject: v.string(),
     description: v.string(),
     status: v.union(
       v.literal("open"),
       v.literal("in_progress"),
       v.literal("resolved"),
-      v.literal("closed"),
+      v.literal("closed")
     ),
     priority: v.union(
       v.literal("low"),
       v.literal("medium"),
       v.literal("high"),
-      v.literal("urgent"),
+      v.literal("urgent")
     ),
-    assignedTo: v.optional(v.string()),        // admin userId
+    assignedTo: v.optional(v.string()), // admin userId
     resolution: v.optional(v.string()),
-    messages: v.array(v.object({
-      senderId: v.string(),
-      senderType: v.union(v.literal("user"), v.literal("admin")),
-      message: v.string(),
-      sentAt: v.number(),
-    })),
+    messages: v.array(
+      v.object({
+        senderId: v.string(),
+        senderType: v.union(v.literal("user"), v.literal("admin")),
+        message: v.string(),
+        sentAt: v.number(),
+      })
+    ),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -450,14 +463,14 @@ export default defineSchema({
     scheduleId: v.id("schedules"),
     seatsRequested: v.number(),
     status: v.union(
-      v.literal("waiting"),      // still in queue
-      v.literal("notified"),     // seat became available, user notified
-      v.literal("booked"),       // user followed through and booked
-      v.literal("expired"),      // user didn't act in time
-      v.literal("cancelled"),    // user removed themselves
+      v.literal("waiting"), // still in queue
+      v.literal("notified"), // seat became available, user notified
+      v.literal("booked"), // user followed through and booked
+      v.literal("expired"), // user didn't act in time
+      v.literal("cancelled") // user removed themselves
     ),
     notifiedAt: v.optional(v.number()),
-    expiresAt: v.optional(v.number()),   // deadline to claim the seat
+    expiresAt: v.optional(v.number()), // deadline to claim the seat
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -469,15 +482,15 @@ export default defineSchema({
   // Admin grants specific users access to the shared GEMINI_API_KEY env var.
   // Used when gemini_X_mode = "allowlist" for their role.
   geminiAllowlist: defineTable({
-    userId:    v.string(),           // Convex identity subject
-    email:     v.optional(v.string()), // denormalised for admin UI display
-    fullName:  v.optional(v.string()),
+    userId: v.string(), // Convex identity subject
+    email: v.optional(v.string()), // denormalised for admin UI display
+    fullName: v.optional(v.string()),
     accountType: v.union(v.literal("user"), v.literal("driver"), v.literal("admin")),
-    grantedBy: v.string(),           // admin userId
+    grantedBy: v.string(), // admin userId
     grantedAt: v.number(),
-    note:      v.optional(v.string()),
+    note: v.optional(v.string()),
   })
-    .index("by_userId",    ["userId"])
+    .index("by_userId", ["userId"])
     .index("by_accountType", ["accountType"]),
 
   // ── Device Fingerprints ───────────────────────────────────────
@@ -487,13 +500,13 @@ export default defineSchema({
   // A fingerprint is blocked from the shared key if it is linked to
   // MORE THAN ONE userId (multi-account detection).
   deviceFingerprints: defineTable({
-    fingerprint: v.string(),         // 32-char hex hash of browser signals
-    userId:      v.string(),         // first userId that used this fingerprint
+    fingerprint: v.string(), // 32-char hex hash of browser signals
+    userId: v.string(), // first userId that used this fingerprint
     firstSeenAt: v.number(),
-    lastSeenAt:  v.number(),
-    blocked:     v.optional(v.boolean()), // admin can manually block a fingerprint
+    lastSeenAt: v.number(),
+    blocked: v.optional(v.boolean()), // admin can manually block a fingerprint
     blockReason: v.optional(v.string()),
   })
     .index("by_fingerprint", ["fingerprint"])
-    .index("by_userId",      ["userId"]),
+    .index("by_userId", ["userId"]),
 });

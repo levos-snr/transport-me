@@ -31,8 +31,8 @@ const SESSION_COOKIE_NAMES = [
 // These are extra runtime guards for edge cases.
 const PUBLIC_PREFIXES = [
   "/auth",
-  "/api/auth",   // better-auth API handler at app/api/auth/[...all]/route.ts
-  "/api",        // keep all other API routes open (add sub-paths to protect as needed)
+  "/api/auth", // better-auth API handler at app/api/auth/[...all]/route.ts
+  "/api", // keep all other API routes open (add sub-paths to protect as needed)
 ];
 
 function isPublic(pathname: string): boolean {
@@ -85,10 +85,5 @@ export function proxy(request: NextRequest) {
 //   /driver/dashboard  → app/(dashboard)/driver/dashboard/...
 //   /admin/dashboard   → app/(dashboard)/admin/dashboard/...
 export const config = {
-  matcher: [
-    "/dashboard/:path*",
-    "/user/:path*",
-    "/driver/:path*",
-    "/admin/:path*",
-  ],
+  matcher: ["/dashboard/:path*", "/user/:path*", "/driver/:path*", "/admin/:path*"],
 };

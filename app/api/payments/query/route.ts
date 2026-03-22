@@ -14,7 +14,7 @@ const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
 
 interface QueryBody {
   checkoutRequestId: string;
-  paymentId:         string;
+  paymentId: string;
 }
 
 // ResultCode 1032 = user pressed ❌ (cancelled on phone)
@@ -40,19 +40,22 @@ export async function POST(request: NextRequest) {
   if (!checkoutRequestId || !paymentId) {
     return NextResponse.json(
       { error: "checkoutRequestId and paymentId are required" },
-      { status: 400 },
+      { status: 400 }
     );
   }
 
   // ── Env ───────────────────────────────────────────────────────────────────
-  const consumerKey    = process.env.MPESA_CONSUMER_KEY;
+  const consumerKey = process.env.MPESA_CONSUMER_KEY;
   const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
-  const shortCode      = process.env.MPESA_SHORTCODE    ?? "174379";
-  const passKey        = process.env.MPESA_PASSKEY       ?? "";
-  const environment    = (process.env.MPESA_ENVIRONMENT ?? "sandbox") as "sandbox" | "production";
+  const shortCode = process.env.MPESA_SHORTCODE ?? "174379";
+  const passKey = process.env.MPESA_PASSKEY ?? "";
+  const environment = (process.env.MPESA_ENVIRONMENT ?? "sandbox") as "sandbox" | "production";
 
   if (!consumerKey || !consumerSecret || !passKey) {
-    return NextResponse.json({ error: "M-Pesa not configured", status: "unknown" }, { status: 500 });
+    return NextResponse.json(
+      { error: "M-Pesa not configured", status: "unknown" },
+      { status: 500 }
+    );
   }
 
   // ── Query Daraja ──────────────────────────────────────────────────────────
@@ -62,22 +65,22 @@ export async function POST(request: NextRequest) {
       consumerSecret,
       environment,
       lipaNaMpesaShortCode: shortCode,
-      lipaNaMpesaPassKey:   passKey,
+      lipaNaMpesaPassKey: passKey,
     });
 
     const result = await mpesa.stkQuery({ checkoutRequestId });
 
     // Daraja sandbox returns ResultCode as a STRING — coerce to number for
     // Convex validator which uses v.float64() (rejects strings)
-    const rawCode    = result.ResultCode;
+    const rawCode = result.ResultCode;
     const resultCode = typeof rawCode === "string" ? Number(rawCode) : (rawCode ?? -1);
     const resultDesc = result.ResultDesc ?? "";
 
     console.log("[payments/query] Result:", { checkoutRequestId, resultCode, resultDesc });
 
-    const isSuccess   = resultCode === 0;
+    const isSuccess = resultCode === 0;
     const isCancelled = resultCode === CANCELLED_CODE;
-    const isPending   = PENDING_PHRASES.some((p) => resultDesc.toLowerCase().includes(p));
+    const isPending = PENDING_PHRASES.some((p) => resultDesc.toLowerCase().includes(p));
 
     // ── Update Convex for terminal states ─────────────────────────────────
     if (isSuccess || (!isPending && resultCode !== -1)) {
@@ -85,7 +88,7 @@ export async function POST(request: NextRequest) {
         await convex.mutation(api.payments.handleMpesaCallback, {
           checkoutRequestId,
           merchantRequestId: result.MerchantRequestID ?? "",
-          resultCode,         // number ✓
+          resultCode, // number ✓
           resultDesc,
         });
         console.log("[payments/query] Convex updated ✓");
@@ -103,7 +106,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         resultCode,
         resultDesc: "Payment cancelled — you pressed ❌ on your phone. Please try again.",
-        status:     "failed",
+        status: "failed",
       });
     }
     if (isPending) {
@@ -112,7 +115,6 @@ export async function POST(request: NextRequest) {
 
     // Any other non-zero code = failed
     return NextResponse.json({ resultCode, resultDesc, status: "failed" });
-
   } catch (err) {
     const message = err instanceof Error ? err.message : "Query failed";
 

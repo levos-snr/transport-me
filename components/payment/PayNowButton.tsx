@@ -51,7 +51,7 @@ export function PayNowButton({
             "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs hover:bg-primary/90",
           variant === "outline" &&
             "px-3 py-1.5 rounded-lg border border-primary text-primary text-xs hover:bg-primary/10",
-          className,
+          className
         )}
       >
         <CreditCard className="size-3.5" />

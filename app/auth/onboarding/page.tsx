@@ -29,8 +29,16 @@ import { onboardingSchema } from "@/lib/validations";
 import { useMutation, useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import {
-  Bus, Users, Loader2, ChevronRight, CheckCircle2,
-  Phone, FileText, Hash, AlertTriangle, X,
+  Bus,
+  Users,
+  Loader2,
+  ChevronRight,
+  CheckCircle2,
+  Phone,
+  FileText,
+  Hash,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 import React from "react";
 import { cn } from "@/lib/utils";
@@ -39,16 +47,16 @@ import { toast } from "sonner";
 type AccountType = "user" | "driver";
 
 const VEHICLE_TYPES = [
-  { value: "bus",     label: "🚌 Bus",     desc: "30+ passengers"      },
-  { value: "minibus", label: "🚐 Minibus", desc: "14–29 passengers"    },
-  { value: "matatu",  label: "🚌 Matatu",  desc: "Up to 14 passengers" },
-  { value: "coach",   label: "🚎 Coach",   desc: "Luxury · 40+ seats"  },
+  { value: "bus", label: "🚌 Bus", desc: "30+ passengers" },
+  { value: "minibus", label: "🚐 Minibus", desc: "14–29 passengers" },
+  { value: "matatu", label: "🚌 Matatu", desc: "Up to 14 passengers" },
+  { value: "coach", label: "🚎 Coach", desc: "Luxury · 40+ seats" },
 ] as const;
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const [accountType, setAccountType]   = React.useState<AccountType>("user");
-  const [submitted, setSubmitted]       = React.useState(false);
+  const [accountType, setAccountType] = React.useState<AccountType>("user");
+  const [submitted, setSubmitted] = React.useState(false);
 
   // Use Convex auth state — safe to call Convex queries once this is true
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
@@ -61,10 +69,7 @@ export default function OnboardingPage() {
   }, [authLoading, isAuthenticated, router]);
 
   // Live subscription — updates automatically when completeOnboarding writes
-  const profile = useQuery(
-    api.users.getMyProfile,
-    !isAuthenticated ? "skip" : {},
-  );
+  const profile = useQuery(api.users.getMyProfile, !isAuthenticated ? "skip" : {});
 
   /**
    * KEY FIX: watch the live profile subscription.
@@ -127,15 +132,13 @@ export default function OnboardingPage() {
       });
 
       toast.success(
-        values.accountType === "driver"
-          ? "Driver profile submitted! 🚌"
-          : "Welcome aboard! 🎉",
+        values.accountType === "driver" ? "Driver profile submitted! 🚌" : "Welcome aboard! 🎉",
         {
           description:
             values.accountType === "driver"
               ? "Our team will review your details within 24 hours."
               : "You're ready to book your first trip.",
-        },
+        }
       );
 
       // Mark as submitted — the useEffect above will redirect once
@@ -204,18 +207,34 @@ export default function OnboardingPage() {
               "relative p-5 rounded-2xl border-2 text-left transition-all duration-200 disabled:opacity-60",
               accountType === "user"
                 ? "border-primary bg-primary/8 shadow-md shadow-primary/10"
-                : "border-border bg-card hover:border-primary/40",
+                : "border-border bg-card hover:border-primary/40"
             )}
           >
-            <div className={cn(
-              "absolute top-3 right-3 w-5 h-5 rounded-full border-2 flex items-center justify-center",
-              accountType === "user" ? "border-primary bg-primary" : "border-border opacity-0",
-            )}>
+            <div
+              className={cn(
+                "absolute top-3 right-3 w-5 h-5 rounded-full border-2 flex items-center justify-center",
+                accountType === "user" ? "border-primary bg-primary" : "border-border opacity-0"
+              )}
+            >
               <CheckCircle2 className="size-3 text-primary-foreground" />
             </div>
-            <Users className={cn("size-8 mb-3", accountType === "user" ? "text-primary" : "text-muted-foreground")} />
-            <p className={cn("font-bold text-sm mb-1", accountType === "user" ? "text-primary" : "text-foreground")}>Traveller</p>
-            <p className="text-xs text-muted-foreground leading-snug">Browse routes, book tickets, manage trips</p>
+            <Users
+              className={cn(
+                "size-8 mb-3",
+                accountType === "user" ? "text-primary" : "text-muted-foreground"
+              )}
+            />
+            <p
+              className={cn(
+                "font-bold text-sm mb-1",
+                accountType === "user" ? "text-primary" : "text-foreground"
+              )}
+            >
+              Traveller
+            </p>
+            <p className="text-xs text-muted-foreground leading-snug">
+              Browse routes, book tickets, manage trips
+            </p>
           </button>
 
           <button
@@ -226,48 +245,81 @@ export default function OnboardingPage() {
               "relative p-5 rounded-2xl border-2 text-left transition-all duration-200 disabled:opacity-60",
               accountType === "driver"
                 ? "border-primary bg-primary/8 shadow-md shadow-primary/10"
-                : "border-border bg-card hover:border-primary/40",
+                : "border-border bg-card hover:border-primary/40"
             )}
           >
-            <div className={cn(
-              "absolute top-3 right-3 w-5 h-5 rounded-full border-2 flex items-center justify-center",
-              accountType === "driver" ? "border-primary bg-primary" : "border-border opacity-0",
-            )}>
+            <div
+              className={cn(
+                "absolute top-3 right-3 w-5 h-5 rounded-full border-2 flex items-center justify-center",
+                accountType === "driver" ? "border-primary bg-primary" : "border-border opacity-0"
+              )}
+            >
               <CheckCircle2 className="size-3 text-primary-foreground" />
             </div>
-            <Bus className={cn("size-8 mb-3", accountType === "driver" ? "text-primary" : "text-muted-foreground")} />
-            <p className={cn("font-bold text-sm mb-1", accountType === "driver" ? "text-primary" : "text-foreground")}>Driver</p>
-            <p className="text-xs text-muted-foreground leading-snug">Manage routes, passengers &amp; earnings</p>
+            <Bus
+              className={cn(
+                "size-8 mb-3",
+                accountType === "driver" ? "text-primary" : "text-muted-foreground"
+              )}
+            />
+            <p
+              className={cn(
+                "font-bold text-sm mb-1",
+                accountType === "driver" ? "text-primary" : "text-foreground"
+              )}
+            >
+              Driver
+            </p>
+            <p className="text-xs text-muted-foreground leading-snug">
+              Manage routes, passengers &amp; earnings
+            </p>
           </button>
         </div>
 
         {/* Phone */}
         <div className="space-y-1.5">
-          <label htmlFor="phone" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Phone number{accountType === "user" && <span className="normal-case font-normal text-muted-foreground/70"> (optional)</span>}
+          <label
+            htmlFor="phone"
+            className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+          >
+            Phone number
+            {accountType === "user" && (
+              <span className="normal-case font-normal text-muted-foreground/70"> (optional)</span>
+            )}
           </label>
           <div className="relative">
             <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/60" />
             <input
-              id="phone" type="tel" inputMode="tel" placeholder="+254 700 000 000"
-              disabled={isPending} {...register("phone")}
+              id="phone"
+              type="tel"
+              inputMode="tel"
+              placeholder="+254 700 000 000"
+              disabled={isPending}
+              {...register("phone")}
               className={cn(
                 "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm font-mono",
                 "placeholder:text-muted-foreground/50 placeholder:font-sans",
                 "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
                 "disabled:opacity-60 transition-all",
-                e["phone"] ? "border-destructive" : "border-input",
+                e["phone"] ? "border-destructive" : "border-input"
               )}
             />
           </div>
-          {e["phone"] && <p className="text-xs text-destructive flex items-center gap-1"><X className="size-3" />{e["phone"].message}</p>}
+          {e["phone"] && (
+            <p className="text-xs text-destructive flex items-center gap-1">
+              <X className="size-3" />
+              {e["phone"].message}
+            </p>
+          )}
         </div>
 
         {/* Driver fields */}
-        <div className={cn(
-          "overflow-hidden transition-all duration-500",
-          accountType === "driver" ? "max-h-[600px] opacity-100" : "max-h-0 opacity-0",
-        )}>
+        <div
+          className={cn(
+            "overflow-hidden transition-all duration-500",
+            accountType === "driver" ? "max-h-[600px] opacity-100" : "max-h-0 opacity-0"
+          )}
+        >
           <div className="space-y-5 p-5 rounded-2xl border border-border bg-muted/20">
             <div className="flex items-center gap-2">
               <Bus className="size-4 text-primary" />
@@ -275,47 +327,125 @@ export default function OnboardingPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="licenseNumber" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">Driving License No.</label>
+              <label
+                htmlFor="licenseNumber"
+                className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+              >
+                Driving License No.
+              </label>
               <div className="relative">
                 <FileText className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/60" />
-                <input id="licenseNumber" type="text" placeholder="e.g. DL123456" disabled={isPending} {...register("licenseNumber")}
-                  className={cn("w-full h-12 pl-10 pr-4 rounded-xl border bg-background text-sm font-mono placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all", e["licenseNumber"] ? "border-destructive" : "border-input")} />
+                <input
+                  id="licenseNumber"
+                  type="text"
+                  placeholder="e.g. DL123456"
+                  disabled={isPending}
+                  {...register("licenseNumber")}
+                  className={cn(
+                    "w-full h-12 pl-10 pr-4 rounded-xl border bg-background text-sm font-mono placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all",
+                    e["licenseNumber"] ? "border-destructive" : "border-input"
+                  )}
+                />
               </div>
-              {e["licenseNumber"] && <p className="text-xs text-destructive flex items-center gap-1"><X className="size-3" />{e["licenseNumber"].message}</p>}
+              {e["licenseNumber"] && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <X className="size-3" />
+                  {e["licenseNumber"].message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">Vehicle Type</label>
+              <label className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                Vehicle Type
+              </label>
               <div className="grid grid-cols-2 gap-2">
                 {VEHICLE_TYPES.map((vt) => {
                   const selected = selectedVehicleType === vt.value;
                   return (
-                    <button key={vt.value} type="button" onClick={() => setValue("vehicleType", vt.value, { shouldDirty: true })} disabled={isPending}
-                      className={cn("p-3.5 rounded-xl border-2 text-left transition-all disabled:opacity-60", selected ? "border-primary bg-primary/10" : "border-border bg-background hover:border-primary/30")}>
-                      <p className={cn("text-sm font-bold", selected ? "text-primary" : "text-foreground")}>{vt.label}</p>
+                    <button
+                      key={vt.value}
+                      type="button"
+                      onClick={() => setValue("vehicleType", vt.value, { shouldDirty: true })}
+                      disabled={isPending}
+                      className={cn(
+                        "p-3.5 rounded-xl border-2 text-left transition-all disabled:opacity-60",
+                        selected
+                          ? "border-primary bg-primary/10"
+                          : "border-border bg-background hover:border-primary/30"
+                      )}
+                    >
+                      <p
+                        className={cn(
+                          "text-sm font-bold",
+                          selected ? "text-primary" : "text-foreground"
+                        )}
+                      >
+                        {vt.label}
+                      </p>
                       <p className="text-xs text-muted-foreground mt-0.5">{vt.desc}</p>
                     </button>
                   );
                 })}
               </div>
-              {e["vehicleType"] && <p className="text-xs text-destructive flex items-center gap-1"><X className="size-3" />{e["vehicleType"].message}</p>}
+              {e["vehicleType"] && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <X className="size-3" />
+                  {e["vehicleType"].message}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label htmlFor="vehicleNumber" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">Reg. Number</label>
+                <label
+                  htmlFor="vehicleNumber"
+                  className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+                >
+                  Reg. Number
+                </label>
                 <div className="relative">
                   <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/60" />
-                  <input id="vehicleNumber" type="text" placeholder="KCA 123A" disabled={isPending} {...register("vehicleNumber")}
-                    className={cn("w-full h-12 pl-10 pr-3 rounded-xl border bg-background text-sm font-mono uppercase placeholder:normal-case placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all", e["vehicleNumber"] ? "border-destructive" : "border-input")} />
+                  <input
+                    id="vehicleNumber"
+                    type="text"
+                    placeholder="KCA 123A"
+                    disabled={isPending}
+                    {...register("vehicleNumber")}
+                    className={cn(
+                      "w-full h-12 pl-10 pr-3 rounded-xl border bg-background text-sm font-mono uppercase placeholder:normal-case placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all",
+                      e["vehicleNumber"] ? "border-destructive" : "border-input"
+                    )}
+                  />
                 </div>
-                {e["vehicleNumber"] && <p className="text-xs text-destructive">{e["vehicleNumber"].message}</p>}
+                {e["vehicleNumber"] && (
+                  <p className="text-xs text-destructive">{e["vehicleNumber"].message}</p>
+                )}
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="vehicleCapacity" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">Seat Count</label>
-                <input id="vehicleCapacity" type="number" inputMode="numeric" min={1} max={100} placeholder="14" disabled={isPending} {...register("vehicleCapacity", { valueAsNumber: true })}
-                  className={cn("w-full h-12 px-4 rounded-xl border bg-background text-sm font-mono placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all", e["vehicleCapacity"] ? "border-destructive" : "border-input")} />
-                {e["vehicleCapacity"] && <p className="text-xs text-destructive">{e["vehicleCapacity"].message}</p>}
+                <label
+                  htmlFor="vehicleCapacity"
+                  className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+                >
+                  Seat Count
+                </label>
+                <input
+                  id="vehicleCapacity"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={100}
+                  placeholder="14"
+                  disabled={isPending}
+                  {...register("vehicleCapacity", { valueAsNumber: true })}
+                  className={cn(
+                    "w-full h-12 px-4 rounded-xl border bg-background text-sm font-mono placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all",
+                    e["vehicleCapacity"] ? "border-destructive" : "border-input"
+                  )}
+                />
+                {e["vehicleCapacity"] && (
+                  <p className="text-xs text-destructive">{e["vehicleCapacity"].message}</p>
+                )}
               </div>
             </div>
 
@@ -323,23 +453,33 @@ export default function OnboardingPage() {
               <AlertTriangle className="size-4 text-amber-400 shrink-0 mt-0.5" />
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Your details will be reviewed by our team.{" "}
-                <span className="text-amber-400 font-medium">Expect a response within 24 hours.</span>
+                <span className="text-amber-400 font-medium">
+                  Expect a response within 24 hours.
+                </span>
               </p>
             </div>
           </div>
         </div>
 
-        <button type="submit" disabled={isPending}
+        <button
+          type="submit"
+          disabled={isPending}
           className={cn(
             "relative w-full h-12 rounded-xl font-bold text-sm overflow-hidden flex items-center justify-center gap-2",
             "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98]",
             "disabled:opacity-70 disabled:cursor-not-allowed disabled:scale-100",
-            "transition-all shadow-lg shadow-primary/25",
-          )}>
+            "transition-all shadow-lg shadow-primary/25"
+          )}
+        >
           {isPending ? (
-            <><Loader2 className="size-4 animate-spin" />Setting up…</>
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              Setting up…
+            </>
           ) : (
-            <>Finish Setup <ChevronRight className="size-4" /></>
+            <>
+              Finish Setup <ChevronRight className="size-4" />
+            </>
           )}
         </button>
 

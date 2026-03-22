@@ -24,8 +24,8 @@ const NOTIF_TYPE = v.union(
   v.literal("trip_started"),
   v.literal("trip_completed"),
   v.literal("system"),
-  v.literal("promo"),          // was missing — now included
-  v.literal("review_request"), // was missing — now included
+  v.literal("promo"), // was missing — now included
+  v.literal("review_request") // was missing — now included
 );
 
 // ── Auth helpers ──────────────────────────────────────────────
@@ -52,7 +52,7 @@ async function requireAdmin(ctx: any) {
 
 export const getMyNotifications = query({
   args: {
-    limit:      v.optional(v.number()),
+    limit: v.optional(v.number()),
     unreadOnly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -83,7 +83,7 @@ export const getMyNotifications = query({
  */
 export const getDriverNotifications = query({
   args: {
-    limit:      v.optional(v.number()),
+    limit: v.optional(v.number()),
     unreadOnly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -121,7 +121,7 @@ export const getDriverNotifications = query({
  */
 export const getAdminNotifications = query({
   args: {
-    limit:      v.optional(v.number()),
+    limit: v.optional(v.number()),
     unreadOnly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -159,9 +159,7 @@ export const getUnreadCount = query({
     if (!identity) return 0;
     const unread = await ctx.db
       .query("notifications")
-      .withIndex("by_userId_unread", (q) =>
-        q.eq("userId", identity.subject).eq("isRead", false),
-      )
+      .withIndex("by_userId_unread", (q) => q.eq("userId", identity.subject).eq("isRead", false))
       .collect();
     return unread.length;
   },
@@ -186,12 +184,10 @@ export const markAllAsRead = mutation({
     const unread = await ctx.db
       .query("notifications")
       .withIndex("by_userId_unread", (q: any) =>
-        q.eq("userId", identity.subject).eq("isRead", false),
+        q.eq("userId", identity.subject).eq("isRead", false)
       )
       .collect();
-    await Promise.all(
-      unread.map((n) => ctx.db.patch("notifications", n._id, { isRead: true })),
-    );
+    await Promise.all(unread.map((n) => ctx.db.patch("notifications", n._id, { isRead: true })));
     return { count: unread.length };
   },
 });
@@ -228,20 +224,20 @@ export const clearAllNotifications = mutation({
  */
 export const createNotification = mutation({
   args: {
-    userId:  v.string(),
-    type:    NOTIF_TYPE,
-    title:   v.string(),
+    userId: v.string(),
+    type: NOTIF_TYPE,
+    title: v.string(),
     message: v.string(),
-    data:    v.optional(v.any()),
+    data: v.optional(v.any()),
   },
   handler: async (ctx, args) => {
     return ctx.db.insert("notifications", {
-      userId:    args.userId,
-      type:      args.type,
-      title:     args.title,
-      message:   args.message,
-      isRead:    false,
-      data:      args.data,
+      userId: args.userId,
+      type: args.type,
+      title: args.title,
+      message: args.message,
+      isRead: false,
+      data: args.data,
       createdAt: Date.now(),
     });
   },
@@ -264,10 +260,10 @@ export const createNotification = mutation({
 export const notifyDriver = mutation({
   args: {
     driverId: v.string(),
-    type:     NOTIF_TYPE,
-    title:    v.string(),
-    message:  v.string(),
-    data:     v.optional(v.any()),
+    type: NOTIF_TYPE,
+    title: v.string(),
+    message: v.string(),
+    data: v.optional(v.any()),
   },
   handler: async (ctx, args) => {
     // Verify caller is authenticated
@@ -286,12 +282,12 @@ export const notifyDriver = mutation({
     }
 
     return ctx.db.insert("notifications", {
-      userId:    args.driverId,
-      type:      args.type,
-      title:     args.title,
-      message:   args.message,
-      isRead:    false,
-      data:      args.data,
+      userId: args.driverId,
+      type: args.type,
+      title: args.title,
+      message: args.message,
+      isRead: false,
+      data: args.data,
       createdAt: Date.now(),
     });
   },
@@ -314,10 +310,10 @@ export const notifyDriver = mutation({
  */
 export const notifyAdmins = mutation({
   args: {
-    type:    NOTIF_TYPE,
-    title:   v.string(),
+    type: NOTIF_TYPE,
+    title: v.string(),
     message: v.string(),
-    data:    v.optional(v.any()),
+    data: v.optional(v.any()),
   },
   handler: async (ctx, args) => {
     // Verify caller is authenticated
@@ -333,15 +329,15 @@ export const notifyAdmins = mutation({
     const ids = await Promise.all(
       adminProfiles.map((admin) =>
         ctx.db.insert("notifications", {
-          userId:    admin.userId,
-          type:      args.type,
-          title:     args.title,
-          message:   args.message,
-          isRead:    false,
-          data:      args.data,
+          userId: admin.userId,
+          type: args.type,
+          title: args.title,
+          message: args.message,
+          isRead: false,
+          data: args.data,
           createdAt: now,
-        }),
-      ),
+        })
+      )
     );
 
     return { notified: ids.length };
@@ -357,9 +353,9 @@ export const notifyAdmins = mutation({
 export const broadcastPromo = mutation({
   args: {
     userIds: v.optional(v.array(v.string())), // empty = all users
-    title:   v.string(),
+    title: v.string(),
     message: v.string(),
-    data:    v.optional(v.any()),
+    data: v.optional(v.any()),
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
@@ -384,14 +380,14 @@ export const broadcastPromo = mutation({
         chunk.map((userId) =>
           ctx.db.insert("notifications", {
             userId,
-            type:      "promo",
-            title:     args.title,
-            message:   args.message,
-            isRead:    false,
-            data:      args.data,
+            type: "promo",
+            title: args.title,
+            message: args.message,
+            isRead: false,
+            data: args.data,
             createdAt: now,
-          }),
-        ),
+          })
+        )
       );
       sent += chunk.length;
     }

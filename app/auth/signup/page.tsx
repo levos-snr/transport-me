@@ -7,35 +7,20 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signupSchema, type SignupFormValues } from "@/lib/validations";
 import { authClient } from "@/lib/auth-client";
-import {
-  Eye,
-  EyeOff,
-  Loader2,
-  Check,
-  X,
-  User,
-  Mail,
-  Lock,
-  ShieldCheck,
-} from "lucide-react";
+import { Eye, EyeOff, Loader2, Check, X, User, Mail, Lock, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 // ── Password strength helpers ─────────────────────────────────
 
 const PASSWORD_RULES = [
-  { id: "len",   label: "At least 8 characters", test: (p: string) => p.length >= 8 },
-  { id: "upper", label: "One uppercase letter",  test: (p: string) => /[A-Z]/.test(p) },
-  { id: "num",   label: "One number",            test: (p: string) => /[0-9]/.test(p) },
+  { id: "len", label: "At least 8 characters", test: (p: string) => p.length >= 8 },
+  { id: "upper", label: "One uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
+  { id: "num", label: "One number", test: (p: string) => /[0-9]/.test(p) },
 ];
 
 const STRENGTH_LABELS = ["", "Weak", "Fair", "Strong"];
-const STRENGTH_COLORS = [
-  "bg-border",
-  "bg-destructive",
-  "bg-amber-400",
-  "bg-emerald-400",
-];
+const STRENGTH_COLORS = ["bg-border", "bg-destructive", "bg-amber-400", "bg-emerald-400"];
 
 function PasswordStrengthBar({ password }: { password: string }) {
   const passed = PASSWORD_RULES.filter((r) => r.test(password)).length;
@@ -49,16 +34,18 @@ function PasswordStrengthBar({ password }: { password: string }) {
             key={level}
             className={cn(
               "flex-1 h-1 rounded-full transition-all duration-500",
-              passed >= level ? STRENGTH_COLORS[passed] : "bg-border",
+              passed >= level ? STRENGTH_COLORS[passed] : "bg-border"
             )}
           />
         ))}
-        <span className={cn(
-          "text-xs font-semibold ml-1 transition-colors",
-          passed === 1 && "text-destructive",
-          passed === 2 && "text-amber-400",
-          passed === 3 && "text-emerald-400",
-        )}>
+        <span
+          className={cn(
+            "text-xs font-semibold ml-1 transition-colors",
+            passed === 1 && "text-destructive",
+            passed === 2 && "text-amber-400",
+            passed === 3 && "text-emerald-400"
+          )}
+        >
           {STRENGTH_LABELS[passed]}
         </span>
       </div>
@@ -67,18 +54,24 @@ function PasswordStrengthBar({ password }: { password: string }) {
           const ok = rule.test(password);
           return (
             <li key={rule.id} className="flex items-center gap-2">
-              <span className={cn(
-                "flex items-center justify-center w-4 h-4 rounded-full flex-shrink-0 transition-all duration-300",
-                ok ? "bg-emerald-400/20 text-emerald-400" : "bg-muted text-muted-foreground",
-              )}>
-                {ok
-                  ? <Check className="size-2.5" strokeWidth={3} />
-                  : <X    className="size-2.5" strokeWidth={3} />}
+              <span
+                className={cn(
+                  "flex items-center justify-center w-4 h-4 rounded-full flex-shrink-0 transition-all duration-300",
+                  ok ? "bg-emerald-400/20 text-emerald-400" : "bg-muted text-muted-foreground"
+                )}
+              >
+                {ok ? (
+                  <Check className="size-2.5" strokeWidth={3} />
+                ) : (
+                  <X className="size-2.5" strokeWidth={3} />
+                )}
               </span>
-              <span className={cn(
-                "text-xs transition-colors duration-300",
-                ok ? "text-emerald-400" : "text-muted-foreground",
-              )}>
+              <span
+                className={cn(
+                  "text-xs transition-colors duration-300",
+                  ok ? "text-emerald-400" : "text-muted-foreground"
+                )}
+              >
                 {rule.label}
               </span>
             </li>
@@ -94,8 +87,8 @@ function PasswordStrengthBar({ password }: { password: string }) {
 function SignupContent() {
   const router = useRouter();
 
-  const [showPassword,  setShowPassword]  = React.useState(false);
-  const [showConfirm,   setShowConfirm]   = React.useState(false);
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [showConfirm, setShowConfirm] = React.useState(false);
   const [isRedirecting, setIsRedirecting] = React.useState(false);
 
   const {
@@ -110,22 +103,22 @@ function SignupContent() {
     mode: "onTouched",
   });
 
-  const password        = watch("password", "");
+  const password = watch("password", "");
   const confirmPassword = watch("confirmPassword", "");
-  const passwordsMatch   = confirmPassword.length > 0 && password === confirmPassword;
+  const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   const onSubmit = async (data: SignupFormValues) => {
     try {
       const result = await authClient.signUp.email({
-        name:     data.name.trim(),
-        email:    data.email.trim().toLowerCase(),
+        name: data.name.trim(),
+        email: data.email.trim().toLowerCase(),
         password: data.password,
       });
 
       if (result.error) {
-        const msg  = result.error.message ?? "";
-        const code = result.error.code    ?? "";
+        const msg = result.error.message ?? "";
+        const code = result.error.code ?? "";
 
         if (msg.toLowerCase().includes("email") && msg.toLowerCase().includes("exist")) {
           setError("email", { message: "This email is already registered. Sign in instead?" });
@@ -134,9 +127,13 @@ function SignupContent() {
             action: { label: "Sign in", onClick: () => router.push("/auth/login") },
           });
         } else if (code === "RATE_LIMIT_EXCEEDED" || result.error.status === 429) {
-          toast.warning("Slow down!", { description: "Too many signup attempts. Wait a moment and try again." });
+          toast.warning("Slow down!", {
+            description: "Too many signup attempts. Wait a moment and try again.",
+          });
         } else {
-          toast.error("Couldn't create account", { description: msg || "Something went wrong. Please try again." });
+          toast.error("Couldn't create account", {
+            description: msg || "Something went wrong. Please try again.",
+          });
         }
         return;
       }
@@ -146,25 +143,39 @@ function SignupContent() {
       router.push("/auth/onboarding");
       router.refresh();
     } catch {
-      toast.error("Connection error", { description: "Check your internet connection and try again." });
+      toast.error("Connection error", {
+        description: "Check your internet connection and try again.",
+      });
     }
   };
 
   const isPending = isSubmitting || isRedirecting;
 
-  const FieldIcon = ({ icon: Icon, valid, dirty }: { icon: React.ElementType; valid: boolean; dirty: boolean }) => (
-    <span className={cn(
-      "absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-300",
-      dirty && valid  ? "text-emerald-400" :
-      dirty && !valid ? "text-destructive" : "text-muted-foreground/60",
-    )}>
+  const FieldIcon = ({
+    icon: Icon,
+    valid,
+    dirty,
+  }: {
+    icon: React.ElementType;
+    valid: boolean;
+    dirty: boolean;
+  }) => (
+    <span
+      className={cn(
+        "absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-300",
+        dirty && valid
+          ? "text-emerald-400"
+          : dirty && !valid
+            ? "text-destructive"
+            : "text-muted-foreground/60"
+      )}
+    >
       <Icon className="size-4" />
     </span>
   );
 
   return (
     <div className="w-full space-y-7 animate-in fade-in slide-in-from-bottom-4 duration-500">
-
       {/* Header */}
       <div className="space-y-1">
         <div className="flex items-center gap-2 mb-3">
@@ -173,7 +184,10 @@ function SignupContent() {
             Free forever
           </span>
         </div>
-        <h1 className="text-3xl font-black text-foreground tracking-tight" style={{ fontFamily: "var(--font-syne)" }}>
+        <h1
+          className="text-3xl font-black text-foreground tracking-tight"
+          style={{ fontFamily: "var(--font-syne)" }}
+        >
           Create your account
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -193,51 +207,64 @@ function SignupContent() {
 
       {/* Form */}
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-
         {/* Full name */}
         <div className="space-y-1.5">
-          <label htmlFor="name" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          <label
+            htmlFor="name"
+            className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+          >
             Full name
           </label>
           <div className="relative">
             <FieldIcon icon={User} valid={!errors.name} dirty={Boolean(dirtyFields.name)} />
             <input
-              id="name" type="text" autoComplete="name" autoFocus
-              placeholder="Jane Doe" disabled={isPending}
+              id="name"
+              type="text"
+              autoComplete="name"
+              autoFocus
+              placeholder="Jane Doe"
+              disabled={isPending}
               {...register("name")}
               className={cn(
                 "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm text-foreground",
                 "placeholder:text-muted-foreground/50",
                 "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
                 "disabled:opacity-60 transition-all duration-200",
-                errors.name ? "border-destructive ring-1 ring-destructive/20" : "border-input",
+                errors.name ? "border-destructive ring-1 ring-destructive/20" : "border-input"
               )}
             />
           </div>
           {errors.name && (
             <p className="text-xs text-destructive font-medium flex items-center gap-1 animate-in fade-in slide-in-from-top-1 duration-200">
-              <X className="size-3" />{errors.name.message}
+              <X className="size-3" />
+              {errors.name.message}
             </p>
           )}
         </div>
 
         {/* Email */}
         <div className="space-y-1.5">
-          <label htmlFor="email" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          <label
+            htmlFor="email"
+            className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+          >
             Email address
           </label>
           <div className="relative">
             <FieldIcon icon={Mail} valid={!errors.email} dirty={Boolean(dirtyFields.email)} />
             <input
-              id="email" type="email" autoComplete="email"
-              placeholder="you@example.com" disabled={isPending}
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              disabled={isPending}
               {...register("email")}
               className={cn(
                 "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm text-foreground font-mono",
                 "placeholder:text-muted-foreground/50 placeholder:font-sans",
                 "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
                 "disabled:opacity-60 transition-all duration-200",
-                errors.email ? "border-destructive ring-1 ring-destructive/20" : "border-input",
+                errors.email ? "border-destructive ring-1 ring-destructive/20" : "border-input"
               )}
             />
             {dirtyFields.email && !errors.email && (
@@ -246,54 +273,80 @@ function SignupContent() {
           </div>
           {errors.email && (
             <p className="text-xs text-destructive font-medium flex items-center gap-1 animate-in fade-in slide-in-from-top-1 duration-200">
-              <X className="size-3" />{errors.email.message}
+              <X className="size-3" />
+              {errors.email.message}
             </p>
           )}
         </div>
 
         {/* Password */}
         <div className="space-y-1.5">
-          <label htmlFor="password" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          <label
+            htmlFor="password"
+            className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+          >
             Password
           </label>
           <div className="relative">
-            <FieldIcon icon={Lock} valid={!errors.password && Boolean(dirtyFields.password)} dirty={Boolean(dirtyFields.password)} />
+            <FieldIcon
+              icon={Lock}
+              valid={!errors.password && Boolean(dirtyFields.password)}
+              dirty={Boolean(dirtyFields.password)}
+            />
             <input
-              id="password" type={showPassword ? "text" : "password"} autoComplete="new-password"
-              placeholder="Create a strong password" disabled={isPending}
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Create a strong password"
+              disabled={isPending}
               {...register("password")}
               className={cn(
                 "w-full h-12 pl-10 pr-12 rounded-xl border bg-card text-sm text-foreground",
                 "placeholder:text-muted-foreground/50",
                 "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
                 "disabled:opacity-60 transition-all duration-200",
-                errors.password ? "border-destructive ring-1 ring-destructive/20" : "border-input",
+                errors.password ? "border-destructive ring-1 ring-destructive/20" : "border-input"
               )}
             />
-            <button type="button" onClick={() => setShowPassword(v => !v)} disabled={isPending}
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              disabled={isPending}
               className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
-              aria-label={showPassword ? "Hide password" : "Show password"}>
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
           <PasswordStrengthBar password={password} />
           {errors.password && (
             <p className="text-xs text-destructive font-medium flex items-center gap-1 animate-in fade-in slide-in-from-top-1 duration-200">
-              <X className="size-3" />{errors.password.message}
+              <X className="size-3" />
+              {errors.password.message}
             </p>
           )}
         </div>
 
         {/* Confirm password */}
         <div className="space-y-1.5">
-          <label htmlFor="confirmPassword" className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          <label
+            htmlFor="confirmPassword"
+            className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+          >
             Confirm password
           </label>
           <div className="relative">
-            <FieldIcon icon={ShieldCheck} valid={passwordsMatch} dirty={Boolean(dirtyFields.confirmPassword)} />
+            <FieldIcon
+              icon={ShieldCheck}
+              valid={passwordsMatch}
+              dirty={Boolean(dirtyFields.confirmPassword)}
+            />
             <input
-              id="confirmPassword" type={showConfirm ? "text" : "password"} autoComplete="new-password"
-              placeholder="Repeat your password" disabled={isPending}
+              id="confirmPassword"
+              type={showConfirm ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Repeat your password"
+              disabled={isPending}
               {...register("confirmPassword")}
               className={cn(
                 "w-full h-12 pl-10 pr-12 rounded-xl border bg-card text-sm text-foreground",
@@ -303,13 +356,17 @@ function SignupContent() {
                 passwordsMismatch || errors.confirmPassword
                   ? "border-destructive ring-1 ring-destructive/20"
                   : passwordsMatch
-                  ? "border-emerald-500/50 ring-1 ring-emerald-500/20"
-                  : "border-input",
+                    ? "border-emerald-500/50 ring-1 ring-emerald-500/20"
+                    : "border-input"
               )}
             />
-            <button type="button" onClick={() => setShowConfirm(v => !v)} disabled={isPending}
+            <button
+              type="button"
+              onClick={() => setShowConfirm((v) => !v)}
+              disabled={isPending}
               className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
-              aria-label={showConfirm ? "Hide" : "Show"}>
+              aria-label={showConfirm ? "Hide" : "Show"}
+            >
               {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
@@ -320,7 +377,8 @@ function SignupContent() {
           )}
           {(passwordsMismatch || errors.confirmPassword) && (
             <p className="text-xs text-destructive font-medium flex items-center gap-1 animate-in fade-in slide-in-from-top-1 duration-200">
-              <X className="size-3" />{errors.confirmPassword?.message ?? "Passwords do not match"}
+              <X className="size-3" />
+              {errors.confirmPassword?.message ?? "Passwords do not match"}
             </p>
           )}
         </div>
@@ -329,51 +387,80 @@ function SignupContent() {
         <div className="space-y-1 pt-1">
           <label className="flex items-start gap-3 cursor-pointer group select-none">
             <div className="relative mt-0.5 shrink-0">
-              <input type="checkbox" disabled={isPending} {...register("agreeToTerms")} className="sr-only peer" />
-              <div className={cn(
-                "w-5 h-5 rounded-md border-2 border-input bg-card",
-                "peer-checked:bg-primary peer-checked:border-primary",
-                "group-hover:border-primary/50 transition-all duration-200",
-                errors.agreeToTerms ? "border-destructive" : "",
-              )} />
-              <svg className="absolute inset-0 w-5 h-5 text-primary-foreground opacity-0 peer-checked:opacity-100 transition-all duration-200 pointer-events-none scale-50 peer-checked:scale-100"
-                viewBox="0 0 20 20" fill="none">
-                <path d="M5 10l4 4 6-7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <input
+                type="checkbox"
+                disabled={isPending}
+                {...register("agreeToTerms")}
+                className="sr-only peer"
+              />
+              <div
+                className={cn(
+                  "w-5 h-5 rounded-md border-2 border-input bg-card",
+                  "peer-checked:bg-primary peer-checked:border-primary",
+                  "group-hover:border-primary/50 transition-all duration-200",
+                  errors.agreeToTerms ? "border-destructive" : ""
+                )}
+              />
+              <svg
+                className="absolute inset-0 w-5 h-5 text-primary-foreground opacity-0 peer-checked:opacity-100 transition-all duration-200 pointer-events-none scale-50 peer-checked:scale-100"
+                viewBox="0 0 20 20"
+                fill="none"
+              >
+                <path
+                  d="M5 10l4 4 6-7"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             </div>
             <span className="text-sm text-muted-foreground leading-relaxed group-hover:text-foreground transition-colors">
               I agree to the{" "}
-              <Link href="/terms" className="text-primary hover:underline font-medium" onClick={e => e.stopPropagation()}>
+              <Link
+                href="/terms"
+                className="text-primary hover:underline font-medium"
+                onClick={(e) => e.stopPropagation()}
+              >
                 Terms of Service
               </Link>{" "}
               and{" "}
-              <Link href="/privacy" className="text-primary hover:underline font-medium" onClick={e => e.stopPropagation()}>
+              <Link
+                href="/privacy"
+                className="text-primary hover:underline font-medium"
+                onClick={(e) => e.stopPropagation()}
+              >
                 Privacy Policy
               </Link>
             </span>
           </label>
           {errors.agreeToTerms && (
             <p className="text-xs text-destructive font-medium flex items-center gap-1 pl-8 animate-in fade-in slide-in-from-top-1 duration-200">
-              <X className="size-3" />{errors.agreeToTerms.message}
+              <X className="size-3" />
+              {errors.agreeToTerms.message}
             </p>
           )}
         </div>
 
         {/* Submit */}
         <button
-          type="submit" disabled={isPending}
+          type="submit"
+          disabled={isPending}
           className={cn(
             "relative w-full h-12 rounded-xl font-bold text-sm mt-2 overflow-hidden",
             "bg-primary text-primary-foreground",
             "hover:bg-primary/90 active:scale-[0.98]",
             "disabled:opacity-70 disabled:cursor-not-allowed disabled:scale-100",
-            "transition-all duration-200 shadow-lg shadow-primary/25",
+            "transition-all duration-200 shadow-lg shadow-primary/25"
           )}
         >
           {isPending && <span className="absolute inset-0 animate-shimmer pointer-events-none" />}
           <span className="relative flex items-center justify-center gap-2">
             {isPending ? (
-              <><Loader2 className="size-4 animate-spin" />{isRedirecting ? "Almost there…" : "Creating account…"}</>
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                {isRedirecting ? "Almost there…" : "Creating account…"}
+              </>
             ) : (
               "Create Account — It's Free"
             )}
@@ -384,7 +471,10 @@ function SignupContent() {
       {/* Sign in link */}
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link href="/auth/login" className="text-primary hover:text-primary/80 font-semibold transition-colors">
+        <Link
+          href="/auth/login"
+          className="text-primary hover:text-primary/80 font-semibold transition-colors"
+        >
           Sign in →
         </Link>
       </p>
@@ -394,11 +484,13 @@ function SignupContent() {
 
 export default function SignupPage() {
   return (
-    <Suspense fallback={
-      <div className="w-full flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="size-6 text-primary animate-spin" />
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="w-full flex items-center justify-center min-h-[60vh]">
+          <Loader2 className="size-6 text-primary animate-spin" />
+        </div>
+      }
+    >
       <SignupContent />
     </Suspense>
   );

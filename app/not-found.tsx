@@ -9,9 +9,9 @@ import { Bus, ArrowLeft, MapPin } from "lucide-react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title:       "Page Not Found",
+  title: "Page Not Found",
   description: "The page you're looking for doesn't exist.",
-  robots:      { index: false },
+  robots: { index: false },
 };
 
 export default function NotFound() {
@@ -20,8 +20,9 @@ export default function NotFound() {
       <div
         className="pointer-events-none fixed inset-0 opacity-[0.02]"
         style={{
-          backgroundImage: "linear-gradient(currentColor 1px,transparent 1px),linear-gradient(90deg,currentColor 1px,transparent 1px)",
-          backgroundSize:  "48px 48px",
+          backgroundImage:
+            "linear-gradient(currentColor 1px,transparent 1px),linear-gradient(90deg,currentColor 1px,transparent 1px)",
+          backgroundSize: "48px 48px",
         }}
       />
 
@@ -38,8 +39,13 @@ export default function NotFound() {
         </div>
 
         <div className="space-y-3">
-          <p className="text-xs text-primary font-mono uppercase tracking-widest">404 — Not Found</p>
-          <h1 className="text-4xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+          <p className="text-xs text-primary font-mono uppercase tracking-widest">
+            404 — Not Found
+          </p>
+          <h1
+            className="text-4xl font-black text-foreground"
+            style={{ fontFamily: "var(--font-syne)" }}
+          >
             This stop doesn&apos;t exist
           </h1>
           <p className="text-muted-foreground leading-relaxed">
@@ -48,12 +54,16 @@ export default function NotFound() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Link href="/"
-            className="flex items-center justify-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20">
+          <Link
+            href="/"
+            className="flex items-center justify-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20"
+          >
             <ArrowLeft className="size-4" /> Back to Home
           </Link>
-          <Link href="/routes"
-            className="flex items-center justify-center gap-2 px-6 py-3 border border-border rounded-xl font-medium text-sm hover:bg-muted transition-colors">
+          <Link
+            href="/routes"
+            className="flex items-center justify-center gap-2 px-6 py-3 border border-border rounded-xl font-medium text-sm hover:bg-muted transition-colors"
+          >
             <MapPin className="size-4" /> Browse Routes
           </Link>
         </div>
@@ -64,10 +74,13 @@ export default function NotFound() {
             {[
               { label: "Kitui → Nairobi", href: "/routes?from=Kitui&to=Nairobi" },
               { label: "Kitui → Mombasa", href: "/routes?from=Kitui&to=Mombasa" },
-              { label: "My Bookings",     href: "/user/bookings" },
+              { label: "My Bookings", href: "/user/bookings" },
             ].map(({ label, href }) => (
-              <Link key={href} href={href}
-                className="text-xs text-primary hover:underline bg-primary/5 border border-primary/15 px-3 py-1.5 rounded-full">
+              <Link
+                key={href}
+                href={href}
+                className="text-xs text-primary hover:underline bg-primary/5 border border-primary/15 px-3 py-1.5 rounded-full"
+              >
                 {label}
               </Link>
             ))}

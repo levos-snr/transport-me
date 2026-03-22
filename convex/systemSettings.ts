@@ -8,24 +8,24 @@ import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 const DEFAULTS: Record<string, any> = {
-  commission_rate:            0.15,
-  maintenance_mode:           false,
-  allow_new_registrations:    true,
-  booking_code_prefix:        "KT",
-  company_name:               "Kitui Travellers",
-  support_phone:              "+254 700 000000",
-  support_email:              "support@kuittravellers.co.ke",
+  commission_rate: 0.15,
+  maintenance_mode: false,
+  allow_new_registrations: true,
+  booking_code_prefix: "KT",
+  company_name: "Kitui Travellers",
+  support_phone: "+254 700 000000",
+  support_email: "support@kuittravellers.co.ke",
   max_passengers_per_booking: 8,
-  cancellation_window_hours:  2,
-  ai_scheduler_enabled:       false,
+  cancellation_window_hours: 2,
+  ai_scheduler_enabled: false,
 
   // ── Gemini API key access control ─────────────────────────────
   // When true, users of that role may fall back to the shared GEMINI_API_KEY
   // env var if they have not set their own personal key.
   // Admin tip: keep all false until you move to a paid Gemini plan.
-  gemini_enabled_for_users:   false,
+  gemini_enabled_for_users: false,
   gemini_enabled_for_drivers: false,
-  gemini_enabled_for_admins:  false,
+  gemini_enabled_for_admins: false,
 };
 
 // ── Auth helpers ──────────────────────────────────────────────
@@ -102,8 +102,8 @@ export const getGeminiAccessForRole = query({
 
 export const updateSetting = mutation({
   args: {
-    key:         v.string(),
-    value:       v.any(),
+    key: v.string(),
+    value: v.any(),
     description: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -115,25 +115,25 @@ export const updateSetting = mutation({
     const now = Date.now();
     if (existing) {
       await ctx.db.patch("systemSettings", existing._id, {
-        value:       args.value,
+        value: args.value,
         description: args.description,
-        updatedBy:   identity.subject,
-        updatedAt:   now,
+        updatedBy: identity.subject,
+        updatedAt: now,
       });
     } else {
       await ctx.db.insert("systemSettings", {
-        key:         args.key,
-        value:       args.value,
+        key: args.key,
+        value: args.value,
         description: args.description,
-        updatedBy:   identity.subject,
-        updatedAt:   now,
+        updatedBy: identity.subject,
+        updatedAt: now,
       });
     }
     await ctx.db.insert("auditLogs", {
-      actorId:  identity.subject,
-      action:   "setting_updated",
+      actorId: identity.subject,
+      action: "setting_updated",
       resource: "systemSettings",
-      details:  { key: args.key, value: args.value },
+      details: { key: args.key, value: args.value },
       createdAt: now,
     });
   },
@@ -152,16 +152,25 @@ export const bulkUpdateSettings = mutation({
         .withIndex("by_key", (q: any) => q.eq("key", key))
         .first();
       if (existing) {
-        await ctx.db.patch("systemSettings", existing._id, { value, updatedBy: identity.subject, updatedAt: now });
+        await ctx.db.patch("systemSettings", existing._id, {
+          value,
+          updatedBy: identity.subject,
+          updatedAt: now,
+        });
       } else {
-        await ctx.db.insert("systemSettings", { key, value, updatedBy: identity.subject, updatedAt: now });
+        await ctx.db.insert("systemSettings", {
+          key,
+          value,
+          updatedBy: identity.subject,
+          updatedAt: now,
+        });
       }
     }
     await ctx.db.insert("auditLogs", {
-      actorId:  identity.subject,
-      action:   "settings_bulk_updated",
+      actorId: identity.subject,
+      action: "settings_bulk_updated",
       resource: "systemSettings",
-      details:  { keys: args.settings.map((s) => s.key) },
+      details: { keys: args.settings.map((s) => s.key) },
       createdAt: now,
     });
   },

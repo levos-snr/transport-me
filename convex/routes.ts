@@ -25,13 +25,11 @@ export const getActiveRoutes = query({
       .collect();
 
     if (args.origin) {
-      routes = routes.filter((r) =>
-        r.origin.toLowerCase().includes(args.origin!.toLowerCase()),
-      );
+      routes = routes.filter((r) => r.origin.toLowerCase().includes(args.origin!.toLowerCase()));
     }
     if (args.destination) {
       routes = routes.filter((r) =>
-        r.destination.toLowerCase().includes(args.destination!.toLowerCase()),
+        r.destination.toLowerCase().includes(args.destination!.toLowerCase())
       );
     }
     if (args.vehicleType) {
@@ -183,7 +181,7 @@ export const deleteRoute = mutation({
       .withIndex("by_routeId", (q) => q.eq("routeId", args.routeId))
       .collect();
     const hasActiveSchedules = activeSchedules.some((s) =>
-      ["scheduled", "boarding", "in_transit"].includes(s.status),
+      ["scheduled", "boarding", "in_transit"].includes(s.status)
     );
     if (hasActiveSchedules) {
       throw new Error("Cannot delete a route with active schedules");
@@ -202,7 +200,6 @@ export const deleteRoute = mutation({
   },
 });
 
-
 // ── ADD THESE QUERIES to convex/routes.ts ────────────────────
 
 /** Public: single route with schedules + reviews summary */
@@ -215,15 +212,22 @@ export const getRouteDetail = query({
       .query("schedules")
       .withIndex("by_routeId", (q) => q.eq("routeId", args.routeId))
       .collect();
-    const available = schedules.filter((s) => ["scheduled","boarding"].includes(s.status));
-    const reviews   = await ctx.db
+    const available = schedules.filter((s) => ["scheduled", "boarding"].includes(s.status));
+    const reviews = await ctx.db
       .query("reviews")
       .withIndex("by_routeId", (q) => q.eq("routeId", args.routeId))
       .collect();
-    const verified  = reviews.filter((r) => r.isVerified);
-    const avgRating = verified.length > 0
-      ? Math.round((verified.reduce((s, r) => s + r.rating, 0) / verified.length) * 10) / 10
-      : null;
-    return { ...route, schedules: available, reviews: verified.slice(0, 10), avgRating, reviewCount: verified.length };
+    const verified = reviews.filter((r) => r.isVerified);
+    const avgRating =
+      verified.length > 0
+        ? Math.round((verified.reduce((s, r) => s + r.rating, 0) / verified.length) * 10) / 10
+        : null;
+    return {
+      ...route,
+      schedules: available,
+      reviews: verified.slice(0, 10),
+      avgRating,
+      reviewCount: verified.length,
+    };
   },
 });

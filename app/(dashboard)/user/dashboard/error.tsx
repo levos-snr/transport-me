@@ -28,7 +28,10 @@ export default function DashboardError({
         <AlertCircle className="size-6 text-destructive" />
       </div>
       <div className="space-y-2">
-        <h2 className="text-xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+        <h2
+          className="text-xl font-black text-foreground"
+          style={{ fontFamily: "var(--font-syne)" }}
+        >
           Something went wrong
         </h2>
         <p className="text-sm text-muted-foreground max-w-xs mx-auto">
@@ -41,12 +44,16 @@ export default function DashboardError({
         )}
       </div>
       <div className="flex items-center gap-3">
-        <button onClick={reset}
-          className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors">
+        <button
+          onClick={reset}
+          className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors"
+        >
           <RefreshCw className="size-4" /> Try again
         </button>
-        <Link href="/dashboard"
-          className="flex items-center gap-2 px-5 py-2.5 border border-border rounded-xl font-medium text-sm hover:bg-muted transition-colors">
+        <Link
+          href="/dashboard"
+          className="flex items-center gap-2 px-5 py-2.5 border border-border rounded-xl font-medium text-sm hover:bg-muted transition-colors"
+        >
           <ArrowLeft className="size-4" /> Dashboard
         </Link>
       </div>

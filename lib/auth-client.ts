@@ -22,12 +22,5 @@ export const authClient = createAuthClient({
 });
 
 // Re-export for convenient one-line imports across the app
-export const {
-  signIn,
-  signUp,
-  signOut,
-  useSession,
-  getSession,
-  resetPassword,
-  changePassword,
-} = authClient;
+export const { signIn, signUp, signOut, useSession, getSession, resetPassword, changePassword } =
+  authClient;

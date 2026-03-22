@@ -12,30 +12,57 @@ import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import {
-  Bell, CheckCheck, Trash2, Loader2,
-  CreditCard, Bus, AlertCircle, Info, Check,
-  ChevronRight, Cpu, Star, Tag, Users, UserCheck,
+  Bell,
+  CheckCheck,
+  Trash2,
+  Loader2,
+  CreditCard,
+  Bus,
+  AlertCircle,
+  Info,
+  Check,
+  ChevronRight,
+  Cpu,
+  Star,
+  Tag,
+  Users,
+  UserCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import Link from "next/link";
 
 // ── Type map ──────────────────────────────────────────────────
-const TYPE_META: Record<string, {
-  icon: React.ComponentType<{ className?: string }>;
-  color: string;
-  label: string;
-}> = {
-  booking_confirmed: { icon: Bus,         color: "text-blue-400 bg-blue-400/10",       label: "Booking"       },
-  booking_cancelled: { icon: AlertCircle, color: "text-destructive bg-destructive/10", label: "Cancellation"  },
-  payment_received:  { icon: CreditCard,  color: "text-emerald-400 bg-emerald-400/10", label: "Payment"       },
-  payment_failed:    { icon: AlertCircle, color: "text-destructive bg-destructive/10", label: "Payment Issue" },
-  trip_reminder:     { icon: Bus,         color: "text-amber-400 bg-amber-400/10",     label: "Reminder"      },
-  trip_started:      { icon: Bus,         color: "text-blue-400 bg-blue-400/10",       label: "Trip"          },
-  trip_completed:    { icon: Check,       color: "text-emerald-400 bg-emerald-400/10", label: "Completed"     },
-  system:            { icon: Info,        color: "text-muted-foreground bg-muted",     label: "System"        },
-  promo:             { icon: Tag,         color: "text-purple-400 bg-purple-400/10",   label: "Promo"         },
-  review_request:    { icon: Star,        color: "text-amber-400 bg-amber-400/10",     label: "Review"        },
+const TYPE_META: Record<
+  string,
+  {
+    icon: React.ComponentType<{ className?: string }>;
+    color: string;
+    label: string;
+  }
+> = {
+  booking_confirmed: { icon: Bus, color: "text-blue-400 bg-blue-400/10", label: "Booking" },
+  booking_cancelled: {
+    icon: AlertCircle,
+    color: "text-destructive bg-destructive/10",
+    label: "Cancellation",
+  },
+  payment_received: {
+    icon: CreditCard,
+    color: "text-emerald-400 bg-emerald-400/10",
+    label: "Payment",
+  },
+  payment_failed: {
+    icon: AlertCircle,
+    color: "text-destructive bg-destructive/10",
+    label: "Payment Issue",
+  },
+  trip_reminder: { icon: Bus, color: "text-amber-400 bg-amber-400/10", label: "Reminder" },
+  trip_started: { icon: Bus, color: "text-blue-400 bg-blue-400/10", label: "Trip" },
+  trip_completed: { icon: Check, color: "text-emerald-400 bg-emerald-400/10", label: "Completed" },
+  system: { icon: Info, color: "text-muted-foreground bg-muted", label: "System" },
+  promo: { icon: Tag, color: "text-purple-400 bg-purple-400/10", label: "Promo" },
+  review_request: { icon: Star, color: "text-amber-400 bg-amber-400/10", label: "Review" },
 };
 
 const AGENT_TYPES = new Set(["trip_reminder", "trip_started", "trip_completed"]);
@@ -47,34 +74,31 @@ function getDetailLink(n: {
 }): { href: string; label: string } | null {
   const d = (n.data ?? {}) as Record<string, unknown>;
 
-  if (d.reviewId)
-    return { href: "/admin/reviews",   label: "View Reviews"  };
+  if (d.reviewId) return { href: "/admin/reviews", label: "View Reviews" };
   if (d.bookingId && (n.type === "booking_confirmed" || n.type === "booking_cancelled"))
-    return { href: "/admin/bookings",  label: "View Bookings" };
-  if (d.earningId || d.driverId)
-    return { href: "/admin/drivers",   label: "View Drivers"  };
-  if (d.scheduleId)
-    return { href: "/admin/schedules", label: "View Schedule" };
-  if (d.fillPct !== undefined)
-    return { href: "/admin/schedules", label: "View Schedule" };
+    return { href: "/admin/bookings", label: "View Bookings" };
+  if (d.earningId || d.driverId) return { href: "/admin/drivers", label: "View Drivers" };
+  if (d.scheduleId) return { href: "/admin/schedules", label: "View Schedule" };
+  if (d.fillPct !== undefined) return { href: "/admin/schedules", label: "View Schedule" };
   return null;
 }
 
 // ── Category filter tabs ──────────────────────────────────────
 const CATEGORY_TABS = [
-  { key: "all",     label: "All"      },
+  { key: "all", label: "All" },
   { key: "booking", label: "Bookings" },
   { key: "payment", label: "Payments" },
-  { key: "system",  label: "System"   },
-  { key: "review",  label: "Reviews"  },
+  { key: "system", label: "System" },
+  { key: "review", label: "Reviews" },
 ];
 
 function matchesCategory(n: any, cat: string): boolean {
-  if (cat === "all")     return true;
-  if (cat === "booking") return ["booking_confirmed","booking_cancelled"].includes(n.type);
-  if (cat === "payment") return ["payment_received","payment_failed"].includes(n.type);
-  if (cat === "system")  return ["system","trip_reminder","trip_started","trip_completed"].includes(n.type);
-  if (cat === "review")  return ["review_request"].includes(n.type);
+  if (cat === "all") return true;
+  if (cat === "booking") return ["booking_confirmed", "booking_cancelled"].includes(n.type);
+  if (cat === "payment") return ["payment_received", "payment_failed"].includes(n.type);
+  if (cat === "system")
+    return ["system", "trip_reminder", "trip_started", "trip_completed"].includes(n.type);
+  if (cat === "review") return ["review_request"].includes(n.type);
   return true;
 }
 
@@ -84,18 +108,18 @@ export default function AdminNotificationsPage() {
 
   const notifications = useQuery(
     api.notifications.getAdminNotifications,
-    !isAuthenticated ? "skip" : {},
+    !isAuthenticated ? "skip" : {}
   );
 
-  const markRead  = useMutation(api.notifications.markAsRead);
-  const markAll   = useMutation(api.notifications.markAllAsRead);
+  const markRead = useMutation(api.notifications.markAsRead);
+  const markAll = useMutation(api.notifications.markAllAsRead);
   const deleteOne = useMutation(api.notifications.deleteNotification);
-  const clearAll  = useMutation(api.notifications.clearAllNotifications);
+  const clearAll = useMutation(api.notifications.clearAllNotifications);
 
-  const [pending,  setPending]  = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState<string | null>(null);
   const [category, setCategory] = React.useState("all");
 
-  const list   = (notifications ?? []) as any[];
+  const list = (notifications ?? []) as any[];
   const unread = list.filter((n) => !n.isRead).length;
 
   const filtered = list.filter((n) => matchesCategory(n, category));
@@ -103,19 +127,21 @@ export default function AdminNotificationsPage() {
   // Counts per category for badges
   const catCounts = React.useMemo(() => {
     const counts: Record<string, number> = { all: 0, booking: 0, payment: 0, system: 0, review: 0 };
-    list.filter((n) => !n.isRead).forEach((n) => {
-      counts.all++;
-      if (["booking_confirmed","booking_cancelled"].includes(n.type)) counts.booking++;
-      if (["payment_received","payment_failed"].includes(n.type))     counts.payment++;
-      if (["system","trip_reminder","trip_started","trip_completed"].includes(n.type)) counts.system++;
-      if (n.type === "review_request") counts.review++;
-    });
+    list
+      .filter((n) => !n.isRead)
+      .forEach((n) => {
+        counts.all++;
+        if (["booking_confirmed", "booking_cancelled"].includes(n.type)) counts.booking++;
+        if (["payment_received", "payment_failed"].includes(n.type)) counts.payment++;
+        if (["system", "trip_reminder", "trip_started", "trip_completed"].includes(n.type))
+          counts.system++;
+        if (n.type === "review_request") counts.review++;
+      });
     return counts;
   }, [list]);
 
   return (
     <div className="p-5 lg:p-8 max-w-2xl mx-auto space-y-5 animate-in fade-in duration-300">
-
       {/* Header */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
@@ -166,17 +192,19 @@ export default function AdminNotificationsPage() {
                 "relative flex items-center gap-1.5 px-3 h-9 text-xs font-medium whitespace-nowrap flex-1 transition-colors",
                 category === key
                   ? "bg-primary text-primary-foreground"
-                  : "hover:bg-muted text-muted-foreground",
+                  : "hover:bg-muted text-muted-foreground"
               )}
             >
               {label}
               {catCounts[key] > 0 && (
-                <span className={cn(
-                  "min-w-[16px] h-4 rounded-full text-[9px] font-black flex items-center justify-center px-0.5",
-                  category === key
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "bg-primary/10 text-primary",
-                )}>
+                <span
+                  className={cn(
+                    "min-w-[16px] h-4 rounded-full text-[9px] font-black flex items-center justify-center px-0.5",
+                    category === key
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-primary/10 text-primary"
+                  )}
+                >
                   {catCounts[key]}
                 </span>
               )}
@@ -249,28 +277,28 @@ function NotifList({
   deleteOne,
   getLink,
 }: {
-  items:      any[];
-  pending:    string | null;
+  items: any[];
+  pending: string | null;
   setPending: (id: string | null) => void;
-  markRead:   ReturnType<typeof useMutation>;
-  deleteOne:  ReturnType<typeof useMutation>;
-  getLink:    (n: any) => { href: string; label: string } | null;
+  markRead: ReturnType<typeof useMutation>;
+  deleteOne: ReturnType<typeof useMutation>;
+  getLink: (n: any) => { href: string; label: string } | null;
 }) {
   return (
     <>
       {items.map((n) => {
-        const meta    = TYPE_META[n.type] ?? TYPE_META.system;
-        const Icon    = meta.icon;
-        const isPend  = pending === n._id;
+        const meta = TYPE_META[n.type] ?? TYPE_META.system;
+        const Icon = meta.icon;
+        const isPend = pending === n._id;
         const isAgent = AGENT_TYPES.has(n.type);
-        const detail  = getLink(n);
+        const detail = getLink(n);
 
         return (
           <div
             key={n._id}
             className={cn(
               "rounded-2xl border transition-all",
-              n.isRead ? "border-border bg-card" : "border-primary/20 bg-primary/5",
+              n.isRead ? "border-border bg-card" : "border-primary/20 bg-primary/5"
             )}
           >
             <div
@@ -278,8 +306,8 @@ function NotifList({
               onClick={() => {
                 if (!n.isRead) {
                   setPending(n._id);
-                  markRead({ notificationId: n._id as Id<"notifications"> }).finally(
-                    () => setPending(null),
+                  markRead({ notificationId: n._id as Id<"notifications"> }).finally(() =>
+                    setPending(null)
                   );
                 }
               }}
@@ -287,7 +315,7 @@ function NotifList({
               <div
                 className={cn(
                   "w-9 h-9 rounded-xl flex items-center justify-center shrink-0 relative",
-                  meta.color,
+                  meta.color
                 )}
               >
                 <Icon className="size-4" />
@@ -298,24 +326,24 @@ function NotifList({
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className={cn("text-sm", n.isRead ? "font-medium" : "font-bold")}>
-                    {n.title}
-                  </p>
-                  <span className={cn(
-                    "text-[9px] px-1.5 py-0.5 rounded-full font-medium shrink-0",
-                    meta.color,
-                  )}>
+                  <p className={cn("text-sm", n.isRead ? "font-medium" : "font-bold")}>{n.title}</p>
+                  <span
+                    className={cn(
+                      "text-[9px] px-1.5 py-0.5 rounded-full font-medium shrink-0",
+                      meta.color
+                    )}
+                  >
                     {meta.label}
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                  {n.message}
-                </p>
+                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.message}</p>
                 <div className="flex items-center gap-2 mt-1">
                   <p className="text-[10px] text-muted-foreground/60">
                     {new Date(n.createdAt).toLocaleString("en-KE", {
-                      day: "numeric", month: "short",
-                      hour: "2-digit", minute: "2-digit",
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
                     })}
                   </p>
                   {isAgent && (
@@ -332,8 +360,8 @@ function NotifList({
                   onClick={(e) => {
                     e.stopPropagation();
                     setPending(n._id);
-                    deleteOne({ notificationId: n._id as Id<"notifications"> }).finally(
-                      () => setPending(null),
+                    deleteOne({ notificationId: n._id as Id<"notifications"> }).finally(() =>
+                      setPending(null)
                     );
                   }}
                   className="p-1 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"

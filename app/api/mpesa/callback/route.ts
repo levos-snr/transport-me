@@ -8,11 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
-import {
-  isStkCallbackSuccess,
-  getCallbackValue,
-  type StkPushCallback,
-} from "pesafy";
+import { isStkCallbackSuccess, getCallbackValue, type StkPushCallback } from "pesafy";
 
 const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
 
@@ -46,15 +42,15 @@ export async function POST(request: NextRequest) {
 
   // ── Extract metadata from successful callbacks ────────────────────────────
   let mpesaReceiptNumber: string | undefined;
-  let amount:              number | undefined;
-  let phoneNumber:         string | undefined;
-  let transactionDate:     number | undefined;
+  let amount: number | undefined;
+  let phoneNumber: string | undefined;
+  let transactionDate: number | undefined;
 
   if (isStkCallbackSuccess(stkCallback)) {
     mpesaReceiptNumber = getCallbackValue(body, "MpesaReceiptNumber") as string | undefined;
-    amount             = getCallbackValue(body, "Amount")              as number | undefined;
-    const rawPhone     = getCallbackValue(body, "PhoneNumber");
-    phoneNumber        = rawPhone != null ? String(rawPhone) : undefined;
+    amount = getCallbackValue(body, "Amount") as number | undefined;
+    const rawPhone = getCallbackValue(body, "PhoneNumber");
+    phoneNumber = rawPhone != null ? String(rawPhone) : undefined;
 
     // Daraja TransactionDate format: YYYYMMDDHHmmss (14 chars)
     const rawDate = getCallbackValue(body, "TransactionDate");
@@ -62,12 +58,12 @@ export async function POST(request: NextRequest) {
       const raw = String(rawDate);
       if (raw.length === 14) {
         transactionDate = new Date(
-          Number(raw.slice(0,  4)),      // year
-          Number(raw.slice(4,  6)) - 1, // month (0-indexed)
-          Number(raw.slice(6,  8)),      // day
-          Number(raw.slice(8,  10)),     // hour
-          Number(raw.slice(10, 12)),     // minute
-          Number(raw.slice(12, 14)),     // second
+          Number(raw.slice(0, 4)), // year
+          Number(raw.slice(4, 6)) - 1, // month (0-indexed)
+          Number(raw.slice(6, 8)), // day
+          Number(raw.slice(8, 10)), // hour
+          Number(raw.slice(10, 12)), // minute
+          Number(raw.slice(12, 14)) // second
         ).getTime();
       }
     }
@@ -76,16 +72,20 @@ export async function POST(request: NextRequest) {
   // ── Update Convex (fire-and-forget — never fail Daraja over this) ─────────
   try {
     await convex.mutation(api.payments.handleMpesaCallback, {
-      checkoutRequestId:  CheckoutRequestID,
-      merchantRequestId:  MerchantRequestID,
-      resultCode,           // number ✓ — coerced above
+      checkoutRequestId: CheckoutRequestID,
+      merchantRequestId: MerchantRequestID,
+      resultCode, // number ✓ — coerced above
       resultDesc,
       mpesaReceiptNumber,
       amount,
       phoneNumber,
       transactionDate,
     });
-    console.log("[mpesa/callback] Convex updated ✓", { CheckoutRequestID, resultCode, mpesaReceiptNumber });
+    console.log("[mpesa/callback] Convex updated ✓", {
+      CheckoutRequestID,
+      resultCode,
+      mpesaReceiptNumber,
+    });
   } catch (err) {
     // Log only — NEVER return non-200 to Daraja
     console.error("[mpesa/callback] Convex mutation failed:", err);

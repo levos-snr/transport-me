@@ -58,17 +58,15 @@ const DESTINATIONS = [
 ];
 
 const STATS = [
-  { value: "29+",  label: "Routes"  },
-  { value: "50K+", label: "Moved"   },
-  { value: "98%",  label: "On-Time" },
-  { value: "4.8★", label: "Rating"  },
+  { value: "29+", label: "Routes" },
+  { value: "50K+", label: "Moved" },
+  { value: "98%", label: "On-Time" },
+  { value: "4.8★", label: "Rating" },
 ];
-
 
 export function HeroSection() {
   return (
     <section className="relative flex items-center pt-16 overflow-hidden bg-background min-h-screen">
-
       {/* ── Atmospheric glows ─────────────────────────────── */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-32 -left-32 w-64 h-64 sm:w-80 sm:h-80 lg:w-[480px] lg:h-[480px] rounded-full bg-primary/15 blur-[80px] lg:blur-[100px]" />
@@ -86,16 +84,12 @@ export function HeroSection() {
       {/* ── Page content ──────────────────────────────────── */}
       <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-16 sm:py-20 lg:py-24">
         <div className="grid lg:grid-cols-[1fr_1.15fr] gap-10 xl:gap-14 2xl:gap-20 items-center">
-
           {/* ════════════════════════════════════════════════
               LEFT — text block
           ════════════════════════════════════════════════ */}
           <div className="space-y-6 sm:space-y-7 max-w-xl mx-auto lg:mx-0">
-
             {/* Badge pill — "Explore the world" equivalent */}
-            <div
-              className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-[10px] sm:text-xs font-mono uppercase tracking-widest animate-in fade-in duration-500"
-            >
+            <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-[10px] sm:text-xs font-mono uppercase tracking-widest animate-in fade-in duration-500">
               <span className="size-1.5 rounded-full bg-primary animate-pulse shrink-0" />
               <span className="hidden sm:inline">Kitui &amp; Eastern Kenya · 29+ Routes</span>
               <span className="sm:hidden">Kitui · Eastern Kenya</span>
@@ -129,8 +123,8 @@ export function HeroSection() {
               className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xs sm:max-w-sm animate-in fade-in slide-in-from-bottom-4 duration-500"
               style={{ animationDelay: "160ms" }}
             >
-              Bus, matatu, and coach tickets across Kitui and Eastern Kenya —
-              live seat availability, instant QR tickets, M-Pesa payment.
+              Bus, matatu, and coach tickets across Kitui and Eastern Kenya — live seat
+              availability, instant QR tickets, M-Pesa payment.
             </p>
 
             {/* ── Route search ──────────────────────────── */}
@@ -374,7 +368,9 @@ export function HeroSection() {
                 animation: "float 4s ease-in-out infinite 1s",
               }}
             >
-              <p className="text-[9px] text-muted-foreground font-mono uppercase tracking-wide">From</p>
+              <p className="text-[9px] text-muted-foreground font-mono uppercase tracking-wide">
+                From
+              </p>
               <p
                 className="text-sm font-black text-primary leading-none mt-0.5"
                 style={{ fontFamily: "var(--font-syne)" }}
@@ -383,7 +379,6 @@ export function HeroSection() {
               </p>
               <p className="text-[9px] text-muted-foreground mt-0.5">per seat</p>
             </div>
-
           </div>
 
           {/* ════════════════════════════════════════════════
@@ -391,61 +386,116 @@ export function HeroSection() {
           ════════════════════════════════════════════════ */}
           <div className="lg:hidden">
             {/* 2×2 grid — left col taller, right col shorter on top */}
-            <div
-              className="grid gap-3 max-w-md mx-auto"
-              style={{ gridTemplateColumns: "1fr 1fr" }}
-            >
+            <div className="grid gap-3 max-w-md mx-auto" style={{ gridTemplateColumns: "1fr 1fr" }}>
               {/* Left tall */}
-              <div className="relative rounded-2xl overflow-hidden border border-white/8 shadow-xl row-span-2" style={{ height: 270 }}>
-                <Image src={DESTINATIONS[0].image} alt={DESTINATIONS[0].city} fill className="object-cover" sizes="50vw" priority />
+              <div
+                className="relative rounded-2xl overflow-hidden border border-white/8 shadow-xl row-span-2"
+                style={{ height: 270 }}
+              >
+                <Image
+                  src={DESTINATIONS[0].image}
+                  alt={DESTINATIONS[0].city}
+                  fill
+                  className="object-cover"
+                  sizes="50vw"
+                  priority
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                 <div className="absolute inset-0 p-3 flex flex-col justify-between">
-                  <span className={`inline-flex self-start text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${DESTINATIONS[0].accent}`}>
+                  <span
+                    className={`inline-flex self-start text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${DESTINATIONS[0].accent}`}
+                  >
                     {DESTINATIONS[0].tag}
                   </span>
                   <div>
-                    <p className="text-white font-black text-sm" style={{ fontFamily: "var(--font-syne)" }}>{DESTINATIONS[0].city}</p>
-                    <p className="text-white/55 text-[10px] font-mono">{DESTINATIONS[0].price}/seat</p>
+                    <p
+                      className="text-white font-black text-sm"
+                      style={{ fontFamily: "var(--font-syne)" }}
+                    >
+                      {DESTINATIONS[0].city}
+                    </p>
+                    <p className="text-white/55 text-[10px] font-mono">
+                      {DESTINATIONS[0].price}/seat
+                    </p>
                   </div>
                 </div>
               </div>
               {/* Right col: small top */}
-              <div className="relative rounded-2xl overflow-hidden border border-white/8 shadow-xl" style={{ height: 128 }}>
-                <Image src={DESTINATIONS[1].image} alt={DESTINATIONS[1].city} fill className="object-cover" sizes="50vw" priority />
+              <div
+                className="relative rounded-2xl overflow-hidden border border-white/8 shadow-xl"
+                style={{ height: 128 }}
+              >
+                <Image
+                  src={DESTINATIONS[1].image}
+                  alt={DESTINATIONS[1].city}
+                  fill
+                  className="object-cover"
+                  sizes="50vw"
+                  priority
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                 <div className="absolute inset-0 p-3 flex flex-col justify-between">
-                  <span className={`inline-flex self-start text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${DESTINATIONS[1].accent}`}>
+                  <span
+                    className={`inline-flex self-start text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${DESTINATIONS[1].accent}`}
+                  >
                     {DESTINATIONS[1].tag}
                   </span>
                   <div>
-                    <p className="text-white font-black text-xs" style={{ fontFamily: "var(--font-syne)" }}>{DESTINATIONS[1].city}</p>
-                    <p className="text-white/55 text-[9px] font-mono">{DESTINATIONS[1].price}/seat</p>
+                    <p
+                      className="text-white font-black text-xs"
+                      style={{ fontFamily: "var(--font-syne)" }}
+                    >
+                      {DESTINATIONS[1].city}
+                    </p>
+                    <p className="text-white/55 text-[9px] font-mono">
+                      {DESTINATIONS[1].price}/seat
+                    </p>
                   </div>
                 </div>
               </div>
               {/* Right col: taller bottom */}
-              <div className="relative rounded-2xl overflow-hidden border border-white/8 shadow-xl" style={{ height: 135 }}>
-                <Image src={DESTINATIONS[3].image} alt={DESTINATIONS[3].city} fill className="object-cover" sizes="50vw" priority />
+              <div
+                className="relative rounded-2xl overflow-hidden border border-white/8 shadow-xl"
+                style={{ height: 135 }}
+              >
+                <Image
+                  src={DESTINATIONS[3].image}
+                  alt={DESTINATIONS[3].city}
+                  fill
+                  className="object-cover"
+                  sizes="50vw"
+                  priority
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                 <div className="absolute inset-0 p-3 flex flex-col justify-between">
-                  <span className={`inline-flex self-start text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${DESTINATIONS[3].accent}`}>
+                  <span
+                    className={`inline-flex self-start text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${DESTINATIONS[3].accent}`}
+                  >
                     {DESTINATIONS[3].tag}
                   </span>
                   <div>
-                    <p className="text-white font-black text-xs" style={{ fontFamily: "var(--font-syne)" }}>{DESTINATIONS[3].city}</p>
-                    <p className="text-white/55 text-[9px] font-mono">{DESTINATIONS[3].price}/seat</p>
+                    <p
+                      className="text-white font-black text-xs"
+                      style={{ fontFamily: "var(--font-syne)" }}
+                    >
+                      {DESTINATIONS[3].city}
+                    </p>
+                    <p className="text-white/55 text-[9px] font-mono">
+                      {DESTINATIONS[3].price}/seat
+                    </p>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-
         </div>
       </div>
 
       {/* Scroll cue */}
       <div className="hidden sm:flex absolute bottom-6 lg:bottom-8 left-1/2 -translate-x-1/2 flex-col items-center gap-2 opacity-30">
-        <span className="text-[9px] text-muted-foreground font-mono uppercase tracking-widest">scroll</span>
+        <span className="text-[9px] text-muted-foreground font-mono uppercase tracking-widest">
+          scroll
+        </span>
         <div className="w-px h-6 lg:h-8 bg-gradient-to-b from-muted-foreground to-transparent" />
       </div>
     </section>
@@ -453,13 +503,7 @@ export function HeroSection() {
 }
 
 // ── Destination card ──────────────────────────────────────────
-function DestCard({
-  dest,
-  style,
-}: {
-  dest: (typeof DESTINATIONS)[0];
-  style: React.CSSProperties;
-}) {
+function DestCard({ dest, style }: { dest: (typeof DESTINATIONS)[0]; style: React.CSSProperties }) {
   return (
     <div
       className="rounded-[22px] overflow-hidden border border-white/8 shadow-2xl cursor-pointer transition-transform duration-300 hover:-translate-y-1"

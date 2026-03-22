@@ -21,11 +21,7 @@ export function useMyBookings(status?: BookingStatus) {
   // Same guard as use-profile: skip until better-auth has resolved the token.
   const bookings = useQuery(
     api.bookings.getMyBookings,
-    isPending || !session?.user
-      ? "skip"
-      : status
-        ? { status }
-        : {},
+    isPending || !session?.user ? "skip" : status ? { status } : {}
   );
 
   const cancelMutation = useMutation(api.bookings.cancelBooking);
@@ -36,12 +32,11 @@ export function useMyBookings(status?: BookingStatus) {
       toast.promise(promise, {
         loading: "Cancelling booking...",
         success: "Booking cancelled successfully",
-        error: (err) =>
-          err instanceof Error ? err.message : "Failed to cancel booking",
+        error: (err) => (err instanceof Error ? err.message : "Failed to cancel booking"),
       });
       return promise;
     },
-    [cancelMutation],
+    [cancelMutation]
   );
 
   return {

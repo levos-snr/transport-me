@@ -51,9 +51,9 @@ type AccountType = "user" | "driver" | "admin";
 type GeminiMode = "off" | "all" | "allowlist";
 
 const MODE_DEFAULTS: Record<string, GeminiMode> = {
-  gemini_user_mode:   "off",
+  gemini_user_mode: "off",
   gemini_driver_mode: "off",
-  gemini_admin_mode:  "off",
+  gemini_admin_mode: "off",
 };
 
 async function getModeForRole(ctx: any, accountType: AccountType): Promise<GeminiMode> {
@@ -75,7 +75,7 @@ async function getModeForRole(ctx: any, accountType: AccountType): Promise<Gemin
  */
 export const checkSharedKeyAccess = internalQuery({
   args: {
-    userId:      v.string(),
+    userId: v.string(),
     accountType: v.union(v.literal("user"), v.literal("driver"), v.literal("admin")),
     fingerprint: v.optional(v.string()),
   },
@@ -160,7 +160,7 @@ export const checkSharedKeyAccess = internalQuery({
 export const registerDeviceFingerprint = internalMutation({
   args: {
     fingerprint: v.string(),
-    userId:      v.string(),
+    userId: v.string(),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -175,9 +175,9 @@ export const registerDeviceFingerprint = internalMutation({
     } else {
       await ctx.db.insert("deviceFingerprints", {
         fingerprint: args.fingerprint,
-        userId:      args.userId,
+        userId: args.userId,
         firstSeenAt: now,
-        lastSeenAt:  now,
+        lastSeenAt: now,
       });
     }
   },
@@ -224,8 +224,8 @@ export const isUserOnAllowlist = query({
 /** Admin: grant a user access to the shared Gemini key */
 export const grantGeminiAccess = mutation({
   args: {
-    userId:  v.string(),
-    note:    v.optional(v.string()),
+    userId: v.string(),
+    note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
@@ -246,30 +246,31 @@ export const grantGeminiAccess = mutation({
 
     const now = Date.now();
     await ctx.db.insert("geminiAllowlist", {
-      userId:      args.userId,
-      email:       profile.email      ?? undefined,
-      fullName:    profile.fullName   ?? undefined,
+      userId: args.userId,
+      email: profile.email ?? undefined,
+      fullName: profile.fullName ?? undefined,
       accountType: profile.accountType as AccountType,
-      grantedBy:   identity.subject,
-      grantedAt:   now,
-      note:        args.note,
+      grantedBy: identity.subject,
+      grantedAt: now,
+      note: args.note,
     });
 
     // Notify the user
     await ctx.db.insert("notifications", {
-      userId:    args.userId,
-      type:      "system",
-      title:     "AI Assistant Access Granted",
-      message:   "The admin has granted you access to the shared AI assistant. Open the chat to get started!",
-      isRead:    false,
+      userId: args.userId,
+      type: "system",
+      title: "AI Assistant Access Granted",
+      message:
+        "The admin has granted you access to the shared AI assistant. Open the chat to get started!",
+      isRead: false,
       createdAt: now,
     });
 
     await ctx.db.insert("auditLogs", {
-      actorId:  identity.subject,
-      action:   "gemini_access_granted",
+      actorId: identity.subject,
+      action: "gemini_access_granted",
       resource: "geminiAllowlist",
-      details:  { userId: args.userId, note: args.note },
+      details: { userId: args.userId, note: args.note },
       createdAt: now,
     });
   },
@@ -288,10 +289,10 @@ export const revokeGeminiAccess = mutation({
     await ctx.db.delete(entry._id);
 
     await ctx.db.insert("auditLogs", {
-      actorId:  identity.subject,
-      action:   "gemini_access_revoked",
+      actorId: identity.subject,
+      action: "gemini_access_revoked",
       resource: "geminiAllowlist",
-      details:  { userId: args.userId },
+      details: { userId: args.userId },
       createdAt: Date.now(),
     });
   },
@@ -320,7 +321,8 @@ export const blockDeviceFingerprint = mutation({
     if (!row) throw new Error("Fingerprint not found");
     await ctx.db.patch(row._id, { blocked: true, blockReason: args.reason });
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject, action: "device_fingerprint_blocked",
+      actorId: identity.subject,
+      action: "device_fingerprint_blocked",
       resource: "deviceFingerprints",
       details: { fingerprint: args.fingerprint, reason: args.reason },
       createdAt: Date.now(),
@@ -339,13 +341,13 @@ export const getGeminiModes = query({
     const auth = await getAdminIdentity(ctx);
     if (!auth) return null;
     const keys = ["gemini_user_mode", "gemini_driver_mode", "gemini_admin_mode"];
-    const rows  = await ctx.db.query("systemSettings").collect();
+    const rows = await ctx.db.query("systemSettings").collect();
     const map: Record<string, string> = {};
     for (const row of rows) if (keys.includes(row.key)) map[row.key] = row.value as string;
     return {
-      userMode:   (map["gemini_user_mode"]   ?? "off") as GeminiMode,
+      userMode: (map["gemini_user_mode"] ?? "off") as GeminiMode,
       driverMode: (map["gemini_driver_mode"] ?? "off") as GeminiMode,
-      adminMode:  (map["gemini_admin_mode"]  ?? "off") as GeminiMode,
+      adminMode: (map["gemini_admin_mode"] ?? "off") as GeminiMode,
     };
   },
 });
@@ -365,13 +367,25 @@ export const setGeminiMode = mutation({
       .first();
     const now = Date.now();
     if (existing) {
-      await ctx.db.patch(existing._id, { value: args.mode, updatedBy: identity.subject, updatedAt: now });
+      await ctx.db.patch(existing._id, {
+        value: args.mode,
+        updatedBy: identity.subject,
+        updatedAt: now,
+      });
     } else {
-      await ctx.db.insert("systemSettings", { key, value: args.mode, updatedBy: identity.subject, updatedAt: now });
+      await ctx.db.insert("systemSettings", {
+        key,
+        value: args.mode,
+        updatedBy: identity.subject,
+        updatedAt: now,
+      });
     }
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject, action: "gemini_mode_changed",
-      resource: "systemSettings", details: { role: args.role, mode: args.mode }, createdAt: now,
+      actorId: identity.subject,
+      action: "gemini_mode_changed",
+      resource: "systemSettings",
+      details: { role: args.role, mode: args.mode },
+      createdAt: now,
     });
   },
 });

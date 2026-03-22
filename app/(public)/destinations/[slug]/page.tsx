@@ -11,8 +11,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowLeft, ArrowRight, Bus, Calendar, ChevronRight,
-  Clock, MapPin, Star, TreePine,
+  ArrowLeft,
+  ArrowRight,
+  Bus,
+  Calendar,
+  ChevronRight,
+  Clock,
+  MapPin,
+  Star,
+  TreePine,
 } from "lucide-react";
 import { Navbar } from "@/components/landing/navbar";
 import Footer from "@/components/landing/footer";
@@ -47,11 +54,11 @@ export async function generateMetadata({
 }
 
 const TAG_STYLES: Record<string, string> = {
-  Landmark:    "bg-amber-400/15 text-amber-300 ring-amber-400/30",
-  Wildlife:    "bg-emerald-400/15 text-emerald-300 ring-emerald-400/30",
-  Hiking:      "bg-blue-400/15 text-blue-300 ring-blue-400/30",
-  Culture:     "bg-orange-400/15 text-orange-300 ring-orange-400/30",
-  Birdwatching:"bg-teal-400/15 text-teal-300 ring-teal-400/30",
+  Landmark: "bg-amber-400/15 text-amber-300 ring-amber-400/30",
+  Wildlife: "bg-emerald-400/15 text-emerald-300 ring-emerald-400/30",
+  Hiking: "bg-blue-400/15 text-blue-300 ring-blue-400/30",
+  Culture: "bg-orange-400/15 text-orange-300 ring-orange-400/30",
+  Birdwatching: "bg-teal-400/15 text-teal-300 ring-teal-400/30",
 };
 
 export default async function DestinationDetailPage({
@@ -67,7 +74,7 @@ export default async function DestinationDetailPage({
 
   // Related destinations (same tag, excluding self)
   const related = ALL_DESTINATIONS.filter(
-    (d) => d.slug !== dest.slug && (d.tag === dest.tag || d.location === dest.location),
+    (d) => d.slug !== dest.slug && (d.tag === dest.tag || d.location === dest.location)
   ).slice(0, 3);
 
   return (
@@ -75,7 +82,6 @@ export default async function DestinationDetailPage({
       <Navbar />
 
       <main className="flex-1 pt-16">
-
         {/* ── Hero image ──────────────────────────────────────── */}
         <div className="relative w-full overflow-hidden" style={{ height: "min(60vh, 520px)" }}>
           <Image
@@ -105,7 +111,9 @@ export default async function DestinationDetailPage({
           <div className="absolute bottom-0 left-0 right-0 px-4 sm:px-6 lg:px-10 xl:px-12 pb-8 sm:pb-12">
             <div className="max-w-3xl">
               <div className="flex items-center gap-2.5 mb-3">
-                <span className={`inline-flex text-[10px] font-mono uppercase tracking-wider px-2.5 py-1 rounded-full ring-1 backdrop-blur-sm ${tagStyle}`}>
+                <span
+                  className={`inline-flex text-[10px] font-mono uppercase tracking-wider px-2.5 py-1 rounded-full ring-1 backdrop-blur-sm ${tagStyle}`}
+                >
                   {dest.tag}
                 </span>
                 <div className="flex items-center gap-1 bg-black/40 backdrop-blur-sm text-white text-xs rounded-full px-2.5 py-1">
@@ -130,10 +138,8 @@ export default async function DestinationDetailPage({
         {/* ── Content ─────────────────────────────────────────── */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-10 sm:py-14">
           <div className="grid lg:grid-cols-[1fr_320px] gap-10 lg:gap-16">
-
             {/* Left — main content */}
             <div className="space-y-8">
-
               {/* Blurb */}
               <p className="text-lg sm:text-xl text-muted-foreground leading-relaxed font-medium">
                 {dest.blurb}
@@ -158,7 +164,10 @@ export default async function DestinationDetailPage({
                       key={h}
                       className="inline-flex items-center gap-1.5 text-sm px-4 py-2 rounded-2xl border border-border bg-card text-foreground font-medium"
                     >
-                      <span className="size-1.5 rounded-full shrink-0" style={{ backgroundColor: dest.accent }} />
+                      <span
+                        className="size-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: dest.accent }}
+                      />
                       {h}
                     </span>
                   ))}
@@ -175,7 +184,10 @@ export default async function DestinationDetailPage({
                 </h2>
                 <div className="space-y-3">
                   {dest.tips.map((tip, i) => (
-                    <div key={i} className="flex items-start gap-3 p-4 rounded-2xl border border-border bg-card">
+                    <div
+                      key={i}
+                      className="flex items-start gap-3 p-4 rounded-2xl border border-border bg-card"
+                    >
                       <span
                         className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white mt-0.5"
                         style={{ backgroundColor: dest.accent }}
@@ -208,24 +220,34 @@ export default async function DestinationDetailPage({
 
             {/* Right — sidebar */}
             <div className="space-y-5">
-
               {/* Quick facts */}
               <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
-                <h3 className="text-sm font-bold text-foreground uppercase tracking-widest font-mono">Quick facts</h3>
+                <h3 className="text-sm font-bold text-foreground uppercase tracking-widest font-mono">
+                  Quick facts
+                </h3>
 
                 {[
-                  { icon: MapPin,    label: "Location",  value: `${dest.location}, Kenya` },
-                  { icon: Calendar,  label: "Best time", value: dest.bestTime },
-                  { icon: Star,      label: "Rating",    value: `${dest.rating} / 5` },
-                  { icon: TreePine,  label: "Category",  value: dest.tag },
-                  { icon: Clock,     label: "From Kitui", value: dest.location === "Kitui" || dest.location === "Kitui Town" ? "Within town" : "Day trip" },
+                  { icon: MapPin, label: "Location", value: `${dest.location}, Kenya` },
+                  { icon: Calendar, label: "Best time", value: dest.bestTime },
+                  { icon: Star, label: "Rating", value: `${dest.rating} / 5` },
+                  { icon: TreePine, label: "Category", value: dest.tag },
+                  {
+                    icon: Clock,
+                    label: "From Kitui",
+                    value:
+                      dest.location === "Kitui" || dest.location === "Kitui Town"
+                        ? "Within town"
+                        : "Day trip",
+                  },
                 ].map(({ icon: Icon, label, value }) => (
                   <div key={label} className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                       <Icon className="size-3.5 text-primary" />
                     </div>
                     <div>
-                      <p className="text-[10px] text-muted-foreground font-mono uppercase tracking-wider">{label}</p>
+                      <p className="text-[10px] text-muted-foreground font-mono uppercase tracking-wider">
+                        {label}
+                      </p>
                       <p className="text-sm font-semibold text-foreground">{value}</p>
                     </div>
                   </div>
@@ -235,9 +257,16 @@ export default async function DestinationDetailPage({
               {/* Book CTA */}
               <div
                 className="rounded-2xl p-5 text-white"
-                style={{ background: `linear-gradient(135deg, ${dest.accent}30, ${dest.accent}10)`, borderColor: `${dest.accent}40`, border: "1px solid" }}
+                style={{
+                  background: `linear-gradient(135deg, ${dest.accent}30, ${dest.accent}10)`,
+                  borderColor: `${dest.accent}40`,
+                  border: "1px solid",
+                }}
               >
-                <p className="font-black text-foreground text-base mb-1" style={{ fontFamily: "var(--font-syne)" }}>
+                <p
+                  className="font-black text-foreground text-base mb-1"
+                  style={{ fontFamily: "var(--font-syne)" }}
+                >
                   Ready to visit?
                 </p>
                 <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
@@ -266,10 +295,16 @@ export default async function DestinationDetailPage({
           {related.length > 0 && (
             <div className="mt-16">
               <div className="flex items-center justify-between mb-8">
-                <h2 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+                <h2
+                  className="text-2xl font-black text-foreground"
+                  style={{ fontFamily: "var(--font-syne)" }}
+                >
                   You might also like
                 </h2>
-                <Link href="/destinations" className="text-sm text-primary hover:underline flex items-center gap-1">
+                <Link
+                  href="/destinations"
+                  className="text-sm text-primary hover:underline flex items-center gap-1"
+                >
                   See all <ChevronRight className="size-4" />
                 </Link>
               </div>
@@ -289,14 +324,22 @@ export default async function DestinationDetailPage({
                         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-card/70 to-transparent" />
-                      <div className="absolute bottom-0 left-0 right-0 h-0.5 opacity-60" style={{ backgroundColor: r.accent }} />
+                      <div
+                        className="absolute bottom-0 left-0 right-0 h-0.5 opacity-60"
+                        style={{ backgroundColor: r.accent }}
+                      />
                     </div>
                     <div className="p-4">
                       <div className="flex items-center gap-1.5 mb-1.5">
                         <MapPin className="size-3 shrink-0" style={{ color: r.accent }} />
-                        <span className="text-[10px] text-muted-foreground font-mono uppercase tracking-wider">{r.location}</span>
+                        <span className="text-[10px] text-muted-foreground font-mono uppercase tracking-wider">
+                          {r.location}
+                        </span>
                       </div>
-                      <p className="font-black text-foreground text-base leading-tight" style={{ fontFamily: "var(--font-syne)" }}>
+                      <p
+                        className="font-black text-foreground text-base leading-tight"
+                        style={{ fontFamily: "var(--font-syne)" }}
+                      >
                         {r.name}
                       </p>
                       <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{r.blurb}</p>

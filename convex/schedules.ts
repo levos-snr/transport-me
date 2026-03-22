@@ -15,8 +15,7 @@ import { ConvexError } from "convex/values";
 /** Hard check for mutations — always throws on failure */
 async function requireAdmin(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
-  if (!identity)
-    throw new ConvexError({ code: "unauthenticated", message: "Not authenticated" });
+  if (!identity) throw new ConvexError({ code: "unauthenticated", message: "Not authenticated" });
   const profile = await ctx.db
     .query("userProfiles")
     .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
@@ -40,8 +39,7 @@ async function getAdminIdentity(ctx: any) {
 
 async function requireAdminOrDriver(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
-  if (!identity)
-    throw new ConvexError({ code: "unauthenticated", message: "Not authenticated" });
+  if (!identity) throw new ConvexError({ code: "unauthenticated", message: "Not authenticated" });
   const profile = await ctx.db
     .query("userProfiles")
     .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
@@ -84,8 +82,8 @@ export const getSchedule = query({
  */
 export const getAllSchedules = query({
   args: {
-    routeId:  v.optional(v.id("routes")),
-    status:   v.optional(v.string()),
+    routeId: v.optional(v.id("routes")),
+    status: v.optional(v.string()),
     driverId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -93,8 +91,8 @@ export const getAllSchedules = query({
     if (!auth) return [];
 
     let schedules = await ctx.db.query("schedules").collect();
-    if (args.routeId)  schedules = schedules.filter((s) => s.routeId  === args.routeId);
-    if (args.status)   schedules = schedules.filter((s) => s.status   === args.status);
+    if (args.routeId) schedules = schedules.filter((s) => s.routeId === args.routeId);
+    if (args.status) schedules = schedules.filter((s) => s.status === args.status);
     if (args.driverId) schedules = schedules.filter((s) => s.driverId === args.driverId);
 
     const enriched = await Promise.all(
@@ -130,17 +128,19 @@ export const getMySchedules = query({
 
 export const createSchedule = mutation({
   args: {
-    routeId:       v.id("routes"),
-    driverId:      v.optional(v.string()),
-    vehicleId:     v.optional(v.id("vehicles")),
+    routeId: v.id("routes"),
+    driverId: v.optional(v.string()),
+    vehicleId: v.optional(v.id("vehicles")),
     departureTime: v.string(),
-    arrivalTime:   v.string(),
-    totalSeats:    v.number(),
+    arrivalTime: v.string(),
+    totalSeats: v.number(),
     status: v.optional(
       v.union(
-        v.literal("scheduled"), v.literal("boarding"),
-        v.literal("in_transit"), v.literal("arrived"),
-        v.literal("cancelled"),
+        v.literal("scheduled"),
+        v.literal("boarding"),
+        v.literal("in_transit"),
+        v.literal("arrived"),
+        v.literal("cancelled")
       )
     ),
   },
@@ -152,25 +152,25 @@ export const createSchedule = mutation({
 
     const now = Date.now();
     const scheduleId = await ctx.db.insert("schedules", {
-      routeId:        args.routeId,
-      driverId:       args.driverId,
-      vehicleId:      args.vehicleId,
-      departureTime:  args.departureTime,
-      arrivalTime:    args.arrivalTime,
-      totalSeats:     args.totalSeats,
+      routeId: args.routeId,
+      driverId: args.driverId,
+      vehicleId: args.vehicleId,
+      departureTime: args.departureTime,
+      arrivalTime: args.arrivalTime,
+      totalSeats: args.totalSeats,
       availableSeats: args.totalSeats,
-      status:         args.status ?? "scheduled",
-      createdAt:      now,
-      updatedAt:      now,
+      status: args.status ?? "scheduled",
+      createdAt: now,
+      updatedAt: now,
     });
 
     await ctx.db.insert("auditLogs", {
-      actorId:    identity.subject,
-      action:     "schedule_created",
-      resource:   "schedules",
+      actorId: identity.subject,
+      action: "schedule_created",
+      resource: "schedules",
       resourceId: scheduleId,
-      details:    { routeId: args.routeId, departureTime: args.departureTime },
-      createdAt:  now,
+      details: { routeId: args.routeId, departureTime: args.departureTime },
+      createdAt: now,
     });
 
     return scheduleId;
@@ -179,18 +179,20 @@ export const createSchedule = mutation({
 
 export const updateSchedule = mutation({
   args: {
-    scheduleId:    v.id("schedules"),
-    routeId:       v.optional(v.id("routes")),   // accepted but not patched
-    driverId:      v.optional(v.string()),
-    vehicleId:     v.optional(v.id("vehicles")),
+    scheduleId: v.id("schedules"),
+    routeId: v.optional(v.id("routes")), // accepted but not patched
+    driverId: v.optional(v.string()),
+    vehicleId: v.optional(v.id("vehicles")),
     departureTime: v.optional(v.string()),
-    arrivalTime:   v.optional(v.string()),
-    totalSeats:    v.optional(v.number()),
-    status:        v.optional(
+    arrivalTime: v.optional(v.string()),
+    totalSeats: v.optional(v.number()),
+    status: v.optional(
       v.union(
-        v.literal("scheduled"), v.literal("boarding"),
-        v.literal("in_transit"), v.literal("arrived"),
-        v.literal("cancelled"),
+        v.literal("scheduled"),
+        v.literal("boarding"),
+        v.literal("in_transit"),
+        v.literal("arrived"),
+        v.literal("cancelled")
       )
     ),
   },
@@ -203,12 +205,12 @@ export const updateSchedule = mutation({
     }
     await ctx.db.patch("schedules", scheduleId, { ...patch, updatedAt: Date.now() });
     await ctx.db.insert("auditLogs", {
-      actorId:    identity.subject,
-      action:     "schedule_updated",
-      resource:   "schedules",
+      actorId: identity.subject,
+      action: "schedule_updated",
+      resource: "schedules",
       resourceId: scheduleId,
-      details:    patch,
-      createdAt:  Date.now(),
+      details: patch,
+      createdAt: Date.now(),
     });
   },
 });
@@ -230,11 +232,11 @@ export const deleteSchedule = mutation({
 
     await ctx.db.delete("schedules", args.scheduleId);
     await ctx.db.insert("auditLogs", {
-      actorId:    identity.subject,
-      action:     "schedule_deleted",
-      resource:   "schedules",
+      actorId: identity.subject,
+      action: "schedule_deleted",
+      resource: "schedules",
       resourceId: args.scheduleId,
-      createdAt:  Date.now(),
+      createdAt: Date.now(),
     });
   },
 });
@@ -243,8 +245,10 @@ export const updateMyScheduleStatus = mutation({
   args: {
     scheduleId: v.id("schedules"),
     status: v.union(
-      v.literal("boarding"), v.literal("in_transit"),
-      v.literal("arrived"),  v.literal("cancelled"),
+      v.literal("boarding"),
+      v.literal("in_transit"),
+      v.literal("arrived"),
+      v.literal("cancelled")
     ),
   },
   handler: async (ctx, args) => {
@@ -266,12 +270,12 @@ export const updateMyScheduleStatus = mutation({
       for (const booking of bookings.filter((b) => b.status === "confirmed")) {
         await ctx.db.patch("bookings", booking._id, { status: "completed", updatedAt: now });
         await ctx.db.insert("notifications", {
-          userId:    booking.userId,
-          type:      "trip_completed",
-          title:     "Trip Complete — Rate Your Journey",
-          message:   `You've arrived! How was your trip? Tap to rate booking ${booking.bookingCode}.`,
-          isRead:    false,
-          data:      { bookingId: booking._id },
+          userId: booking.userId,
+          type: "trip_completed",
+          title: "Trip Complete — Rate Your Journey",
+          message: `You've arrived! How was your trip? Tap to rate booking ${booking.bookingCode}.`,
+          isRead: false,
+          data: { bookingId: booking._id },
           createdAt: now,
         });
       }
@@ -294,23 +298,23 @@ export const adminCompleteSchedule = mutation({
     for (const booking of bookings.filter((b) => b.status === "confirmed")) {
       await ctx.db.patch("bookings", booking._id, { status: "completed", updatedAt: now });
       await ctx.db.insert("notifications", {
-        userId:    booking.userId,
-        type:      "trip_completed",
-        title:     "Trip Completed",
-        message:   `Booking ${booking.bookingCode} has been completed. Rate your journey!`,
-        isRead:    false,
-        data:      { bookingId: booking._id },
+        userId: booking.userId,
+        type: "trip_completed",
+        title: "Trip Completed",
+        message: `Booking ${booking.bookingCode} has been completed. Rate your journey!`,
+        isRead: false,
+        data: { bookingId: booking._id },
         createdAt: now,
       });
       count++;
     }
     await ctx.db.insert("auditLogs", {
-      actorId:    identity.subject,
-      action:     "schedule_force_completed",
-      resource:   "schedules",
+      actorId: identity.subject,
+      action: "schedule_force_completed",
+      resource: "schedules",
       resourceId: args.scheduleId,
-      details:    { bookingsCompleted: count },
-      createdAt:  now,
+      details: { bookingsCompleted: count },
+      createdAt: now,
     });
     return { bookingsCompleted: count };
   },

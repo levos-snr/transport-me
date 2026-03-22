@@ -53,7 +53,10 @@ export default function RoutesLoading() {
                 <div className="h-4 w-24 bg-muted/60 rounded animate-pulse" />
               </div>
               {Array.from({ length: 2 }).map((_, j) => (
-                <div key={j} className="flex items-center gap-3 px-5 py-3.5 border-t border-border/40">
+                <div
+                  key={j}
+                  className="flex items-center gap-3 px-5 py-3.5 border-t border-border/40"
+                >
                   <div className="w-2 h-2 rounded-full bg-muted animate-pulse shrink-0" />
                   <div className="flex-1 space-y-1">
                     <div className="h-4 w-32 bg-muted rounded animate-pulse" />

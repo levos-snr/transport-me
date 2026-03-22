@@ -39,9 +39,7 @@ export const getRouteReviews = query({
       .query("reviews")
       .withIndex("by_routeId", (q: any) => q.eq("routeId", args.routeId))
       .collect();
-    const sorted = reviews
-      .filter((r) => r.isVerified)
-      .sort((a, b) => b.createdAt - a.createdAt);
+    const sorted = reviews.filter((r) => r.isVerified).sort((a, b) => b.createdAt - a.createdAt);
     return args.limit ? sorted.slice(0, args.limit) : sorted;
   },
 });
@@ -59,10 +57,8 @@ export const getAllReviews = query({
     let reviews = await ctx.db.query("reviews").collect();
     if (args.isVerified !== undefined)
       reviews = reviews.filter((r) => r.isVerified === args.isVerified);
-    if (args.minRating)
-      reviews = reviews.filter((r) => r.rating >= args.minRating!);
-    if (args.routeId)
-      reviews = reviews.filter((r) => r.routeId === args.routeId);
+    if (args.minRating) reviews = reviews.filter((r) => r.rating >= args.minRating!);
+    if (args.routeId) reviews = reviews.filter((r) => r.routeId === args.routeId);
     const sorted = reviews.sort((a, b) => b.createdAt - a.createdAt);
     return args.limit ? sorted.slice(0, args.limit) : sorted;
   },
@@ -76,18 +72,12 @@ export const getReviewStats = query({
     const reviews = await ctx.db.query("reviews").collect();
     const total = reviews.length;
     const avgRating =
-      total > 0
-        ? Math.round((reviews.reduce((s, r) => s + r.rating, 0) / total) * 10) / 10
-        : 0;
+      total > 0 ? Math.round((reviews.reduce((s, r) => s + r.rating, 0) / total) * 10) / 10 : 0;
     const distribution = [5, 4, 3, 2, 1].map((n) => ({
       rating: n,
       count: reviews.filter((r) => r.rating === n).length,
       percentage:
-        total > 0
-          ? Math.round(
-              (reviews.filter((r) => r.rating === n).length / total) * 100,
-            )
-          : 0,
+        total > 0 ? Math.round((reviews.filter((r) => r.rating === n).length / total) * 100) : 0,
     }));
     return {
       total,
@@ -143,8 +133,7 @@ export const getMyRouteReviews = query({
       .query("userProfiles")
       .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
       .first();
-    if (!profile || profile.accountType !== "driver")
-      throw new Error("Forbidden");
+    if (!profile || profile.accountType !== "driver") throw new Error("Forbidden");
 
     const schedules = await ctx.db
       .query("schedules")
@@ -170,21 +159,18 @@ export const createReview = mutation({
   },
   handler: async (ctx, args) => {
     const identity = await requireAuth(ctx);
-    if (args.rating < 1 || args.rating > 5)
-      throw new Error("Rating must be between 1 and 5");
+    if (args.rating < 1 || args.rating > 5) throw new Error("Rating must be between 1 and 5");
 
     const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking) throw new Error("Booking not found");
     if (booking.userId !== identity.subject) throw new Error("Forbidden");
-    if (booking.status !== "completed")
-      throw new Error("You can only review completed journeys");
+    if (booking.status !== "completed") throw new Error("You can only review completed journeys");
 
     const existing = await ctx.db
       .query("reviews")
       .withIndex("by_bookingId", (q: any) => q.eq("bookingId", args.bookingId))
       .first();
-    if (existing)
-      throw new Error("You have already submitted a review for this journey");
+    if (existing) throw new Error("You have already submitted a review for this journey");
 
     const schedule = await ctx.db.get("schedules", booking.scheduleId);
     if (!schedule) throw new Error("Schedule not found");

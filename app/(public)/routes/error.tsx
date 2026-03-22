@@ -27,15 +27,20 @@ export default function RoutesError({
         <Bus className="size-8 text-muted-foreground opacity-40" />
       </div>
       <div className="space-y-2">
-        <h2 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+        <h2
+          className="text-2xl font-black text-foreground"
+          style={{ fontFamily: "var(--font-syne)" }}
+        >
           Couldn&apos;t load routes
         </h2>
         <p className="text-muted-foreground text-sm max-w-xs mx-auto">
           There was a problem loading the available routes. Please try again.
         </p>
       </div>
-      <button onClick={reset}
-        className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors">
+      <button
+        onClick={reset}
+        className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors"
+      >
         <RefreshCw className="size-4" /> Try again
       </button>
     </div>

@@ -47,7 +47,7 @@ export function fmtDuration(minutes: number): string {
  */
 export function fmtDate(
   timestamp: number,
-  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" },
+  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }
 ): string {
   return new Date(timestamp).toLocaleDateString("en-KE", options);
 }
@@ -58,8 +58,11 @@ export function fmtDate(
  */
 export function fmtDateTime(timestamp: number): string {
   return new Date(timestamp).toLocaleString("en-KE", {
-    day: "numeric", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 }
 
@@ -78,8 +81,8 @@ export function firstName(name: string): string {
  * @example initials(null, "jane@example.com") → "J"
  */
 export function initials(
-  name:  string | null | undefined,
-  email: string | null | undefined,
+  name: string | null | undefined,
+  email: string | null | undefined
 ): string {
   if (name) {
     const parts = name.trim().split(/\s+/);
@@ -97,12 +100,12 @@ export function initials(
  */
 export function displayName(profile: {
   fullName?: string | null;
-  email?:    string | null;
-  phone?:    string | null;
+  email?: string | null;
+  phone?: string | null;
 }): string {
   if (profile.fullName) return profile.fullName;
-  if (profile.email)    return profile.email.split("@")[0].replace(/[._-]/g, " ");
-  if (profile.phone)    return profile.phone;
+  if (profile.email) return profile.email.split("@")[0].replace(/[._-]/g, " ");
+  if (profile.phone) return profile.phone;
   return "Kitui Traveller";
 }
 
@@ -125,9 +128,9 @@ export function greeting(): string {
  */
 export function formatMins(mins: number): string {
   if (Math.abs(mins) < 1) return "now";
-  const abs  = Math.abs(Math.round(mins));
-  const h    = Math.floor(abs / 60);
-  const m    = abs % 60;
+  const abs = Math.abs(Math.round(mins));
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
   const sign = mins < 0 ? "ago" : "in";
   if (h > 0) return `${h}h ${m}m ${sign}`;
   return `${m}m ${sign}`;
@@ -143,8 +146,8 @@ export function formatMins(mins: number): string {
 export function toApiPhone(phone: string): string {
   const d = phone.replace(/\D/g, "");
   if (d.startsWith("254") && d.length === 12) return d;
-  if (d.startsWith("0")   && d.length === 10) return "254" + d.slice(1);
-  if (d.length === 9)                          return "254" + d;
+  if (d.startsWith("0") && d.length === 10) return "254" + d.slice(1);
+  if (d.length === 9) return "254" + d;
   return d;
 }
 
@@ -153,7 +156,7 @@ export function toApiPhone(phone: string): string {
  * Replaces formatForDisplay() in PaymentModal.
  */
 export function formatPhoneDisplay(raw: string): string {
-  const d     = raw.replace(/\D/g, "");
+  const d = raw.replace(/\D/g, "");
   const local = d.startsWith("254") ? "0" + d.slice(3) : d;
   if (local.length <= 4) return local;
   if (local.length <= 7) return `${local.slice(0, 4)} ${local.slice(4)}`;

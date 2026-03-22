@@ -4,14 +4,14 @@ Kenya's most reliable online transport booking platform — built with **Next.js
 
 ## Tech Stack
 
-| Layer | Technology |
-|---|---|
+| Layer    | Technology                                      |
+| -------- | ----------------------------------------------- |
 | Frontend | Next.js 16 (App Router) · React 19 · TypeScript |
-| Database | Convex (real-time) |
-| Auth | Better Auth component for Convex |
-| Styling | Tailwind CSS v4 · JetBrains Mono + Syne fonts |
-| Forms | React Hook Form · Zod |
-| Icons | Lucide React |
+| Database | Convex (real-time)                              |
+| Auth     | Better Auth component for Convex                |
+| Styling  | Tailwind CSS v4 · JetBrains Mono + Syne fonts   |
+| Forms    | React Hook Form · Zod                           |
+| Icons    | Lucide React                                    |
 
 ---
 
@@ -83,13 +83,14 @@ middleware.ts             # Route protection (public vs protected)
 
 ## Role System
 
-| Role | Account Type | What They Can Do |
-|---|---|---|
-| 🙍 Traveller | `user` | Browse routes, book tickets, manage own bookings, reviews |
-| 🚌 Driver | `driver` | View assigned schedules, manage passengers, earnings |
-| 🛡️ Admin | `admin` | Full system access – users, routes, vehicles, reports, settings |
+| Role         | Account Type | What They Can Do                                                |
+| ------------ | ------------ | --------------------------------------------------------------- |
+| 🙍 Traveller | `user`       | Browse routes, book tickets, manage own bookings, reviews       |
+| 🚌 Driver    | `driver`     | View assigned schedules, manage passengers, earnings            |
+| 🛡️ Admin     | `admin`      | Full system access – users, routes, vehicles, reports, settings |
 
 Role is stored in **two places**:
+
 1. `userProfiles.accountType` in Convex (primary source of truth for app logic)
 2. Better Auth `user.role` (synced when admin is set; used in JWT payload)
 
@@ -97,12 +98,12 @@ Role is stored in **two places**:
 
 ## Route Protection
 
-| Pattern | Access |
-|---|---|
-| `/` `/routes` `/about` | Public |
-| `/auth/login` `/auth/signup` | Public (redirects if logged in) |
-| `/user/*` `/driver/*` `/admin/*` `/onboarding` | Authenticated only |
-| Role-specific pages | Checked server-side in page components via `useQuery(api.users.getMyProfile)` |
+| Pattern                                        | Access                                                                        |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| `/` `/routes` `/about`                         | Public                                                                        |
+| `/auth/login` `/auth/signup`                   | Public (redirects if logged in)                                               |
+| `/user/*` `/driver/*` `/admin/*` `/onboarding` | Authenticated only                                                            |
+| Role-specific pages                            | Checked server-side in page components via `useQuery(api.users.getMyProfile)` |
 
 ---
 

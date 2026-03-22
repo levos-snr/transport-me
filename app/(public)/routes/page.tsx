@@ -8,14 +8,16 @@ import RoutesClient from "./RoutesClient";
 import RoutesLoading from "./loading";
 
 export const metadata: Metadata = {
-  title:       "Available Routes",
-  description: "Browse bus, matatu, and coach routes from Kitui to Nairobi, Mombasa, Mwingi, and more. Real-time seat availability and instant M-Pesa booking.",
-  alternates:  { canonical: "/routes" },
+  title: "Available Routes",
+  description:
+    "Browse bus, matatu, and coach routes from Kitui to Nairobi, Mombasa, Mwingi, and more. Real-time seat availability and instant M-Pesa booking.",
+  alternates: { canonical: "/routes" },
   openGraph: {
-    title:       "Available Routes — Kitui Travellers",
-    description: "Browse all available transport routes from Kitui. Instant online booking with M-Pesa.",
-    url:         "/routes",
-    type:        "website",
+    title: "Available Routes — Kitui Travellers",
+    description:
+      "Browse all available transport routes from Kitui. Instant online booking with M-Pesa.",
+    url: "/routes",
+    type: "website",
   },
 };
 

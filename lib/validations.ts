@@ -3,13 +3,8 @@ import { z } from "zod";
 // ── Auth schemas ──────────────────────────────────────────────
 
 export const loginSchema = z.object({
-  email: z
-    .string()
-    .min(1, "Email is required")
-    .email("Please enter a valid email address"),
-  password: z
-    .string()
-    .min(1, "Password is required"),
+  email: z.string().min(1, "Email is required").email("Please enter a valid email address"),
+  password: z.string().min(1, "Password is required"),
   rememberMe: z.boolean().optional(),
 });
 
@@ -19,10 +14,7 @@ export const signupSchema = z
       .string()
       .min(2, "Name must be at least 2 characters")
       .max(60, "Name must be under 60 characters"),
-    email: z
-      .string()
-      .min(1, "Email is required")
-      .email("Please enter a valid email address"),
+    email: z.string().min(1, "Email is required").email("Please enter a valid email address"),
     password: z
       .string()
       .min(8, "Password must be at least 8 characters")
@@ -60,12 +52,9 @@ export const driverOnboardingSchema = z.object({
     .min(5, "License number must be at least 5 characters")
     .max(20, "License number too long"),
   vehicleType: z.enum(["bus", "minibus", "matatu", "coach"], {
-  error: "Please select a vehicle type",
-}),
-  vehicleNumber: z
-    .string()
-    .min(5, "Vehicle registration number is required")
-    .max(15),
+    error: "Please select a vehicle type",
+  }),
+  vehicleNumber: z.string().min(5, "Vehicle registration number is required").max(15),
   vehicleCapacity: z
     .number({ error: "Capacity must be a number" })
     .int("Capacity must be a whole number")
@@ -94,8 +83,8 @@ export const bookingSchema = z.object({
     .max(10, "Maximum 10 passengers per booking"),
   promoCode: z.string().optional(),
   paymentMethod: z.enum(["mpesa", "card", "cash"], {
-  error: "Please select a payment method",
-}),
+    error: "Please select a payment method",
+  }),
   notes: z.string().max(200, "Notes must be under 200 characters").optional(),
 });
 

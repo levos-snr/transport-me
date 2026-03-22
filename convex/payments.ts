@@ -4,12 +4,7 @@
  * BEST-PRACTICE FIXES applied:
  *  - Added table names to all ctx.db.get/patch calls.
  */
-import {
-  internalMutation,
-  internalQuery,
-  mutation,
-  query,
-} from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { authComponent } from "./auth";
 
@@ -36,9 +31,7 @@ export const getPaymentByCheckoutId = query({
     if (!user) throw new Error("Not authenticated");
     const payment = await ctx.db
       .query("payments")
-      .withIndex("by_checkoutRequestId", (q) =>
-        q.eq("checkoutRequestId", args.checkoutRequestId),
-      )
+      .withIndex("by_checkoutRequestId", (q) => q.eq("checkoutRequestId", args.checkoutRequestId))
       .first();
     if (!payment) return null;
     if (payment.userId !== user._id) throw new Error("Forbidden");
@@ -86,8 +79,8 @@ export const getMySpendingSummary = query({
       .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .collect();
 
-    const payments     = txns.filter((t) => t.type === "payment");
-    const totalSpent   = payments.reduce((s, t) => s + t.amount, 0);
+    const payments = txns.filter((t) => t.type === "payment");
+    const totalSpent = payments.reduce((s, t) => s + t.amount, 0);
     const totalRefunded = txns.filter((t) => t.type === "refund").reduce((s, t) => s + t.amount, 0);
 
     const now = new Date();
@@ -228,15 +221,11 @@ export const handleMpesaCallback = mutation({
   },
   handler: async (ctx, args) => {
     const resultCode =
-      typeof args.resultCode === "string"
-        ? Number(args.resultCode)
-        : args.resultCode;
+      typeof args.resultCode === "string" ? Number(args.resultCode) : args.resultCode;
 
     const payment = await ctx.db
       .query("payments")
-      .withIndex("by_checkoutRequestId", (q) =>
-        q.eq("checkoutRequestId", args.checkoutRequestId),
-      )
+      .withIndex("by_checkoutRequestId", (q) => q.eq("checkoutRequestId", args.checkoutRequestId))
       .first();
 
     if (!payment) {

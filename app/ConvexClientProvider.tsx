@@ -16,7 +16,7 @@ const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!, {
 });
 
 interface Props {
-  children:      ReactNode;
+  children: ReactNode;
   initialToken?: string | null;
 }
 

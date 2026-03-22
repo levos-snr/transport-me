@@ -9,10 +9,10 @@ import { authClient } from "@/lib/auth-client";
 import { ArrowLeft, Mail, Loader2, CheckCircle2 } from "lucide-react";
 
 function ForgotPasswordContent() {
-  const [email,   setEmail]   = React.useState("");
+  const [email, setEmail] = React.useState("");
   const [loading, setLoading] = React.useState(false);
-  const [sent,    setSent]    = React.useState(false);
-  const [error,   setError]   = React.useState("");
+  const [sent, setSent] = React.useState(false);
+  const [error, setError] = React.useState("");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,15 +24,19 @@ function ForgotPasswordContent() {
       // forgetPassword (some builds) or requestPasswordReset (others).
       // The TypeScript error says neither matches — cast through unknown
       // so the build passes while keeping the correct runtime call.
-      await (authClient as unknown as {
-        forgetPassword: (opts: { email: string; redirectTo: string }) => Promise<unknown>;
-      }).forgetPassword({
-        email:      email.trim().toLowerCase(),
+      await (
+        authClient as unknown as {
+          forgetPassword: (opts: { email: string; redirectTo: string }) => Promise<unknown>;
+        }
+      ).forgetPassword({
+        email: email.trim().toLowerCase(),
         redirectTo: `${window.location.origin}/auth/reset-password`,
       });
       setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send reset email. Please try again.");
+      setError(
+        err instanceof Error ? err.message : "Failed to send reset email. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -41,12 +45,18 @@ function ForgotPasswordContent() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-6">
-        <Link href="/auth/login" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+        <Link
+          href="/auth/login"
+          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+        >
           <ArrowLeft className="size-4" /> Back to Login
         </Link>
 
         <div>
-          <h1 className="text-2xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+          <h1
+            className="text-2xl font-black text-foreground"
+            style={{ fontFamily: "var(--font-syne)" }}
+          >
             Reset Password
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
@@ -60,12 +70,15 @@ function ForgotPasswordContent() {
             <div>
               <p className="font-bold text-foreground">Check your inbox</p>
               <p className="text-sm text-muted-foreground mt-1">
-                If an account exists for <span className="font-medium text-foreground">{email}</span>,
-                you&apos;ll receive a password reset link shortly.
+                If an account exists for{" "}
+                <span className="font-medium text-foreground">{email}</span>, you&apos;ll receive a
+                password reset link shortly.
               </p>
             </div>
-            <Link href="/auth/login"
-              className="inline-block px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors">
+            <Link
+              href="/auth/login"
+              className="inline-block px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors"
+            >
               Back to Login
             </Link>
           </div>
@@ -109,11 +122,13 @@ function ForgotPasswordContent() {
 
 export default function ForgotPasswordPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="size-6 text-primary animate-spin" />
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <Loader2 className="size-6 text-primary animate-spin" />
+        </div>
+      }
+    >
       <ForgotPasswordContent />
     </Suspense>
   );

@@ -9,10 +9,6 @@
  * that cacheComponents enforces. With cacheComponents removed from
  * next.config.ts, this layout can be a plain pass-through.
  */
-export default function BookingLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function BookingLayout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }

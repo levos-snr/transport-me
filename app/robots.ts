@@ -12,7 +12,7 @@ export default function robots(): MetadataRoute.Robots {
           "/",
           "/routes",
           "/destinations",
-          "/destinations/*",   // ← all destination detail pages indexed
+          "/destinations/*", // ← all destination detail pages indexed
           "/about",
           "/contact",
           "/terms",
@@ -31,6 +31,6 @@ export default function robots(): MetadataRoute.Robots {
       },
     ],
     sitemap: `${BASE_URL}/sitemap.xml`,
-    host:    BASE_URL,
+    host: BASE_URL,
   };
 }

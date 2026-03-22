@@ -13,7 +13,9 @@ import React from "react";
 
 function RedirectToLogin() {
   const router = useRouter();
-  React.useEffect(() => { router.replace("/auth/login"); }, [router]);
+  React.useEffect(() => {
+    router.replace("/auth/login");
+  }, [router]);
   return (
     <div className="flex h-screen items-center justify-center bg-background">
       <Loader2 className="size-5 text-muted-foreground animate-spin" />
@@ -29,7 +31,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="flex h-screen items-center justify-center bg-background">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="size-6 text-primary animate-spin" />
-            <p className="text-xs text-muted-foreground font-mono animate-pulse">Loading your account…</p>
+            <p className="text-xs text-muted-foreground font-mono animate-pulse">
+              Loading your account…
+            </p>
           </div>
         </div>
       </AuthLoading>

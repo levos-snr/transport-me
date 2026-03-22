@@ -10,8 +10,7 @@ import { v, ConvexError } from "convex/values";
 /** Hard check for mutations — throws on failure */
 async function requireAdmin(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
-  if (!identity)
-    throw new ConvexError({ code: "unauthenticated", message: "Not authenticated" });
+  if (!identity) throw new ConvexError({ code: "unauthenticated", message: "Not authenticated" });
   const profile = await ctx.db
     .query("userProfiles")
     .withIndex("by_userId", (q: any) => q.eq("userId", identity.subject))
@@ -55,7 +54,7 @@ export const getDashboardStats = query({
       (b) => b.status === "confirmed" || b.status === "pending"
     ).length;
 
-    const activeRoutes   = allRoutes.filter((r) => r.isActive).length;
+    const activeRoutes = allRoutes.filter((r) => r.isActive).length;
     const pendingDrivers = allProfiles.filter(
       (p) => p.accountType === "driver" && !p.isVerifiedDriver
     ).length;
@@ -66,17 +65,21 @@ export const getDashboardStats = query({
       const d = new Date(now);
       d.setMonth(d.getMonth() - i);
       const monthStart = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-      const monthEnd   = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59).getTime();
+      const monthEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59).getTime();
       const value = allBookings
-        .filter((b) => b.paymentStatus === "paid" && b.createdAt >= monthStart && b.createdAt <= monthEnd)
+        .filter(
+          (b) => b.paymentStatus === "paid" && b.createdAt >= monthStart && b.createdAt <= monthEnd
+        )
         .reduce((sum, b) => sum + b.totalAmount, 0);
       months.push({ month: d.toLocaleString("en-KE", { month: "short" }), value });
     }
 
     return {
-      totalRevenue, activeBookings,
+      totalRevenue,
+      activeBookings,
       totalUsers: allProfiles.length,
-      activeRoutes, pendingDrivers,
+      activeRoutes,
+      pendingDrivers,
       monthlyRevenue: months,
     };
   },
@@ -87,7 +90,10 @@ export const getRecentBookings = query({
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    return ctx.db.query("bookings").order("desc").take(args.limit ?? 10);
+    return ctx.db
+      .query("bookings")
+      .order("desc")
+      .take(args.limit ?? 10);
   },
 });
 
@@ -96,7 +102,7 @@ export const getRecentBookings = query({
 export const listAllProfiles = query({
   args: {
     accountType: v.optional(v.union(v.literal("user"), v.literal("driver"), v.literal("admin"))),
-    search:      v.optional(v.string()),
+    search: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
@@ -123,7 +129,11 @@ export const listAllProfiles = query({
 });
 
 export const banUser = mutation({
-  args: { userId: v.string(), reason: v.optional(v.string()), banExpiresIn: v.optional(v.number()) },
+  args: {
+    userId: v.string(),
+    reason: v.optional(v.string()),
+    banExpiresIn: v.optional(v.number()),
+  },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
     const profile = await ctx.db
@@ -134,12 +144,18 @@ export const banUser = mutation({
 
     const banExpiresAt = args.banExpiresIn ? Date.now() + args.banExpiresIn * 1000 : undefined;
     await ctx.db.patch("userProfiles", profile._id, {
-      isBanned: true, banReason: args.reason ?? "Violation of terms of service", banExpiresAt, updatedAt: Date.now(),
+      isBanned: true,
+      banReason: args.reason ?? "Violation of terms of service",
+      banExpiresAt,
+      updatedAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject, action: "user_banned",
-      resource: "userProfiles", resourceId: args.userId,
-      details: { reason: args.reason, banExpiresAt }, createdAt: Date.now(),
+      actorId: identity.subject,
+      action: "user_banned",
+      resource: "userProfiles",
+      resourceId: args.userId,
+      details: { reason: args.reason, banExpiresAt },
+      createdAt: Date.now(),
     });
   },
 });
@@ -154,11 +170,17 @@ export const unbanUser = mutation({
       .first();
     if (!profile) throw new Error("User profile not found");
     await ctx.db.patch("userProfiles", profile._id, {
-      isBanned: false, banReason: undefined, banExpiresAt: undefined, updatedAt: Date.now(),
+      isBanned: false,
+      banReason: undefined,
+      banExpiresAt: undefined,
+      updatedAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject, action: "user_unbanned",
-      resource: "userProfiles", resourceId: args.userId, createdAt: Date.now(),
+      actorId: identity.subject,
+      action: "user_unbanned",
+      resource: "userProfiles",
+      resourceId: args.userId,
+      createdAt: Date.now(),
     });
   },
 });
@@ -173,8 +195,11 @@ export const deleteUser = mutation({
       .first();
     if (profile) await ctx.db.delete("userProfiles", profile._id);
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject, action: "user_deleted",
-      resource: "userProfiles", resourceId: args.userId, createdAt: Date.now(),
+      actorId: identity.subject,
+      action: "user_deleted",
+      resource: "userProfiles",
+      resourceId: args.userId,
+      createdAt: Date.now(),
     });
   },
 });
@@ -188,10 +213,16 @@ export const promoteToAdmin = mutation({
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .first();
     if (!profile) throw new Error("User profile not found");
-    await ctx.db.patch("userProfiles", profile._id, { accountType: "admin", updatedAt: Date.now() });
+    await ctx.db.patch("userProfiles", profile._id, {
+      accountType: "admin",
+      updatedAt: Date.now(),
+    });
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject, action: "user_promoted_to_admin",
-      resource: "userProfiles", resourceId: profile._id, createdAt: Date.now(),
+      actorId: identity.subject,
+      action: "user_promoted_to_admin",
+      resource: "userProfiles",
+      resourceId: profile._id,
+      createdAt: Date.now(),
     });
   },
 });
@@ -207,8 +238,11 @@ export const revokeAdminAccess = mutation({
     if (!profile) throw new Error("User profile not found");
     await ctx.db.patch("userProfiles", profile._id, { accountType: "user", updatedAt: Date.now() });
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject, action: "admin_access_revoked",
-      resource: "userProfiles", resourceId: profile._id, createdAt: Date.now(),
+      actorId: identity.subject,
+      action: "admin_access_revoked",
+      resource: "userProfiles",
+      resourceId: profile._id,
+      createdAt: Date.now(),
     });
   },
 });
@@ -220,12 +254,13 @@ export const getAllRoutesAdmin = query({
   handler: async (ctx, args) => {
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
-    let routes = args.isActive !== undefined
-      ? await ctx.db
-          .query("routes")
-          .withIndex("by_active", (q: any) => q.eq("isActive", args.isActive!))
-          .collect()
-      : await ctx.db.query("routes").collect();
+    let routes =
+      args.isActive !== undefined
+        ? await ctx.db
+            .query("routes")
+            .withIndex("by_active", (q: any) => q.eq("isActive", args.isActive!))
+            .collect()
+        : await ctx.db.query("routes").collect();
     if (args.search) {
       const s = args.search.toLowerCase();
       routes = routes.filter(
@@ -247,7 +282,9 @@ export const toggleRouteActive = mutation({
     await ctx.db.insert("auditLogs", {
       actorId: identity.subject,
       action: args.isActive ? "route_activated" : "route_deactivated",
-      resource: "routes", resourceId: args.routeId, createdAt: Date.now(),
+      resource: "routes",
+      resourceId: args.routeId,
+      createdAt: Date.now(),
     });
   },
 });
@@ -257,10 +294,15 @@ export const toggleRouteActive = mutation({
 export const getAllBookingsAdmin = query({
   args: {
     search: v.optional(v.string()),
-    status: v.optional(v.union(
-      v.literal("pending"), v.literal("confirmed"),
-      v.literal("cancelled"), v.literal("completed"), v.literal("refunded"),
-    )),
+    status: v.optional(
+      v.union(
+        v.literal("pending"),
+        v.literal("confirmed"),
+        v.literal("cancelled"),
+        v.literal("completed"),
+        v.literal("refunded")
+      )
+    ),
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -292,7 +334,7 @@ export const cancelBookingAdmin = mutation({
     if (!["pending", "confirmed"].includes(booking.status))
       throw new Error("Booking cannot be cancelled");
 
-    const now      = Date.now();
+    const now = Date.now();
     const schedule = await ctx.db.get("schedules", booking.scheduleId);
     if (schedule) {
       await ctx.db.patch("schedules", booking.scheduleId, {
@@ -302,15 +344,20 @@ export const cancelBookingAdmin = mutation({
     }
     await ctx.db.patch("bookings", args.bookingId, { status: "cancelled", updatedAt: now });
     await ctx.db.insert("notifications", {
-      userId: booking.userId, type: "booking_cancelled",
+      userId: booking.userId,
+      type: "booking_cancelled",
       title: "Booking Cancelled by Admin",
       message: `Your booking ${booking.bookingCode} was cancelled.${args.reason ? ` Reason: ${args.reason}` : ""}`,
-      isRead: false, createdAt: now,
+      isRead: false,
+      createdAt: now,
     });
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject, action: "booking_cancelled_by_admin",
-      resource: "bookings", resourceId: args.bookingId,
-      details: { reason: args.reason }, createdAt: now,
+      actorId: identity.subject,
+      action: "booking_cancelled_by_admin",
+      resource: "bookings",
+      resourceId: args.bookingId,
+      details: { reason: args.reason },
+      createdAt: now,
     });
   },
 });
@@ -342,19 +389,26 @@ export const verifyDriver = mutation({
       .first();
     if (!profile) throw new Error("Driver profile not found");
     if (profile.accountType !== "driver") throw new Error("User is not a driver");
-    await ctx.db.patch("userProfiles", profile._id, { isVerifiedDriver: args.isVerified, updatedAt: Date.now() });
+    await ctx.db.patch("userProfiles", profile._id, {
+      isVerifiedDriver: args.isVerified,
+      updatedAt: Date.now(),
+    });
     await ctx.db.insert("notifications", {
-      userId: args.userId, type: "system",
-      title:   args.isVerified ? "Driver Account Verified ✓" : "Driver Verification Removed",
+      userId: args.userId,
+      type: "system",
+      title: args.isVerified ? "Driver Account Verified ✓" : "Driver Verification Removed",
       message: args.isVerified
         ? "Your driver account has been verified. You can now be assigned to routes."
         : "Your driver verification status has been removed. Contact admin for details.",
-      isRead: false, createdAt: Date.now(),
+      isRead: false,
+      createdAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
       actorId: identity.subject,
       action: args.isVerified ? "driver_verified" : "driver_unverified",
-      resource: "userProfiles", resourceId: args.userId, createdAt: Date.now(),
+      resource: "userProfiles",
+      resourceId: args.userId,
+      createdAt: Date.now(),
     });
   },
 });
@@ -373,12 +427,12 @@ export const listPromoCodes = query({
 
 export const createPromoCode = mutation({
   args: {
-    code:          v.string(),
-    discountType:  v.union(v.literal("percentage"), v.literal("fixed")),
+    code: v.string(),
+    discountType: v.union(v.literal("percentage"), v.literal("fixed")),
     discountValue: v.number(),
-    description:   v.optional(v.string()),
-    maxUses:       v.optional(v.number()),
-    expiresAt:     v.optional(v.number()),
+    description: v.optional(v.string()),
+    maxUses: v.optional(v.number()),
+    expiresAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const { identity } = await requireAdmin(ctx);
@@ -393,10 +447,15 @@ export const createPromoCode = mutation({
     if (args.discountType === "fixed" && args.discountValue <= 0)
       throw new Error("Fixed discount must be positive");
     return ctx.db.insert("promoCodes", {
-      code, discountType: args.discountType, discountValue: args.discountValue,
-      description: args.description, maxUses: args.maxUses, expiresAt: args.expiresAt,
-      usedCount: 0, isActive: true,
-      createdBy: identity.subject,  // ← was `admin._id` (undefined); use identity.subject
+      code,
+      discountType: args.discountType,
+      discountValue: args.discountValue,
+      description: args.description,
+      maxUses: args.maxUses,
+      expiresAt: args.expiresAt,
+      usedCount: 0,
+      isActive: true,
+      createdBy: identity.subject, // ← was `admin._id` (undefined); use identity.subject
       createdAt: Date.now(),
     });
   },
@@ -404,13 +463,13 @@ export const createPromoCode = mutation({
 
 export const updatePromoCode = mutation({
   args: {
-    promoId:       v.id("promoCodes"),
-    code:          v.optional(v.string()),
-    discountType:  v.optional(v.union(v.literal("percentage"), v.literal("fixed"))),
+    promoId: v.id("promoCodes"),
+    code: v.optional(v.string()),
+    discountType: v.optional(v.union(v.literal("percentage"), v.literal("fixed"))),
     discountValue: v.optional(v.number()),
-    description:   v.optional(v.string()),
-    maxUses:       v.optional(v.number()),
-    expiresAt:     v.optional(v.number()),
+    description: v.optional(v.string()),
+    maxUses: v.optional(v.number()),
+    expiresAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
@@ -434,7 +493,9 @@ export const togglePromoCode = mutation({
     await ctx.db.insert("auditLogs", {
       actorId: identity.subject,
       action: args.isActive ? "promo_activated" : "promo_deactivated",
-      resource: "promoCodes", resourceId: args.promoId, createdAt: Date.now(),
+      resource: "promoCodes",
+      resourceId: args.promoId,
+      createdAt: Date.now(),
     });
   },
 });
@@ -447,9 +508,12 @@ export const deletePromoCode = mutation({
     if (!promo) throw new Error("Promo code not found");
     await ctx.db.delete("promoCodes", args.promoId);
     await ctx.db.insert("auditLogs", {
-      actorId: identity.subject, action: "promo_deleted",
-      resource: "promoCodes", resourceId: args.promoId,
-      details: { code: promo.code }, createdAt: Date.now(),
+      actorId: identity.subject,
+      action: "promo_deleted",
+      resource: "promoCodes",
+      resourceId: args.promoId,
+      details: { code: promo.code },
+      createdAt: Date.now(),
     });
   },
 });
@@ -465,20 +529,21 @@ export const validatePromoCode = query({
       .query("promoCodes")
       .withIndex("by_code", (q) => q.eq("code", args.code.toUpperCase()))
       .first();
-    if (!promo)          return { valid: false, error: "Invalid promo code" };
+    if (!promo) return { valid: false, error: "Invalid promo code" };
     if (!promo.isActive) return { valid: false, error: "This promo code is disabled" };
     if (promo.expiresAt && promo.expiresAt < Date.now())
-                         return { valid: false, error: "This promo code has expired" };
+      return { valid: false, error: "This promo code has expired" };
     if (promo.maxUses && promo.usedCount >= promo.maxUses)
-                         return { valid: false, error: "This promo code has been fully used" };
+      return { valid: false, error: "This promo code has been fully used" };
     const discount =
       promo.discountType === "percentage"
         ? Math.round((args.amount * promo.discountValue) / 100)
         : Math.min(promo.discountValue, args.amount);
     return {
-      valid: true, discount,
-      finalAmount:   args.amount - discount,
-      discountType:  promo.discountType,
+      valid: true,
+      discount,
+      finalAmount: args.amount - discount,
+      discountType: promo.discountType,
       discountValue: promo.discountValue,
     };
   },
@@ -498,18 +563,18 @@ export const getAdminEarnings = query({
       .withIndex("by_paymentStatus", (q) => q.eq("paymentStatus", "paid"))
       .collect();
     const sorted = paidBookings.sort((a, b) => b.createdAt - a.createdAt);
-    const list   = args.limit ? sorted.slice(0, args.limit) : sorted;
+    const list = args.limit ? sorted.slice(0, args.limit) : sorted;
     const entries = list.map((b) => ({
-      bookingId:        b._id,
-      bookingCode:      b.bookingCode,
-      totalFare:        b.totalAmount,
-      adminCommission:  Math.round(b.totalAmount * ADMIN_COMMISSION_RATE),
-      driverPayout:     Math.round(b.totalAmount * (1 - ADMIN_COMMISSION_RATE)),
-      createdAt:        b.createdAt,
+      bookingId: b._id,
+      bookingCode: b.bookingCode,
+      totalFare: b.totalAmount,
+      adminCommission: Math.round(b.totalAmount * ADMIN_COMMISSION_RATE),
+      driverPayout: Math.round(b.totalAmount * (1 - ADMIN_COMMISSION_RATE)),
+      createdAt: b.createdAt,
       paymentReference: b.paymentReference,
     }));
-    const totalFares         = entries.reduce((s, e) => s + e.totalFare, 0);
-    const totalCommission    = entries.reduce((s, e) => s + e.adminCommission, 0);
+    const totalFares = entries.reduce((s, e) => s + e.totalFare, 0);
+    const totalCommission = entries.reduce((s, e) => s + e.adminCommission, 0);
     const totalDriverPayouts = entries.reduce((s, e) => s + e.driverPayout, 0);
     const now = new Date();
     const thisMonthFares = list
@@ -521,10 +586,12 @@ export const getAdminEarnings = query({
     return {
       entries,
       summary: {
-        totalFares, totalCommission, totalDriverPayouts,
-        commissionRate:      ADMIN_COMMISSION_RATE,
-        transactionCount:    entries.length,
-        thisMonthRevenue:    thisMonthFares,
+        totalFares,
+        totalCommission,
+        totalDriverPayouts,
+        commissionRate: ADMIN_COMMISSION_RATE,
+        transactionCount: entries.length,
+        thisMonthRevenue: thisMonthFares,
         thisMonthCommission: Math.round(thisMonthFares * ADMIN_COMMISSION_RATE),
       },
     };

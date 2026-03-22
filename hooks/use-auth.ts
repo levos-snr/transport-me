@@ -12,9 +12,6 @@ import { api } from "@/convex/_generated/api";
 import { useRouter } from "next/navigation";
 import React, { useEffect } from "react";
 
-
-
-
 /**
  * useAuth - Hook for authenticated components
  *
@@ -34,12 +31,9 @@ import React, { useEffect } from "react";
  */
 export function useAuth() {
   const { data: session, isPending: sessionLoading } = useSession();
-  
+
   // Only fetch profile when we have a session
-  const profile = useQuery(
-    api.users.getMyProfile,
-    sessionLoading || !session?.user ? "skip" : {},
-  );
+  const profile = useQuery(api.users.getMyProfile, sessionLoading || !session?.user ? "skip" : {});
 
   const isLoading = sessionLoading || profile === undefined;
   const isAuthenticated = Boolean(session?.user);

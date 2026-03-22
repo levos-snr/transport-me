@@ -26,7 +26,10 @@ export default function BookingsError({
         <Ticket className="size-6 text-muted-foreground opacity-40" />
       </div>
       <div className="space-y-2">
-        <h2 className="text-xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
+        <h2
+          className="text-xl font-black text-foreground"
+          style={{ fontFamily: "var(--font-syne)" }}
+        >
           Couldn&apos;t load bookings
         </h2>
         <p className="text-sm text-muted-foreground">There was a problem fetching your bookings.</p>

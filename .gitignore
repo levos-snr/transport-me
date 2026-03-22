@@ -39,3 +39,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# bun
+bun.lock
+.bun-create-cache
+
+# convex
+.convex/
+convex/_generated/
+
+# husky internal (hooks in .husky/ ARE committed, only this internal dir is not)
+.husky/_

@@ -16,15 +16,12 @@ export function Toaster() {
             "font-mono text-sm rounded-xl border border-border bg-card text-foreground shadow-lg",
           title: "font-semibold",
           description: "text-muted-foreground",
-          success:
-            "!border-emerald-500/30 !bg-emerald-500/10 !text-emerald-400",
+          success: "!border-emerald-500/30 !bg-emerald-500/10 !text-emerald-400",
           error: "!border-destructive/30 !bg-destructive/10 !text-destructive",
           warning: "!border-amber-500/30 !bg-amber-500/10 !text-amber-400",
           info: "!border-primary/30 !bg-primary/10 !text-primary",
-          actionButton:
-            "!bg-primary !text-primary-foreground !font-semibold !rounded-lg",
-          cancelButton:
-            "!bg-muted !text-muted-foreground !font-semibold !rounded-lg",
+          actionButton: "!bg-primary !text-primary-foreground !font-semibold !rounded-lg",
+          cancelButton: "!bg-muted !text-muted-foreground !font-semibold !rounded-lg",
         },
       }}
       richColors

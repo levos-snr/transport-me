@@ -50,7 +50,7 @@ export const getMyProfile = query({
     return {
       ...profile,
       fullName: profile.fullName ?? (identity.name as string | undefined) ?? undefined,
-      email:    profile.email    ?? (identity.email as string | undefined) ?? undefined,
+      email: profile.email ?? (identity.email as string | undefined) ?? undefined,
     };
   },
 });
@@ -107,11 +107,7 @@ export const getUserProfile = query({
 /** List all user profiles (admin only) */
 export const listProfiles = query({
   args: {
-    accountType: v.optional(v.union(
-      v.literal("user"),
-      v.literal("driver"),
-      v.literal("admin"),
-    )),
+    accountType: v.optional(v.union(v.literal("user"), v.literal("driver"), v.literal("admin"))),
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
@@ -190,12 +186,9 @@ export const completeOnboarding = mutation({
     phone: v.optional(v.string()),
     fullName: v.optional(v.string()),
     licenseNumber: v.optional(v.string()),
-    vehicleType: v.optional(v.union(
-      v.literal("bus"),
-      v.literal("minibus"),
-      v.literal("matatu"),
-      v.literal("coach"),
-    )),
+    vehicleType: v.optional(
+      v.union(v.literal("bus"), v.literal("minibus"), v.literal("matatu"), v.literal("coach"))
+    ),
     vehicleNumber: v.optional(v.string()),
     vehicleCapacity: v.optional(v.number()),
   },
@@ -376,7 +369,7 @@ export const getMyGeminiKeyStatus = query({
       .query("userProfiles")
       .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
       .first();
-    return { hasKey: !!(profile?.geminiApiKey?.trim()) };
+    return { hasKey: !!profile?.geminiApiKey?.trim() };
   },
 });
 
@@ -398,7 +391,7 @@ export const setMyGeminiKey = mutation({
     const trimmed = args.key?.trim() || undefined;
     await ctx.db.patch("userProfiles", profile._id, {
       geminiApiKey: trimmed,
-      updatedAt:    Date.now(),
+      updatedAt: Date.now(),
     });
     return { saved: !!trimmed };
   },

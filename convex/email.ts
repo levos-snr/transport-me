@@ -161,56 +161,56 @@ function tripCompletedHtml(data: {
 
 export const sendBookingConfirmed = action({
   args: {
-    toEmail:        v.string(),
-    bookingCode:    v.string(),
-    passengerName:  v.string(),
-    origin:         v.string(),
-    destination:    v.string(),
-    departureTime:  v.string(),
+    toEmail: v.string(),
+    bookingCode: v.string(),
+    passengerName: v.string(),
+    origin: v.string(),
+    destination: v.string(),
+    departureTime: v.string(),
     passengerCount: v.number(),
-    totalAmount:    v.number(),
-    mpesaReceipt:   v.optional(v.string()),
+    totalAmount: v.number(),
+    mpesaReceipt: v.optional(v.string()),
   },
   handler: async (_ctx, args) => {
     return sendEmail(
       args.toEmail,
       `Booking Confirmed — ${args.bookingCode} | Kitui Travellers`,
-      bookingConfirmedHtml(args),
+      bookingConfirmedHtml(args)
     );
   },
 });
 
 export const sendBookingCancelled = action({
   args: {
-    toEmail:       v.string(),
-    bookingCode:   v.string(),
+    toEmail: v.string(),
+    bookingCode: v.string(),
     passengerName: v.string(),
-    origin:        v.string(),
-    destination:   v.string(),
-    reason:        v.optional(v.string()),
+    origin: v.string(),
+    destination: v.string(),
+    reason: v.optional(v.string()),
   },
   handler: async (_ctx, args) => {
     return sendEmail(
       args.toEmail,
       `Booking Cancelled — ${args.bookingCode} | Kitui Travellers`,
-      bookingCancelledHtml(args),
+      bookingCancelledHtml(args)
     );
   },
 });
 
 export const sendTripCompleted = action({
   args: {
-    toEmail:       v.string(),
-    bookingCode:   v.string(),
+    toEmail: v.string(),
+    bookingCode: v.string(),
     passengerName: v.string(),
-    origin:        v.string(),
-    destination:   v.string(),
+    origin: v.string(),
+    destination: v.string(),
   },
   handler: async (_ctx, args) => {
     return sendEmail(
       args.toEmail,
       `How was your trip? | Kitui Travellers`,
-      tripCompletedHtml(args),
+      tripCompletedHtml(args)
     );
   },
 });

@@ -18,7 +18,10 @@ export default function BookingsLoading() {
       {/* Booking cards */}
       <div className="space-y-2">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card">
+          <div
+            key={i}
+            className="flex items-center gap-3 p-4 rounded-2xl border border-border bg-card"
+          >
             <div className="w-9 h-9 rounded-xl bg-muted shrink-0" />
             <div className="flex-1 space-y-2">
               <div className="h-4 w-28 bg-muted rounded" />

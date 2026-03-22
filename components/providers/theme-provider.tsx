@@ -57,11 +57,7 @@ export function ThemeProvider({
 
   const setTheme = React.useCallback((t: Theme) => setThemeState(t), []);
 
-  return (
-    <ThemeContext.Provider value={{ theme, setTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

@@ -115,7 +115,9 @@ export function LoginContent() {
               "placeholder:text-muted-foreground/50 placeholder:font-sans",
               "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
               "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200",
-              errors.email?.message?.trim() ? "border-destructive ring-1 ring-destructive/30" : "border-input",
+              errors.email?.message?.trim()
+                ? "border-destructive ring-1 ring-destructive/30"
+                : "border-input"
             )}
           />
           {errors.email?.message?.trim() && (
@@ -155,7 +157,9 @@ export function LoginContent() {
                 "placeholder:text-muted-foreground/50",
                 "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
                 "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200",
-                errors.password?.message?.trim() ? "border-destructive ring-1 ring-destructive/30" : "border-input",
+                errors.password?.message?.trim()
+                  ? "border-destructive ring-1 ring-destructive/30"
+                  : "border-input"
               )}
             />
             <button
@@ -178,17 +182,31 @@ export function LoginContent() {
         {/* Remember me */}
         <label className="flex items-center gap-3 cursor-pointer group select-none">
           <div className="relative shrink-0">
-            <input type="checkbox" disabled={isPending} {...register("rememberMe")} className="sr-only peer" />
-            <div className={cn(
-              "w-5 h-5 rounded-md border-2 border-input bg-card",
-              "peer-checked:bg-primary peer-checked:border-primary",
-              "group-hover:border-primary/50 transition-all duration-150",
-            )} />
+            <input
+              type="checkbox"
+              disabled={isPending}
+              {...register("rememberMe")}
+              className="sr-only peer"
+            />
+            <div
+              className={cn(
+                "w-5 h-5 rounded-md border-2 border-input bg-card",
+                "peer-checked:bg-primary peer-checked:border-primary",
+                "group-hover:border-primary/50 transition-all duration-150"
+              )}
+            />
             <svg
               className="absolute inset-0 w-5 h-5 text-primary-foreground opacity-0 peer-checked:opacity-100 transition-opacity duration-150 pointer-events-none"
-              viewBox="0 0 20 20" fill="none"
+              viewBox="0 0 20 20"
+              fill="none"
             >
-              <path d="M5 10l4 4 6-7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M5 10l4 4 6-7"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </div>
           <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">
@@ -205,14 +223,19 @@ export function LoginContent() {
             "bg-primary text-primary-foreground",
             "hover:bg-primary/90 active:scale-[0.98]",
             "disabled:opacity-70 disabled:cursor-not-allowed disabled:scale-100",
-            "transition-all duration-200 shadow-lg shadow-primary/25",
+            "transition-all duration-200 shadow-lg shadow-primary/25"
           )}
         >
           {isPending && <span className="absolute inset-0 animate-shimmer pointer-events-none" />}
           <span className="relative flex items-center justify-center gap-2">
             {isPending ? (
-              <><Loader2 className="size-4 animate-spin" />{isRedirecting ? "Redirecting…" : "Signing in…"}</>
-            ) : "Sign In"}
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                {isRedirecting ? "Redirecting…" : "Signing in…"}
+              </>
+            ) : (
+              "Sign In"
+            )}
           </span>
         </button>
       </form>
@@ -229,7 +252,7 @@ export function LoginContent() {
           "flex items-center justify-center w-full h-12 rounded-xl",
           "border-2 border-border text-sm font-bold text-foreground",
           "hover:border-primary/50 hover:bg-primary/5 hover:text-primary",
-          "transition-all duration-200 group",
+          "transition-all duration-200 group"
         )}
       >
         Create a free account

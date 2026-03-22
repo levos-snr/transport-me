@@ -15,7 +15,7 @@ import { Loader2 } from "lucide-react";
 export default function DashboardHubPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
-  const profile       = useQuery(api.users.getMyProfile, isAuthenticated ? {} : "skip");
+  const profile = useQuery(api.users.getMyProfile, isAuthenticated ? {} : "skip");
   const syncMyProfile = useMutation(api.users.syncMyProfile);
 
   // Fire sync on mount — backfills missing Convex data, idempotent
@@ -37,9 +37,15 @@ export default function DashboardHubPage() {
     }
 
     switch (profile.accountType) {
-      case "admin":  router.replace("/admin/dashboard");  break;
-      case "driver": router.replace("/driver/dashboard"); break;
-      default:       router.replace("/user/dashboard");   break;
+      case "admin":
+        router.replace("/admin/dashboard");
+        break;
+      case "driver":
+        router.replace("/driver/dashboard");
+        break;
+      default:
+        router.replace("/user/dashboard");
+        break;
     }
   }, [authLoading, profile, router]);
 
@@ -47,7 +53,9 @@ export default function DashboardHubPage() {
     <div className="flex h-screen items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-3">
         <Loader2 className="size-6 text-primary animate-spin" />
-        <p className="text-xs text-muted-foreground font-mono animate-pulse">Loading your dashboard…</p>
+        <p className="text-xs text-muted-foreground font-mono animate-pulse">
+          Loading your dashboard…
+        </p>
       </div>
     </div>
   );
