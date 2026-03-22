@@ -15,7 +15,7 @@ export default function Footer() {
         <div className="flex flex-col sm:flex-row justify-between items-start gap-8 mb-8">
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <Image src="/icon-192.png" alt="Kitui Travellers" width={28} height={28} className="rounded-lg" />
+              <Image src="/icon-192.svg" unoptimized alt="Kitui Travellers" width={28} height={28} className="rounded-lg" />
               <span className="font-black text-lg" style={{ fontFamily: "var(--font-syne)" }}>
                 Kitui <span className="text-primary">Travellers</span>
               </span>
@@ -26,8 +26,9 @@ export default function Footer() {
             </p>
           </div>
           <div className="grid grid-cols-2 gap-x-16 gap-y-2 text-sm">
-            <Link href="/routes"      className="text-muted-foreground hover:text-foreground transition-colors">Routes</Link>
-            <Link href="/about"       className="text-muted-foreground hover:text-foreground transition-colors">About</Link>
+            <Link href="/routes"       className="text-muted-foreground hover:text-foreground transition-colors">Routes</Link>
+            <Link href="/destinations" className="text-muted-foreground hover:text-foreground transition-colors">Destinations</Link>
+            <Link href="/about"         className="text-muted-foreground hover:text-foreground transition-colors">About</Link>
             <Link href="/auth/login"  className="text-muted-foreground hover:text-foreground transition-colors">Sign In</Link>
             <Link href="/contact"     className="text-muted-foreground hover:text-foreground transition-colors">Contact</Link>
             <Link href="/auth/signup" className="text-muted-foreground hover:text-foreground transition-colors">Sign Up</Link>

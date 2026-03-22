@@ -20,8 +20,9 @@ import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
 
 const NAV_LINKS = [
-  { href: "/routes",  label: "Routes"  },
-  { href: "/about",   label: "About"   },
+  { href: "/routes",       label: "Routes"       },
+  { href: "/destinations", label: "Destinations" },
+  { href: "/about",        label: "About"        },
   { href: "/contact", label: "Contact" },
 ];
 
@@ -44,7 +45,7 @@ export function Navbar() {
       >
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2" aria-label="Kitui Travellers — Home">
-          <Image src="/icon-192.png" alt="Kitui Travellers" width={32} height={32} className="rounded-lg" priority />
+          <Image src="/icon-192.svg" unoptimized alt="Kitui Travellers" width={32} height={32} className="rounded-lg" priority />
           <span className="font-black text-base text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
             Kitui <span className="text-primary">Travellers</span>
           </span>

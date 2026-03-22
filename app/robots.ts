@@ -1,9 +1,4 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // FILE PATH: app/robots.ts
-// ACTION:    CREATE NEW — this file does not exist yet
-// RESULT:    Generates /robots.txt — blocks private routes from Google indexing
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 import type { MetadataRoute } from "next";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://kuittravellers.co.ke";
@@ -13,7 +8,16 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow:    ["/", "/routes", "/about", "/contact", "/terms", "/privacy"],
+        allow: [
+          "/",
+          "/routes",
+          "/destinations",
+          "/destinations/*",   // ← all destination detail pages indexed
+          "/about",
+          "/contact",
+          "/terms",
+          "/privacy",
+        ],
         disallow: [
           "/dashboard",
           "/user/",

@@ -181,7 +181,7 @@ const SidebarInner = memo(function SidebarInner({
       {/* Logo */}
       <div className="flex items-center justify-between h-16 px-4 border-b border-sidebar-border shrink-0">
         <Link href="/" className="flex items-center gap-2.5" onClick={onClose}>
-          <Image src="/icon-192.png" alt="Kitui Travellers" width={28} height={28} className="rounded-lg shrink-0" />
+          <Image src="/icon-192.svg" unoptimized alt="Kitui Travellers" width={28} height={28} className="rounded-lg shrink-0" />
           <div>
             <span className="font-black text-sm text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
               Kitui <span className="text-primary">Travellers</span>
@@ -369,7 +369,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <Menu className="size-5" />
           </button>
           <Link href="/" className="flex items-center gap-2">
-            <Image src="/icon-192.png" alt="Kitui Travellers" width={28} height={28} className="rounded-lg" />
+            <Image src="/icon-192.svg" unoptimized alt="Kitui Travellers" width={28} height={28} className="rounded-lg" />
             <span className="font-black text-sm" style={{ fontFamily: "var(--font-syne)" }}>
               Kitui <span className="text-primary">Travellers</span>
             </span>

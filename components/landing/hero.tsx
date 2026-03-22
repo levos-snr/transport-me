@@ -20,6 +20,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Bus, MapPin, Play, Users, Zap } from "lucide-react";
+import { RouteSearchBar } from "@/components/landing/route-search-bar";
 
 const DESTINATIONS = [
   {
@@ -132,10 +133,18 @@ export function HeroSection() {
               live seat availability, instant QR tickets, M-Pesa payment.
             </p>
 
+            {/* ── Route search ──────────────────────────── */}
+            <div
+              className="animate-in fade-in slide-in-from-bottom-4 duration-500"
+              style={{ animationDelay: "220ms" }}
+            >
+              <RouteSearchBar />
+            </div>
+
             {/* CTAs — "Get Started" (filled) + "Watch Demo" (outlined with play icon) */}
             <div
               className="flex flex-col sm:flex-row flex-wrap gap-2.5 sm:gap-3 animate-in fade-in slide-in-from-bottom-4 duration-500"
-              style={{ animationDelay: "240ms" }}
+              style={{ animationDelay: "300ms" }}
             >
               {/* Filled CTA */}
               <Link

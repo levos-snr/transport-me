@@ -1,11 +1,4 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/manifest.ts
-// ACTION:    CREATE NEW — this file does not exist yet
-// RESULT:    Generates /manifest.json → enables PWA "Add to Home Screen"
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 import type { MetadataRoute } from "next";
-
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name:             "Kitui Travellers",
@@ -19,9 +12,19 @@ export default function manifest(): MetadataRoute.Manifest {
     lang:             "en-KE",
     categories:       ["travel", "transportation"],
     icons: [
-      { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icon-192.svg", sizes: "any",     type: "image/svg+xml", purpose: "any" },
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png",     purpose: "any" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png",     purpose: "any" },
       { src: "/icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+    screenshots: [
+      {
+        src:         "/og-image.svg",
+        sizes:       "1200x630",
+        type:        "image/svg+xml",
+        form_factor: "wide",
+        label:       "Kitui Travellers — Book Bus & Matatu Tickets",
+      },
     ],
   };
 }

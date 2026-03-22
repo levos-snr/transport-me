@@ -1,22 +1,18 @@
 import type { NextConfig } from "next";
 
-// ROOT CAUSE OF INFINITE LOADING:
-// The previous config had this on /sw.js:
-//   Content-Security-Policy: "default-src 'self'; script-src 'self'"
-// This blocked eval(), which Turbopack/Webpack use for HMR + source maps.
-// That stalled the better-auth session init → infinite "Loading your dashboard…" spinner.
-
 const nextConfig: NextConfig = {
   // ── TypeScript ────────────────────────────────────────────────────────────
   typescript: {
     ignoreBuildErrors: false,
   },
-
   compress: true,
-
   // ── Image Optimization ────────────────────────────────────────────────────
   images: {
     remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "images.unsplash.com",
+      },
       {
         protocol: "https",
         hostname: "h8DxKfmAPhn8O0p3.public.blob.vercel-storage.com",
@@ -27,7 +23,6 @@ const nextConfig: NextConfig = {
     formats:         ["image/avif", "image/webp"],
     minimumCacheTTL: 60 * 60 * 24 * 30,
   },
-
   // ── Bundle optimization ───────────────────────────────────────────────────
   experimental: {
     optimizePackageImports: [
@@ -36,7 +31,6 @@ const nextConfig: NextConfig = {
       "sonner",
     ],
   },
-
   // ── Security + Streaming Headers ─────────────────────────────────────────
   async headers() {
     return [

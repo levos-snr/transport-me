@@ -1,14 +1,19 @@
 "use client";
 /**
  * app/(public)/routes/RoutesClient.tsx
+ *
+ * CHANGE: reads `from` and `to` URL search params on mount so that
+ * navigating to /routes?from=Kitui&to=Nairobi pre-filters the results.
+ * This is what makes the hero search bar actually work end-to-end.
  */
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Bus, Clock, MapPin, Star, ArrowRight, Search,
-  Loader2, ChevronDown, ChevronUp, Calendar, Users,
+  Loader2, ChevronDown, ChevronUp, Calendar, Users, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Id } from "@/convex/_generated/dataModel";
@@ -44,8 +49,7 @@ interface Review {
   driverResponse?: string | null;
 }
 
-// ─────────────────────────────────────────────────────────────
-
+// ── Helpers ───────────────────────────────────────────────────
 function fmt(n: number) { return `KES ${n.toLocaleString("en-KE")}`; }
 function fmtDuration(mins: number) {
   const h = Math.floor(mins / 60);
@@ -53,8 +57,7 @@ function fmtDuration(mins: number) {
   return h > 0 ? `${h}h ${m > 0 ? `${m}m` : ""}`.trim() : `${m}m`;
 }
 
-// ── Single route card ─────────────────────────────────────────
-
+// ── Route card ────────────────────────────────────────────────
 function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: boolean }) {
   const [showReviews, setShowReviews] = React.useState(false);
 
@@ -64,19 +67,18 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
   const scheduleList: Schedule[] = (schedules ?? []) as unknown as Schedule[];
   const reviewList:   Review[]   = (reviews   ?? []) as unknown as Review[];
 
-  const availableSchedules: Schedule[] = scheduleList.filter(
+  const available: Schedule[] = scheduleList.filter(
     (s: Schedule) => ["scheduled", "boarding"].includes(s.status),
   );
 
   const avgRating = reviewList.length > 0
-    ? Math.round(
-        (reviewList.reduce((sum: number, r: Review) => sum + r.rating, 0) / reviewList.length) * 10,
-      ) / 10
+    ? Math.round((reviewList.reduce((sum, r) => sum + r.rating, 0) / reviewList.length) * 10) / 10
     : null;
 
   const bookingHref = (scheduleId?: string) => {
     if (!isAuthenticated) {
-      return `/auth/login?redirect=/user/booking/${route._id}${scheduleId ? `?schedule=${scheduleId}` : ""}`;
+      const dest = `/user/booking/${route._id}${scheduleId ? `?schedule=${scheduleId}` : ""}`;
+      return `/auth/login?from=${encodeURIComponent(dest)}`;
     }
     return scheduleId
       ? `/user/booking/${route._id}?schedule=${scheduleId}`
@@ -103,12 +105,12 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
               {schedules !== undefined && (
                 <span className={cn(
                   "text-xs px-2 py-0.5 rounded-lg font-medium",
-                  availableSchedules.length > 0
+                  available.length > 0
                     ? "bg-emerald-400/10 text-emerald-400"
                     : "bg-muted text-muted-foreground",
                 )}>
-                  {availableSchedules.length > 0
-                    ? `${availableSchedules.length} departure${availableSchedules.length !== 1 ? "s" : ""} available`
+                  {available.length > 0
+                    ? `${available.length} departure${available.length !== 1 ? "s" : ""} available`
                     : "No departures today"}
                 </span>
               )}
@@ -125,15 +127,9 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
             </div>
 
             <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
-              <span className="flex items-center gap-1">
-                <Clock className="size-3" />{fmtDuration(route.durationMinutes)}
-              </span>
-              <span className="flex items-center gap-1">
-                <MapPin className="size-3" />{route.distanceKm} km
-              </span>
-              {route.stops.length > 0 && (
-                <span>{route.stops.length} stop{route.stops.length !== 1 ? "s" : ""}</span>
-              )}
+              <span className="flex items-center gap-1"><Clock className="size-3" />{fmtDuration(route.durationMinutes)}</span>
+              <span className="flex items-center gap-1"><MapPin className="size-3" />{route.distanceKm} km</span>
+              {route.stops.length > 0 && <span>{route.stops.length} stop{route.stops.length !== 1 ? "s" : ""}</span>}
               {route.amenities.length > 0 && (
                 <span>
                   {route.amenities.slice(0, 2).join(", ")}
@@ -153,7 +149,7 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
 
         {route.stops.length > 0 && (
           <div className="mt-3 flex items-center gap-1 flex-wrap">
-            {route.stops.map((stop: string, i: number) => (
+            {route.stops.map((stop, i) => (
               <React.Fragment key={stop}>
                 {i > 0 && <span className="text-muted-foreground/30 text-xs">→</span>}
                 <span className="text-xs bg-muted/50 px-2 py-0.5 rounded-lg text-muted-foreground">{stop}</span>
@@ -163,18 +159,16 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
         )}
       </div>
 
-      {/* Schedules section */}
+      {/* Departures */}
       <div className="border-t border-border">
         <div className="px-5 py-3 flex items-center justify-between">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
             <Calendar className="size-3.5" /> Departures
           </p>
-          {schedules === undefined && (
-            <Loader2 className="size-3.5 text-muted-foreground animate-spin" />
-          )}
+          {schedules === undefined && <Loader2 className="size-3.5 text-muted-foreground animate-spin" />}
         </div>
 
-        {schedules !== undefined && availableSchedules.length === 0 ? (
+        {schedules !== undefined && available.length === 0 ? (
           <div className="px-5 pb-4 flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-muted flex items-center justify-center shrink-0">
               <Calendar className="size-4 text-muted-foreground opacity-40" />
@@ -183,16 +177,10 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
               <p className="text-sm text-muted-foreground">No departures available right now</p>
               <p className="text-xs text-muted-foreground/60 mt-0.5">Check back later or browse other routes</p>
             </div>
-            <Link
-              href={isAuthenticated ? `/user/routes/${route._id}` : `/routes/${route._id}`}
-              className="text-xs text-primary hover:underline shrink-0"
-            >
-              View route →
-            </Link>
           </div>
         ) : (
           <div className="divide-y divide-border/40">
-            {availableSchedules.map((s: Schedule) => (
+            {available.map((s: Schedule) => (
               <div key={s._id} className="flex items-center gap-3 px-5 py-3.5 hover:bg-muted/20 transition-colors">
                 <div className={cn(
                   "w-2 h-2 rounded-full shrink-0",
@@ -207,10 +195,8 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
                   <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                     <span className={cn(
                       "text-xs font-medium",
-                      s.availableSeats > 5
-                        ? "text-emerald-400"
-                        : s.availableSeats > 0
-                        ? "text-amber-400"
+                      s.availableSeats > 5 ? "text-emerald-400"
+                        : s.availableSeats > 0 ? "text-amber-400"
                         : "text-destructive",
                     )}>
                       <Users className="size-3 inline mr-0.5" />
@@ -219,9 +205,7 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
                     {s.status === "boarding" && (
                       <span className="text-xs text-amber-400 font-medium">Boarding now</span>
                     )}
-                    {s.date && (
-                      <span className="text-xs text-muted-foreground">{s.date}</span>
-                    )}
+                    {s.date && <span className="text-xs text-muted-foreground">{s.date}</span>}
                     {s.price && s.price !== route.basePrice && (
                       <span className="text-xs font-bold text-primary">{fmt(s.price)}</span>
                     )}
@@ -243,7 +227,7 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
           </div>
         )}
 
-        {availableSchedules.length > 0 && (
+        {available.length > 0 && (
           <div className="px-5 pb-4 pt-1">
             <Link
               href={bookingHref()}
@@ -255,11 +239,11 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
         )}
       </div>
 
-      {/* Reviews toggle */}
+      {/* Reviews */}
       {reviewList.length > 0 && (
         <div className="border-t border-border">
           <button
-            onClick={() => setShowReviews((v) => !v)}
+            onClick={() => setShowReviews(v => !v)}
             className="w-full flex items-center justify-between px-5 py-3 text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             <span className="flex items-center gap-1.5">
@@ -268,22 +252,16 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
             </span>
             {showReviews ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
           </button>
-
           {showReviews && (
             <div className="px-5 pb-4 space-y-3 border-t border-border/50 pt-3">
-              {reviewList.map((r: Review) => (
+              {reviewList.map((r) => (
                 <div key={r._id} className="space-y-1">
                   <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <Star key={n} className={cn(
-                        "size-3",
-                        n <= r.rating ? "text-amber-400 fill-amber-400" : "text-muted-foreground/30",
-                      )} />
+                    {[1,2,3,4,5].map(n => (
+                      <Star key={n} className={cn("size-3", n <= r.rating ? "text-amber-400 fill-amber-400" : "text-muted-foreground/30")} />
                     ))}
                   </div>
-                  {r.comment && (
-                    <p className="text-xs text-muted-foreground leading-relaxed">&quot;{r.comment}&quot;</p>
-                  )}
+                  {r.comment && <p className="text-xs text-muted-foreground leading-relaxed">&quot;{r.comment}&quot;</p>}
                   {r.driverResponse && (
                     <p className="text-xs text-primary pl-2 border-l border-primary/30">
                       <span className="font-semibold">KT: </span>{r.driverResponse}
@@ -300,39 +278,69 @@ function RouteCard({ route, isAuthenticated }: { route: Route; isAuthenticated: 
 }
 
 // ── Page ──────────────────────────────────────────────────────
-
 export default function RoutesClient() {
   const { isAuthenticated } = useConvexAuth();
-  const [search,      setSearch]      = React.useState("");
+  const searchParams = useSearchParams();
+
+  // ── Read URL params on mount — this is the key fix ───────────
+  // When the hero search bar navigates to /routes?from=Kitui&to=Nairobi,
+  // these values pre-populate the filter inputs immediately.
+  const [search,      setSearch]      = React.useState(() => {
+    const from = searchParams.get("from") ?? "";
+    const to   = searchParams.get("to")   ?? "";
+    // Combine from + to into a single search string so the existing
+    // origin/destination filter picks them both up
+    return [from, to].filter(Boolean).join(" ");
+  });
   const [vehicleType, setVehicleType] = React.useState("all");
   const [maxPrice,    setMaxPrice]    = React.useState("");
+
+  // Keep a human-readable label when arriving from the search bar
+  const fromParam = searchParams.get("from") ?? "";
+  const toParam   = searchParams.get("to")   ?? "";
+  const hasFilter = !!(fromParam || toParam);
 
   const routes = useQuery(api.routes.getActiveRoutes, {
     vehicleType: vehicleType !== "all" ? vehicleType : undefined,
     maxPrice:    maxPrice ? Number(maxPrice) : undefined,
   });
 
-  // Typed list — eliminates implicit any on filter callback
   const routeList: Route[] = (routes ?? []) as unknown as Route[];
 
   const filtered: Route[] = routeList.filter((r: Route) => {
-    const s = search.toLowerCase();
-    return (
-      !search ||
-      r.origin.toLowerCase().includes(s) ||
-      r.destination.toLowerCase().includes(s) ||
-      r.name.toLowerCase().includes(s)
+    if (!search.trim()) return true;
+    const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
+    return terms.every(term =>
+      r.origin.toLowerCase().includes(term) ||
+      r.destination.toLowerCase().includes(term) ||
+      r.name.toLowerCase().includes(term),
     );
   });
 
+  const clearFilter = () => {
+    setSearch("");
+    // Also clear URL params without reloading
+    const url = new URL(window.location.href);
+    url.searchParams.delete("from");
+    url.searchParams.delete("to");
+    window.history.replaceState({}, "", url.toString());
+  };
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+
       {/* Header */}
       <div className="text-center space-y-2">
         <h1 className="text-3xl font-black text-foreground" style={{ fontFamily: "var(--font-syne)" }}>
-          Our Routes
+          {hasFilter && fromParam && toParam
+            ? `${fromParam} → ${toParam}`
+            : hasFilter && fromParam
+            ? `From ${fromParam}`
+            : hasFilter && toParam
+            ? `To ${toParam}`
+            : "Our Routes"}
         </h1>
-        <p className="text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Book your seat online — fast, simple, M-Pesa payment
         </p>
       </div>
@@ -343,29 +351,56 @@ export default function RoutesClient() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Kitui, Nairobi, Mombasa…"
-            className="w-full h-11 pl-9 pr-4 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search by city or route name…"
+            className="w-full h-11 pl-9 pr-9 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
+          {search && (
+            <button onClick={clearFilter}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors">
+              <X className="size-3.5" />
+            </button>
+          )}
         </div>
         <select
           value={vehicleType}
-          onChange={(e) => setVehicleType(e.target.value)}
+          onChange={e => setVehicleType(e.target.value)}
           className="h-11 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
         >
           <option value="all">All types</option>
-          {["bus", "minibus", "matatu", "coach"].map((t) => (
+          {["bus","minibus","matatu","coach"].map(t => (
             <option key={t} value={t} className="capitalize">{t}</option>
           ))}
         </select>
         <input
           type="number"
           value={maxPrice}
-          onChange={(e) => setMaxPrice(e.target.value)}
+          onChange={e => setMaxPrice(e.target.value)}
           placeholder="Max price (KES)"
           className="h-11 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 w-40"
         />
       </div>
+
+      {/* Active filter pill */}
+      {hasFilter && (
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">Filtered:</span>
+          {fromParam && (
+            <span className="inline-flex items-center gap-1 text-xs bg-primary/10 text-primary border border-primary/20 px-2.5 py-1 rounded-full font-medium">
+              From: {fromParam}
+            </span>
+          )}
+          {toParam && (
+            <span className="inline-flex items-center gap-1 text-xs bg-blue-400/10 text-blue-400 border border-blue-400/20 px-2.5 py-1 rounded-full font-medium">
+              To: {toParam}
+            </span>
+          )}
+          <button onClick={clearFilter}
+            className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors ml-1">
+            <X className="size-3" /> Clear
+          </button>
+        </div>
+      )}
 
       {/* Results */}
       {routes === undefined ? (
@@ -378,6 +413,12 @@ export default function RoutesClient() {
           <p className="text-muted-foreground">
             {search ? `No routes found for "${search}"` : "No routes available"}
           </p>
+          {search && (
+            <button onClick={clearFilter}
+              className="mt-3 text-sm text-primary hover:underline">
+              Clear filter
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
