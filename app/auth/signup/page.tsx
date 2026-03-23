@@ -7,12 +7,35 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signupSchema, type SignupFormValues } from "@/lib/validations";
 import { authClient } from "@/lib/auth-client";
-import { Eye, EyeOff, Loader2, Check, X, User, Mail, Lock, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, Loader2, Check, X, User, Mail, Lock, ShieldCheck, UserX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-// ── Password strength helpers ─────────────────────────────────
+// ── Google icon ───────────────────────────────────────────────────────────
+function GoogleIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 256 262">
+      <path
+        fill="#4285F4"
+        d="M255.878 133.451c0-10.734-.871-18.567-2.756-26.69H130.55v48.448h71.947c-1.45 12.04-9.283 30.172-26.69 42.356l-.244 1.622 38.755 30.023 2.685.268c24.659-22.774 38.875-56.282 38.875-96.027"
+      />
+      <path
+        fill="#34A853"
+        d="M130.55 261.1c35.248 0 64.839-11.605 86.453-31.622l-41.196-31.913c-11.024 7.688-25.82 13.055-45.257 13.055c-34.523 0-63.824-22.773-74.269-54.25l-1.531.13-40.298 31.187-.527 1.465C35.393 231.798 79.49 261.1 130.55 261.1"
+      />
+      <path
+        fill="#FBBC05"
+        d="M56.281 156.37c-2.756-8.123-4.351-16.827-4.351-25.82c0-8.994 1.595-17.697 4.206-25.82l-.073-1.73L15.26 71.312l-1.335.635C5.077 89.644 0 109.517 0 130.55s5.077 40.905 13.925 58.602z"
+      />
+      <path
+        fill="#EB4335"
+        d="M130.55 50.479c24.514 0 41.05 10.589 50.479 19.438l36.844-35.974C195.245 12.91 165.798 0 130.55 0C79.49 0 35.393 29.301 13.925 71.947l42.211 32.783c10.59-31.477 39.891-54.251 74.414-54.251"
+      />
+    </svg>
+  );
+}
 
+// ── Password strength helpers ─────────────────────────────────────────────
 const PASSWORD_RULES = [
   { id: "len", label: "At least 8 characters", test: (p: string) => p.length >= 8 },
   { id: "upper", label: "One uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
@@ -82,14 +105,15 @@ function PasswordStrengthBar({ password }: { password: string }) {
   );
 }
 
-// ── Page ──────────────────────────────────────────────────────
-
+// ── Page ──────────────────────────────────────────────────────────────────
 function SignupContent() {
   const router = useRouter();
 
   const [showPassword, setShowPassword] = React.useState(false);
   const [showConfirm, setShowConfirm] = React.useState(false);
   const [isRedirecting, setIsRedirecting] = React.useState(false);
+  const [googleLoading, setGoogleLoading] = React.useState(false);
+  const [guestLoading, setGuestLoading] = React.useState(false);
 
   const {
     register,
@@ -99,7 +123,13 @@ function SignupContent() {
     formState: { errors, isSubmitting, dirtyFields },
   } = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { name: "", email: "", password: "", confirmPassword: "", agreeToTerms: false },
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
+      agreeToTerms: false,
+    },
     mode: "onTouched",
   });
 
@@ -108,6 +138,7 @@ function SignupContent() {
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
+  // ── Email / Password sign-up ─────────────────────────────────────────
   const onSubmit = async (data: SignupFormValues) => {
     try {
       const result = await authClient.signUp.email({
@@ -149,7 +180,48 @@ function SignupContent() {
     }
   };
 
+  // ── Google sign-up ───────────────────────────────────────────────────
+  // Same flow as login — Google handles both new and existing accounts.
+  // New users land on /dashboard → hub detects no profile → /auth/onboarding.
+  const handleGoogleSignUp = async () => {
+    setGoogleLoading(true);
+    try {
+      const callbackURL = `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard`;
+      await authClient.signIn.social({ provider: "google", callbackURL });
+      // full-page redirect — code below won't run unless call fails immediately
+    } catch {
+      toast.error("Google sign-up failed", {
+        description: "Please try again or use email/password.",
+      });
+      setGoogleLoading(false);
+    }
+  };
+
+  // ── Guest / Anonymous sign-up ────────────────────────────────────────
+  const handleGuestSignUp = async () => {
+    setGuestLoading(true);
+    try {
+      const result = await authClient.signIn.anonymous();
+      if (result?.error) {
+        toast.error("Could not sign in as guest", {
+          description: result.error.message ?? "Please try again.",
+        });
+        setGuestLoading(false);
+        return;
+      }
+      toast.success("Signed in as guest", {
+        description: "You can create a full account anytime from settings.",
+      });
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      toast.error("Guest sign-in failed", { description: "Please try again." });
+      setGuestLoading(false);
+    }
+  };
+
   const isPending = isSubmitting || isRedirecting;
+  const anyLoading = isPending || googleLoading || guestLoading;
 
   const FieldIcon = ({
     icon: Icon,
@@ -205,7 +277,50 @@ function SignupContent() {
         <span className="text-xs text-muted-foreground font-mono">Account details</span>
       </div>
 
-      {/* Form */}
+      {/* ── Google sign-up ────────────────────────────────────────────────── */}
+      <button
+        type="button"
+        onClick={handleGoogleSignUp}
+        disabled={anyLoading}
+        className={cn(
+          "w-full h-12 rounded-xl border-2 border-border bg-card",
+          "flex items-center justify-center gap-3",
+          "text-sm font-semibold text-foreground",
+          "hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
+          "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200"
+        )}
+      >
+        {googleLoading ? <Loader2 className="size-4 animate-spin" /> : <GoogleIcon />}
+        {googleLoading ? "Redirecting to Google…" : "Sign up with Google"}
+      </button>
+
+      {/* ── Guest ────────────────────────────────────────────────────────── */}
+      <button
+        type="button"
+        onClick={handleGuestSignUp}
+        disabled={anyLoading}
+        className={cn(
+          "w-full h-12 rounded-xl border-2 border-dashed border-border bg-transparent",
+          "flex items-center justify-center gap-3",
+          "text-sm font-medium text-muted-foreground",
+          "hover:border-primary/40 hover:text-foreground hover:bg-muted/30",
+          "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200"
+        )}
+      >
+        {guestLoading ? <Loader2 className="size-4 animate-spin" /> : <UserX className="size-4" />}
+        {guestLoading ? "Signing in as guest…" : "Continue as Guest"}
+      </button>
+
+      {/* Divider */}
+      <div className="relative flex items-center gap-4">
+        <div className="flex-1 h-px bg-border" />
+        <span className="text-xs text-muted-foreground font-mono shrink-0">
+          OR SIGN UP WITH EMAIL
+        </span>
+        <div className="flex-1 h-px bg-border" />
+      </div>
+
+      {/* ── Email / Password form ──────────────────────────────────────── */}
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         {/* Full name */}
         <div className="space-y-1.5">
@@ -223,7 +338,7 @@ function SignupContent() {
               autoComplete="name"
               autoFocus
               placeholder="Jane Doe"
-              disabled={isPending}
+              disabled={anyLoading}
               {...register("name")}
               className={cn(
                 "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm text-foreground",
@@ -257,7 +372,7 @@ function SignupContent() {
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
-              disabled={isPending}
+              disabled={anyLoading}
               {...register("email")}
               className={cn(
                 "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm text-foreground font-mono",
@@ -298,7 +413,7 @@ function SignupContent() {
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               placeholder="Create a strong password"
-              disabled={isPending}
+              disabled={anyLoading}
               {...register("password")}
               className={cn(
                 "w-full h-12 pl-10 pr-12 rounded-xl border bg-card text-sm text-foreground",
@@ -311,7 +426,7 @@ function SignupContent() {
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              disabled={isPending}
+              disabled={anyLoading}
               className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
@@ -346,7 +461,7 @@ function SignupContent() {
               type={showConfirm ? "text" : "password"}
               autoComplete="new-password"
               placeholder="Repeat your password"
-              disabled={isPending}
+              disabled={anyLoading}
               {...register("confirmPassword")}
               className={cn(
                 "w-full h-12 pl-10 pr-12 rounded-xl border bg-card text-sm text-foreground",
@@ -363,7 +478,7 @@ function SignupContent() {
             <button
               type="button"
               onClick={() => setShowConfirm((v) => !v)}
-              disabled={isPending}
+              disabled={anyLoading}
               className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
               aria-label={showConfirm ? "Hide" : "Show"}
             >
@@ -389,7 +504,7 @@ function SignupContent() {
             <div className="relative mt-0.5 shrink-0">
               <input
                 type="checkbox"
-                disabled={isPending}
+                disabled={anyLoading}
                 {...register("agreeToTerms")}
                 className="sr-only peer"
               />
@@ -445,7 +560,7 @@ function SignupContent() {
         {/* Submit */}
         <button
           type="submit"
-          disabled={isPending}
+          disabled={anyLoading}
           className={cn(
             "relative w-full h-12 rounded-xl font-bold text-sm mt-2 overflow-hidden",
             "bg-primary text-primary-foreground",

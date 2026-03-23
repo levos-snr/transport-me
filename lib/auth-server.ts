@@ -1,3 +1,6 @@
+/**
+ * lib/auth-server.ts
+ */
 import { convexBetterAuthNextJs } from "@convex-dev/better-auth/nextjs";
 
 export const {

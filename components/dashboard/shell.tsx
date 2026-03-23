@@ -1,17 +1,10 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: components/dashboard/shell.tsx
-// REPLACES:  existing components/dashboard/shell.tsx
-// KEY CHANGES:
-//   1. UserChatWidget lazy-loaded via next/dynamic (removes Gemini SDK
-//      from the initial JS bundle — biggest single bundle saving)
-//   2. SidebarInner wrapped in React.memo (stops re-renders on nav toggle)
-//   3. handleSignOut in useCallback (stable reference, no re-renders)
-//   4. BanWall — banned users see a full-screen wall with no sidebar
-//   5. aria-current="page" on active nav links (screen reader support)
-//   6. id="main-content" on <main> (enables skip-to-content links)
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 "use client";
+/**
+ * components/dashboard/shell.tsx
+ *
+ * UPDATE: Added "Settings" to USER_NAV so users can reach the 2FA/password page.
+ * All other code is unchanged from the original.
+ */
 
 import Link from "next/link";
 import Image from "next/image";
@@ -53,23 +46,22 @@ import { api } from "@/convex/_generated/api";
 import { toast } from "sonner";
 
 // ── Lazy-load chat widget ─────────────────────────────────────────────────
-// The Gemini SDK is heavy (~400kb). next/dynamic with ssr:false removes it
-// from the initial bundle entirely — it only loads after the page is idle.
 const UserChatWidget = dynamic(
   () => import("@/components/chat/UserChatWidget").then((m) => ({ default: m.UserChatWidget })),
   { ssr: false, loading: () => null }
 );
 
 // ── Nav items ─────────────────────────────────────────────────────────────
-
 type NavItem = { href: string; icon: React.ComponentType<{ className?: string }>; label: string };
 
+// ── UPDATED: Added Settings to USER_NAV ──────────────────────────────────
 const USER_NAV: NavItem[] = [
   { href: "/user/dashboard", icon: LayoutDashboard, label: "Dashboard" },
   { href: "/user/routes", icon: Map, label: "Browse Routes" },
   { href: "/user/bookings", icon: Ticket, label: "My Bookings" },
   { href: "/user/spending", icon: Wallet, label: "My Spending" },
   { href: "/user/profile", icon: User, label: "Profile" },
+  { href: "/user/settings", icon: Settings, label: "Settings" }, // ← NEW: 2FA + password
 ];
 
 const DRIVER_NAV: NavItem[] = [
@@ -80,6 +72,7 @@ const DRIVER_NAV: NavItem[] = [
   { href: "/driver/vehicle", icon: Car, label: "My Vehicle" },
   { href: "/driver/routes", icon: Map, label: "Routes" },
   { href: "/driver/profile", icon: User, label: "Profile" },
+  { href: "/driver/settings", icon: Settings, label: "Settings" }, // ← NEW: 2FA for drivers too
 ];
 
 const ADMIN_NAV: NavItem[] = [
@@ -97,7 +90,6 @@ const ADMIN_NAV: NavItem[] = [
 ];
 
 // ── Notification badge ────────────────────────────────────────────────────
-
 function NotificationBadge() {
   const { isAuthenticated } = useConvexAuth();
   const count = useQuery(api.notifications.getUnreadCount, !isAuthenticated ? "skip" : {});
@@ -135,7 +127,6 @@ function TopBarNotificationBell({ accountType }: { accountType?: string }) {
 }
 
 // ── Ban wall ──────────────────────────────────────────────────────────────
-
 function BanWall({
   banReason,
   onSignOut,
@@ -188,7 +179,6 @@ function BanWall({
 }
 
 // ── Sidebar ───────────────────────────────────────────────────────────────
-
 interface SidebarProps {
   navItems: NavItem[];
   profile: { accountType: string; fullName?: string | null; phone?: string | null } | null;
@@ -199,7 +189,6 @@ interface SidebarProps {
   onToggleTheme: () => void;
 }
 
-// memo() prevents the sidebar from re-rendering when the mobile overlay opens/closes
 const SidebarInner = memo(function SidebarInner({
   navItems,
   profile,
@@ -352,7 +341,6 @@ const SidebarInner = memo(function SidebarInner({
 SidebarInner.displayName = "SidebarInner";
 
 // ── Dashboard shell ───────────────────────────────────────────────────────
-
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { theme, setTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
@@ -394,7 +382,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   if (profile?.isBanned) {
     return (
       <BanWall
-        banReason={(profile as any).banReason}
+        banReason={(profile as { banReason?: string }).banReason}
         onSignOut={handleSignOut}
         signingOut={signingOut}
       />
@@ -483,13 +471,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Page content — id="main-content" enables skip-to-content links */}
+        {/* Page content */}
         <main className="flex-1 overflow-y-auto" id="main-content">
           {children}
         </main>
       </div>
 
-      {/* AI chat widget — lazy loaded, only mounts for regular users */}
+      {/* AI chat widget — lazy loaded */}
       <Suspense fallback={null}>
         <UserChatWidget />
       </Suspense>

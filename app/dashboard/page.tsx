@@ -1,41 +1,87 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/dashboard/page.tsx
-// REPLACES:  existing app/dashboard/page.tsx
-// PURPOSE:   Routing hub — redirects to the role-specific dashboard
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 "use client";
+/**
+ * app/dashboard/page.tsx — routing hub
+ *
+ * FIXES:
+ *  1. Removed the router.replace("/auth/login") from this component.
+ *     proxy.ts + app/(dashboard)/layout.tsx handle unauthenticated users.
+ *     Redirecting here as well caused a race with the OTT exchange:
+ *       - User lands on /dashboard?ott=...
+ *       - isAuthenticated = false (OTT not yet verified)
+ *       - Old code: redirect to /auth/login immediately
+ *       - Correct: show spinner, let OTT verify client-side, then proceed
+ *
+ *  2. syncMyProfile fires in background — we never await/block on it.
+ *     New Google users have profile=null; we redirect to onboarding
+ *     immediately without waiting for syncMyProfile to create the row.
+ *     completeOnboarding handles the full upsert.
+ */
 
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { authClient } from "@/lib/auth-client";
 
 export default function DashboardHubPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+
+  // Only run getMyProfile once Convex has a valid token
   const profile = useQuery(api.users.getMyProfile, isAuthenticated ? {} : "skip");
+
+  // Sync Better Auth session data → Convex profile (name, email, avatar)
   const syncMyProfile = useMutation(api.users.syncMyProfile);
+  const { data: session } = authClient.useSession();
 
-  // Fire sync on mount — backfills missing Convex data, idempotent
+  // Fire in background — do NOT await. We redirect based on profile state,
+  // not on whether sync completed.
   React.useEffect(() => {
-    if (isAuthenticated) syncMyProfile({}).catch(() => {});
-  }, [isAuthenticated]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!isAuthenticated) return;
+    syncMyProfile({
+      fullName: session?.user?.name ?? undefined,
+      email: session?.user?.email ?? undefined,
+      avatar: session?.user?.image ?? undefined,
+    }).catch(() => {
+      // Silent — new users may not have a profile row yet
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, session?.user?.id]);
 
+  // ── Routing logic ──────────────────────────────────────────────────────
   React.useEffect(() => {
-    if (authLoading || profile === undefined) return;
+    // Still waiting for Convex auth / OTT exchange to complete — show spinner
+    if (authLoading) return;
 
-    if (!profile || !profile.isOnboarded) {
+    // Not yet authenticated — could be mid-OTT exchange, keep waiting.
+    // DO NOT redirect to login here. proxy.ts handles truly unauthenticated
+    // users; this component just needs to wait for the token.
+    if (!isAuthenticated) return;
+
+    // Profile query hasn't returned yet
+    if (profile === undefined) return;
+
+    // No profile row = brand-new social user → go to onboarding immediately.
+    // Don't wait for syncMyProfile — completeOnboarding will create the row.
+    if (profile === null) {
       router.replace("/auth/onboarding");
       return;
     }
 
+    // Profile exists but onboarding not finished
+    if (!profile.isOnboarded) {
+      router.replace("/auth/onboarding");
+      return;
+    }
+
+    // Banned users land on user dashboard where BanWall renders
     if (profile.isBanned) {
       router.replace("/user/dashboard");
       return;
     }
 
+    // Route to role-specific dashboard
     switch (profile.accountType) {
       case "admin":
         router.replace("/admin/dashboard");
@@ -47,7 +93,7 @@ export default function DashboardHubPage() {
         router.replace("/user/dashboard");
         break;
     }
-  }, [authLoading, profile, router]);
+  }, [authLoading, isAuthenticated, profile, router]);
 
   return (
     <div className="flex h-screen items-center justify-center bg-background">

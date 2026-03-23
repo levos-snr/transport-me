@@ -1,10 +1,10 @@
 /**
  * app/auth/login/login-content.tsx
  *
- * The actual interactive login form — marked "use client".
- * Split out from page.tsx so metadata can live in the server page.
+ * FIX: twoFactorRedirect is not in the TypeScript type for signIn.email()
+ * response but exists at runtime when the twoFactor plugin is active.
+ * Cast result.data through unknown to access it without TS error.
  */
-
 "use client";
 
 import React from "react";
@@ -14,9 +14,32 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginFormValues } from "@/lib/validations";
 import { authClient } from "@/lib/auth-client";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, UserX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+
+function GoogleIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 256 262">
+      <path
+        fill="#4285F4"
+        d="M255.878 133.451c0-10.734-.871-18.567-2.756-26.69H130.55v48.448h71.947c-1.45 12.04-9.283 30.172-26.69 42.356l-.244 1.622 38.755 30.023 2.685.268c24.659-22.774 38.875-56.282 38.875-96.027"
+      />
+      <path
+        fill="#34A853"
+        d="M130.55 261.1c35.248 0 64.839-11.605 86.453-31.622l-41.196-31.913c-11.024 7.688-25.82 13.055-45.257 13.055c-34.523 0-63.824-22.773-74.269-54.25l-1.531.13-40.298 31.187-.527 1.465C35.393 231.798 79.49 261.1 130.55 261.1"
+      />
+      <path
+        fill="#FBBC05"
+        d="M56.281 156.37c-2.756-8.123-4.351-16.827-4.351-25.82c0-8.994 1.595-17.697 4.206-25.82l-.073-1.73L15.26 71.312l-1.335.635C5.077 89.644 0 109.517 0 130.55s5.077 40.905 13.925 58.602z"
+      />
+      <path
+        fill="#EB4335"
+        d="M130.55 50.479c24.514 0 41.05 10.589 50.479 19.438l36.844-35.974C195.245 12.91 165.798 0 130.55 0C79.49 0 35.393 29.301 13.925 71.947l42.211 32.783c10.59-31.477 39.891-54.251 74.414-54.251"
+      />
+    </svg>
+  );
+}
 
 export function LoginContent() {
   const router = useRouter();
@@ -25,6 +48,8 @@ export function LoginContent() {
 
   const [showPassword, setShowPassword] = React.useState(false);
   const [isRedirecting, setIsRedirecting] = React.useState(false);
+  const [googleLoading, setGoogleLoading] = React.useState(false);
+  const [guestLoading, setGuestLoading] = React.useState(false);
 
   const {
     register,
@@ -36,6 +61,7 @@ export function LoginContent() {
     defaultValues: { email: "", password: "", rememberMe: false },
   });
 
+  // ── Email / Password sign-in ─────────────────────────────────────────
   const onSubmit = async (data: LoginFormValues) => {
     try {
       const result = await authClient.signIn.email({
@@ -51,7 +77,7 @@ export function LoginContent() {
           setError("email", { message: " " });
         } else if (msg.includes("banned")) {
           toast.error("Account suspended", {
-            description: "Contact support@transportme.co.ke for assistance.",
+            description: "Contact support@kuittravellers.co.ke for assistance.",
             duration: 8000,
           });
         } else if (msg.includes("rate") || result.error.status === 429) {
@@ -66,6 +92,19 @@ export function LoginContent() {
         return;
       }
 
+      // ── 2FA check ────────────────────────────────────────────────────
+      // twoFactorRedirect is injected at runtime by the twoFactor plugin
+      // but is not included in the TypeScript type definition.
+      // Cast through unknown to access it safely.
+      const resultData = result.data as
+        | (typeof result.data & { twoFactorRedirect?: boolean })
+        | null;
+
+      if (resultData?.twoFactorRedirect) {
+        router.push("/auth/verify-2fa");
+        return;
+      }
+
       toast.success("Welcome back!", { description: "Taking you to your dashboard…" });
       setIsRedirecting(true);
       router.push(from);
@@ -77,7 +116,45 @@ export function LoginContent() {
     }
   };
 
+  // ── Google sign-in ───────────────────────────────────────────────────
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    try {
+      const callbackURL = `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard`;
+      await authClient.signIn.social({ provider: "google", callbackURL });
+    } catch {
+      toast.error("Google sign-in failed", {
+        description: "Please try again or use email/password.",
+      });
+      setGoogleLoading(false);
+    }
+  };
+
+  // ── Anonymous / Guest sign-in ────────────────────────────────────────
+  const handleGuestSignIn = async () => {
+    setGuestLoading(true);
+    try {
+      const result = await authClient.signIn.anonymous();
+      if (result?.error) {
+        toast.error("Could not sign in as guest", {
+          description: result.error.message ?? "Please try again.",
+        });
+        setGuestLoading(false);
+        return;
+      }
+      toast.success("Signed in as guest", {
+        description: "You can create a full account anytime from settings.",
+      });
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      toast.error("Guest sign-in failed", { description: "Please try again." });
+      setGuestLoading(false);
+    }
+  };
+
   const isPending = isSubmitting || isRedirecting;
+  const anyLoading = isPending || googleLoading || guestLoading;
 
   return (
     <div className="w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -93,8 +170,51 @@ export function LoginContent() {
         </p>
       </div>
 
+      {/* ── Google ──────────────────────────────────────────────────────── */}
+      <button
+        type="button"
+        onClick={handleGoogleSignIn}
+        disabled={anyLoading}
+        className={cn(
+          "w-full h-12 rounded-xl border-2 border-border bg-card",
+          "flex items-center justify-center gap-3",
+          "text-sm font-semibold text-foreground",
+          "hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
+          "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200"
+        )}
+      >
+        {googleLoading ? <Loader2 className="size-4 animate-spin" /> : <GoogleIcon />}
+        {googleLoading ? "Redirecting to Google…" : "Continue with Google"}
+      </button>
+
+      {/* ── Guest ───────────────────────────────────────────────────────── */}
+      <button
+        type="button"
+        onClick={handleGuestSignIn}
+        disabled={anyLoading}
+        className={cn(
+          "w-full h-12 rounded-xl border-2 border-dashed border-border bg-transparent",
+          "flex items-center justify-center gap-3",
+          "text-sm font-medium text-muted-foreground",
+          "hover:border-primary/40 hover:text-foreground hover:bg-muted/30",
+          "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200"
+        )}
+      >
+        {guestLoading ? <Loader2 className="size-4 animate-spin" /> : <UserX className="size-4" />}
+        {guestLoading ? "Signing in as guest…" : "Continue as Guest"}
+      </button>
+
+      {/* Divider */}
+      <div className="relative flex items-center gap-4">
+        <div className="flex-1 h-px bg-border" />
+        <span className="text-xs text-muted-foreground font-mono shrink-0">
+          OR SIGN IN WITH EMAIL
+        </span>
+        <div className="flex-1 h-px bg-border" />
+      </div>
+
+      {/* ── Email / Password form ──────────────────────────────────────── */}
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-        {/* Email */}
         <div className="space-y-1.5">
           <label
             htmlFor="email"
@@ -108,7 +228,7 @@ export function LoginContent() {
             autoComplete="email"
             autoFocus
             placeholder="you@example.com"
-            disabled={isPending}
+            disabled={anyLoading}
             {...register("email")}
             className={cn(
               "w-full h-12 px-4 rounded-xl border bg-card text-sm text-foreground font-mono",
@@ -127,7 +247,6 @@ export function LoginContent() {
           )}
         </div>
 
-        {/* Password */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label
@@ -139,7 +258,7 @@ export function LoginContent() {
             <Link
               href="/auth/forgot-password"
               className="text-xs text-primary hover:text-primary/80 font-medium transition-colors"
-              tabIndex={isPending ? -1 : 0}
+              tabIndex={anyLoading ? -1 : 0}
             >
               Forgot password?
             </Link>
@@ -150,7 +269,7 @@ export function LoginContent() {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               placeholder="Your password"
-              disabled={isPending}
+              disabled={anyLoading}
               {...register("password")}
               className={cn(
                 "w-full h-12 px-4 pr-12 rounded-xl border bg-card text-sm text-foreground",
@@ -165,7 +284,7 @@ export function LoginContent() {
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              disabled={isPending}
+              disabled={anyLoading}
               className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors rounded disabled:pointer-events-none"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
@@ -184,7 +303,7 @@ export function LoginContent() {
           <div className="relative shrink-0">
             <input
               type="checkbox"
-              disabled={isPending}
+              disabled={anyLoading}
               {...register("rememberMe")}
               className="sr-only peer"
             />
@@ -214,14 +333,12 @@ export function LoginContent() {
           </span>
         </label>
 
-        {/* Submit */}
         <button
           type="submit"
-          disabled={isPending}
+          disabled={anyLoading}
           className={cn(
             "relative w-full h-12 rounded-xl font-bold text-sm overflow-hidden",
-            "bg-primary text-primary-foreground",
-            "hover:bg-primary/90 active:scale-[0.98]",
+            "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98]",
             "disabled:opacity-70 disabled:cursor-not-allowed disabled:scale-100",
             "transition-all duration-200 shadow-lg shadow-primary/25"
           )}
@@ -234,12 +351,13 @@ export function LoginContent() {
                 {isRedirecting ? "Redirecting…" : "Signing in…"}
               </>
             ) : (
-              "Sign In"
+              "Sign In with Email"
             )}
           </span>
         </button>
       </form>
 
+      {/* Sign up link */}
       <div className="relative flex items-center gap-4">
         <div className="flex-1 h-px bg-border" />
         <span className="text-xs text-muted-foreground font-mono">NEW HERE?</span>

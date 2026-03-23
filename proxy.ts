@@ -1,38 +1,38 @@
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // FILE PATH: proxy.ts  (project root, same level as app/ and next.config.ts)
 //
-// PURPOSE:
-//   Optimistic auth guard for the (dashboard) route group.
-//   Checks for a valid better-auth session cookie and redirects to /auth/login
-//   when it is missing — before any page renders.
+// KEY FIX: Allow requests with ?ott= through without a session cookie.
 //
-// IMPORTANT NOTES:
-//   1. This is an *optimistic* check (cookie presence + JWT shape), NOT a full
-//      DB session lookup. The client-side Convex `<Authenticated>` wrapper in
-//      app/(dashboard)/layout.tsx is your authoritative safety net.
-//   2. Never rely on proxy alone for authorization — always check inside your
-//      Server Functions / Convex mutations too.
-//   3. Proxy runs in Node.js runtime (Next.js 16 default).
+// The crossDomain plugin works like this:
+//   1. Google redirects browser to /dashboard?ott=<token>
+//   2. Client-side code on /dashboard calls POST /api/auth/cross-domain/
+//      one-time-token/verify to exchange the OTT for a session cookie
+//   3. Session cookie is now set → user is authenticated
+//
+// The problem: proxy.ts runs BEFORE the client can call verify.
+// It sees no session cookie and redirects to /auth/login.
+// The OTT verification then fires on the login page — too late.
+//
+// Fix: if the request has ?ott= in the query string, let it through.
+// The dashboard page itself handles the unauthenticated/loading state
+// while the OTT exchange completes client-side.
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-// ── Better-auth cookie names ──────────────────────────────────────────────
-// better-auth stores the session in one of these cookies depending on version
-// and configuration. We check both to be safe.
+// ── Better-auth session cookie names ─────────────────────────────────────
 const SESSION_COOKIE_NAMES = [
   "better-auth.session_token",
   "__Secure-better-auth.session_token", // HTTPS / production variant
 ];
 
-// ── Routes that should NOT be protected ───────────────────────────────────
-// Anything not matched by the config.matcher below is skipped entirely.
-// These are extra runtime guards for edge cases.
+// ── Routes that are always public ────────────────────────────────────────
 const PUBLIC_PREFIXES = [
-  "/auth",
-  "/api/auth", // better-auth API handler at app/api/auth/[...all]/route.ts
-  "/api", // keep all other API routes open (add sub-paths to protect as needed)
+  "/auth", // /auth/login, /auth/signup, /auth/onboarding, /auth/verify-2fa,
+  // /auth/forgot-password, /auth/reset-password
+  "/api/auth", // Better Auth proxy handler
+  "/api", // All other API routes
 ];
 
 function isPublic(pathname: string): boolean {
@@ -42,48 +42,49 @@ function isPublic(pathname: string): boolean {
 function hasSession(request: NextRequest): boolean {
   return SESSION_COOKIE_NAMES.some((name) => {
     const cookie = request.cookies.get(name);
-    // A valid session token is a non-empty string. We do NOT verify the JWT
-    // here — that would require the secret and is too slow for proxy.
     return !!cookie?.value && cookie.value.length > 10;
   });
 }
 
-// ── Proxy function ─────────────────────────────────────────────────────────
+// ── Proxy function ────────────────────────────────────────────────────────
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
 
-  // Skip public routes (auth pages, API, etc.)
+  // Always allow public routes through
   if (isPublic(pathname)) {
     return NextResponse.next();
   }
 
-  // At this point the matcher has already filtered to dashboard paths only.
-  // If no session cookie → redirect to login, preserving the original URL
-  // so the user lands back here after signing in.
+  // ── CRITICAL FIX: allow OTT (one-time-token) requests through ──────────
+  // When crossDomain plugin is used, Google redirects to e.g.:
+  //   /dashboard?ott=R4rmqdJOM7zv60F0a9V2QF9uZXMrPqcL
+  // The client-side code on that page then calls:
+  //   POST /api/auth/cross-domain/one-time-token/verify
+  // to exchange the OTT for a real session cookie.
+  //
+  // proxy.ts runs server-side BEFORE the client can do that exchange,
+  // so there is no session cookie yet. Without this check, proxy would
+  // redirect the user to /auth/login before the OTT is ever verified.
+  if (searchParams.has("ott")) {
+    return NextResponse.next();
+  }
+
+  // No session cookie → redirect to login, preserving the intended URL
   if (!hasSession(request)) {
     const loginUrl = new URL("/auth/login", request.url);
     loginUrl.searchParams.set("from", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  // Session cookie present — let the request through.
-  // The Convex JWT validation happens client-side in (dashboard)/layout.tsx.
+  // Session cookie present — let through.
+  // Authoritative Convex JWT validation happens client-side in
+  // app/(dashboard)/layout.tsx via <Authenticated> / <Unauthenticated>.
   return NextResponse.next();
 }
 
-// ── Matcher ────────────────────────────────────────────────────────────────
-// Only run proxy on routes that belong to the (dashboard) route group.
-// Excludes:
-//   - Next.js internals (_next/static, _next/image, _next/data)
-//   - Favicon, manifest, robots, sitemap
-//   - auth pages  (handled by isPublic() above as well)
-//   - API routes  (handled by isPublic() above as well)
-//
-// Covers all dashboard sub-routes:
-//   /dashboard         → app/dashboard/page.tsx (hub redirector)
-//   /user/dashboard    → app/(dashboard)/user/dashboard/...
-//   /driver/dashboard  → app/(dashboard)/driver/dashboard/...
-//   /admin/dashboard   → app/(dashboard)/admin/dashboard/...
+// ── Matcher ───────────────────────────────────────────────────────────────
+// Only run proxy on dashboard routes.
+// Static assets, Next.js internals, and API routes are excluded.
 export const config = {
   matcher: ["/dashboard/:path*", "/user/:path*", "/driver/:path*", "/admin/:path*"],
 };
