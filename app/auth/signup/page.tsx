@@ -1,5 +1,10 @@
 "use client";
-
+/**
+ * app/auth/signup/page.tsx
+ *
+ * ADDED: checkSignUpRateLimit called before registration attempt.
+ * Shows countdown banner when rate limited.
+ */
 import React, { Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,9 +12,70 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signupSchema, type SignupFormValues } from "@/lib/validations";
 import { authClient } from "@/lib/auth-client";
-import { Eye, EyeOff, Loader2, Check, X, User, Mail, Lock, ShieldCheck, UserX } from "lucide-react";
+import { useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import {
+  Eye,
+  EyeOff,
+  Loader2,
+  Check,
+  X,
+  User,
+  Mail,
+  Lock,
+  ShieldCheck,
+  UserX,
+  Clock,
+  ShieldAlert,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+
+// ── Countdown hook (same as login) ────────────────────────────────────────
+function useCountdown(initialMs: number | null) {
+  const [remaining, setRemaining] = React.useState<number>(initialMs ?? 0);
+  React.useEffect(() => {
+    if (!initialMs) {
+      setRemaining(0);
+      return;
+    }
+    setRemaining(initialMs);
+    const end = Date.now() + initialMs;
+    const interval = setInterval(() => {
+      const left = end - Date.now();
+      if (left <= 0) {
+        setRemaining(0);
+        clearInterval(interval);
+      } else setRemaining(left);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [initialMs]);
+  const active = remaining > 0;
+  const minutes = Math.floor(remaining / 60000);
+  const seconds = Math.floor((remaining % 60000) / 1000);
+  return { active, formatted: `${minutes}:${String(seconds).padStart(2, "0")}` };
+}
+
+function RateLimitBanner({ retryAfterMs, context }: { retryAfterMs: number; context: string }) {
+  const { active, formatted } = useCountdown(retryAfterMs);
+  if (!active) return null;
+  return (
+    <div className="flex items-start gap-3 p-4 rounded-2xl border border-amber-400/30 bg-amber-400/5 animate-in fade-in duration-300">
+      <ShieldAlert className="size-4 text-amber-400 shrink-0 mt-0.5" />
+      <div className="flex-1">
+        <p className="text-sm font-semibold text-amber-400">Too many attempts</p>
+        <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+          {context} blocked for security. Try again in{" "}
+          <span className="font-mono font-bold text-amber-400">{formatted}</span>.
+        </p>
+      </div>
+      <div className="flex items-center gap-1 shrink-0">
+        <Clock className="size-3 text-amber-400" />
+        <span className="text-xs font-mono font-bold text-amber-400">{formatted}</span>
+      </div>
+    </div>
+  );
+}
 
 // ── Google icon ───────────────────────────────────────────────────────────
 function GoogleIcon() {
@@ -35,20 +101,18 @@ function GoogleIcon() {
   );
 }
 
-// ── Password strength helpers ─────────────────────────────────────────────
+// ── Password strength ─────────────────────────────────────────────────────
 const PASSWORD_RULES = [
   { id: "len", label: "At least 8 characters", test: (p: string) => p.length >= 8 },
   { id: "upper", label: "One uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
   { id: "num", label: "One number", test: (p: string) => /[0-9]/.test(p) },
 ];
-
 const STRENGTH_LABELS = ["", "Weak", "Fair", "Strong"];
 const STRENGTH_COLORS = ["bg-border", "bg-destructive", "bg-amber-400", "bg-emerald-400"];
 
 function PasswordStrengthBar({ password }: { password: string }) {
   const passed = PASSWORD_RULES.filter((r) => r.test(password)).length;
   if (!password) return null;
-
   return (
     <div className="space-y-2 mt-2 animate-in fade-in slide-in-from-top-2 duration-300">
       <div className="flex gap-1.5">
@@ -115,6 +179,13 @@ function SignupContent() {
   const [googleLoading, setGoogleLoading] = React.useState(false);
   const [guestLoading, setGuestLoading] = React.useState(false);
 
+  // Rate limit state
+  const [signUpRetryAfter, setSignUpRetryAfter] = React.useState<number | null>(null);
+  const { active: signUpBlocked } = useCountdown(signUpRetryAfter);
+
+  const checkSignUp = useMutation(api.rateLimits.checkSignUpRateLimit);
+  const checkAnonymous = useMutation(api.rateLimits.checkAnonymousRateLimit);
+
   const {
     register,
     handleSubmit,
@@ -123,13 +194,7 @@ function SignupContent() {
     formState: { errors, isSubmitting, dirtyFields },
   } = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
-    defaultValues: {
-      name: "",
-      email: "",
-      password: "",
-      confirmPassword: "",
-      agreeToTerms: false,
-    },
+    defaultValues: { name: "", email: "", password: "", confirmPassword: "", agreeToTerms: false },
     mode: "onTouched",
   });
 
@@ -138,8 +203,22 @@ function SignupContent() {
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
-  // ── Email / Password sign-up ─────────────────────────────────────────
   const onSubmit = async (data: SignupFormValues) => {
+    // 1. Check rate limit
+    try {
+      const rl = await checkSignUp({ email: data.email });
+      if (!rl.ok && rl.retryAfter) {
+        setSignUpRetryAfter(rl.retryAfter);
+        toast.warning("Sign-up rate limit reached", {
+          description: "Too many accounts created. Please wait before trying again.",
+        });
+        return;
+      }
+    } catch {
+      /* fail open */
+    }
+
+    // 2. Attempt sign-up
     try {
       const result = await authClient.signUp.email({
         name: data.name.trim(),
@@ -150,7 +229,6 @@ function SignupContent() {
       if (result.error) {
         const msg = result.error.message ?? "";
         const code = result.error.code ?? "";
-
         if (msg.toLowerCase().includes("email") && msg.toLowerCase().includes("exist")) {
           setError("email", { message: "This email is already registered. Sign in instead?" });
           toast.error("Email already in use", {
@@ -158,13 +236,10 @@ function SignupContent() {
             action: { label: "Sign in", onClick: () => router.push("/auth/login") },
           });
         } else if (code === "RATE_LIMIT_EXCEEDED" || result.error.status === 429) {
-          toast.warning("Slow down!", {
-            description: "Too many signup attempts. Wait a moment and try again.",
-          });
+          setSignUpRetryAfter(60000);
+          toast.warning("Slow down!", { description: "Too many signup attempts. Wait a moment." });
         } else {
-          toast.error("Couldn't create account", {
-            description: msg || "Something went wrong. Please try again.",
-          });
+          toast.error("Couldn't create account", { description: msg || "Something went wrong." });
         }
         return;
       }
@@ -180,42 +255,42 @@ function SignupContent() {
     }
   };
 
-  // ── Google sign-up ───────────────────────────────────────────────────
-  // Same flow as login — Google handles both new and existing accounts.
-  // New users land on /dashboard → hub detects no profile → /auth/onboarding.
   const handleGoogleSignUp = async () => {
     setGoogleLoading(true);
     try {
       const callbackURL = `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard`;
       await authClient.signIn.social({ provider: "google", callbackURL });
-      // full-page redirect — code below won't run unless call fails immediately
     } catch {
-      toast.error("Google sign-up failed", {
-        description: "Please try again or use email/password.",
-      });
+      toast.error("Google sign-up failed", { description: "Please try again." });
       setGoogleLoading(false);
     }
   };
 
-  // ── Guest / Anonymous sign-up ────────────────────────────────────────
   const handleGuestSignUp = async () => {
+    try {
+      const rl = await checkAnonymous({});
+      if (!rl.ok && rl.retryAfter) {
+        setSignUpRetryAfter(rl.retryAfter);
+        toast.warning("Guest sign-in limit reached", { description: "Try again later." });
+        return;
+      }
+    } catch {
+      /* fail open */
+    }
+
     setGuestLoading(true);
     try {
       const result = await authClient.signIn.anonymous();
       if (result?.error) {
-        toast.error("Could not sign in as guest", {
-          description: result.error.message ?? "Please try again.",
-        });
+        toast.error("Could not sign in as guest", { description: result.error.message ?? "" });
         setGuestLoading(false);
         return;
       }
-      toast.success("Signed in as guest", {
-        description: "You can create a full account anytime from settings.",
-      });
+      toast.success("Signed in as guest");
       router.push("/dashboard");
       router.refresh();
     } catch {
-      toast.error("Guest sign-in failed", { description: "Please try again." });
+      toast.error("Guest sign-in failed");
       setGuestLoading(false);
     }
   };
@@ -248,7 +323,6 @@ function SignupContent() {
 
   return (
     <div className="w-full space-y-7 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* Header */}
       <div className="space-y-1">
         <div className="flex items-center gap-2 mb-3">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-mono">
@@ -267,7 +341,6 @@ function SignupContent() {
         </p>
       </div>
 
-      {/* Progress dots */}
       <div className="flex items-center gap-2">
         <div className="flex gap-1.5">
           <span className="w-6 h-1.5 rounded-full bg-primary" />
@@ -277,41 +350,37 @@ function SignupContent() {
         <span className="text-xs text-muted-foreground font-mono">Account details</span>
       </div>
 
-      {/* ── Google sign-up ────────────────────────────────────────────────── */}
+      {/* Rate limit banner */}
+      {signUpBlocked && signUpRetryAfter && (
+        <RateLimitBanner retryAfterMs={signUpRetryAfter} context="Account creation" />
+      )}
+
+      {/* Google */}
       <button
         type="button"
         onClick={handleGoogleSignUp}
         disabled={anyLoading}
         className={cn(
-          "w-full h-12 rounded-xl border-2 border-border bg-card",
-          "flex items-center justify-center gap-3",
-          "text-sm font-semibold text-foreground",
-          "hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
-          "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200"
+          "w-full h-12 rounded-xl border-2 border-border bg-card flex items-center justify-center gap-3 text-sm font-semibold text-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-primary disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200"
         )}
       >
         {googleLoading ? <Loader2 className="size-4 animate-spin" /> : <GoogleIcon />}
         {googleLoading ? "Redirecting to Google…" : "Sign up with Google"}
       </button>
 
-      {/* ── Guest ────────────────────────────────────────────────────────── */}
+      {/* Guest */}
       <button
         type="button"
         onClick={handleGuestSignUp}
         disabled={anyLoading}
         className={cn(
-          "w-full h-12 rounded-xl border-2 border-dashed border-border bg-transparent",
-          "flex items-center justify-center gap-3",
-          "text-sm font-medium text-muted-foreground",
-          "hover:border-primary/40 hover:text-foreground hover:bg-muted/30",
-          "disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200"
+          "w-full h-12 rounded-xl border-2 border-dashed border-border bg-transparent flex items-center justify-center gap-3 text-sm font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground hover:bg-muted/30 disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200"
         )}
       >
         {guestLoading ? <Loader2 className="size-4 animate-spin" /> : <UserX className="size-4" />}
         {guestLoading ? "Signing in as guest…" : "Continue as Guest"}
       </button>
 
-      {/* Divider */}
       <div className="relative flex items-center gap-4">
         <div className="flex-1 h-px bg-border" />
         <span className="text-xs text-muted-foreground font-mono shrink-0">
@@ -320,9 +389,8 @@ function SignupContent() {
         <div className="flex-1 h-px bg-border" />
       </div>
 
-      {/* ── Email / Password form ──────────────────────────────────────── */}
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-        {/* Full name */}
+        {/* Name */}
         <div className="space-y-1.5">
           <label
             htmlFor="name"
@@ -341,16 +409,13 @@ function SignupContent() {
               disabled={anyLoading}
               {...register("name")}
               className={cn(
-                "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm text-foreground",
-                "placeholder:text-muted-foreground/50",
-                "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
-                "disabled:opacity-60 transition-all duration-200",
+                "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all duration-200",
                 errors.name ? "border-destructive ring-1 ring-destructive/20" : "border-input"
               )}
             />
           </div>
           {errors.name && (
-            <p className="text-xs text-destructive font-medium flex items-center gap-1 animate-in fade-in slide-in-from-top-1 duration-200">
+            <p className="text-xs text-destructive font-medium flex items-center gap-1">
               <X className="size-3" />
               {errors.name.message}
             </p>
@@ -375,10 +440,7 @@ function SignupContent() {
               disabled={anyLoading}
               {...register("email")}
               className={cn(
-                "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm text-foreground font-mono",
-                "placeholder:text-muted-foreground/50 placeholder:font-sans",
-                "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
-                "disabled:opacity-60 transition-all duration-200",
+                "w-full h-12 pl-10 pr-4 rounded-xl border bg-card text-sm text-foreground font-mono placeholder:text-muted-foreground/50 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all duration-200",
                 errors.email ? "border-destructive ring-1 ring-destructive/20" : "border-input"
               )}
             />
@@ -387,7 +449,7 @@ function SignupContent() {
             )}
           </div>
           {errors.email && (
-            <p className="text-xs text-destructive font-medium flex items-center gap-1 animate-in fade-in slide-in-from-top-1 duration-200">
+            <p className="text-xs text-destructive font-medium flex items-center gap-1">
               <X className="size-3" />
               {errors.email.message}
             </p>
@@ -416,10 +478,7 @@ function SignupContent() {
               disabled={anyLoading}
               {...register("password")}
               className={cn(
-                "w-full h-12 pl-10 pr-12 rounded-xl border bg-card text-sm text-foreground",
-                "placeholder:text-muted-foreground/50",
-                "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
-                "disabled:opacity-60 transition-all duration-200",
+                "w-full h-12 pl-10 pr-12 rounded-xl border bg-card text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all duration-200",
                 errors.password ? "border-destructive ring-1 ring-destructive/20" : "border-input"
               )}
             />
@@ -428,14 +487,14 @@ function SignupContent() {
               onClick={() => setShowPassword((v) => !v)}
               disabled={anyLoading}
               className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? "Hide" : "Show"}
             >
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
           <PasswordStrengthBar password={password} />
           {errors.password && (
-            <p className="text-xs text-destructive font-medium flex items-center gap-1 animate-in fade-in slide-in-from-top-1 duration-200">
+            <p className="text-xs text-destructive font-medium flex items-center gap-1">
               <X className="size-3" />
               {errors.password.message}
             </p>
@@ -464,10 +523,7 @@ function SignupContent() {
               disabled={anyLoading}
               {...register("confirmPassword")}
               className={cn(
-                "w-full h-12 pl-10 pr-12 rounded-xl border bg-card text-sm text-foreground",
-                "placeholder:text-muted-foreground/50",
-                "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary",
-                "disabled:opacity-60 transition-all duration-200",
+                "w-full h-12 pl-10 pr-12 rounded-xl border bg-card text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-60 transition-all duration-200",
                 passwordsMismatch || errors.confirmPassword
                   ? "border-destructive ring-1 ring-destructive/20"
                   : passwordsMatch
@@ -480,18 +536,17 @@ function SignupContent() {
               onClick={() => setShowConfirm((v) => !v)}
               disabled={anyLoading}
               className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
-              aria-label={showConfirm ? "Hide" : "Show"}
             >
               {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
           {passwordsMatch && (
-            <p className="text-xs text-emerald-400 font-medium flex items-center gap-1 animate-in fade-in zoom-in duration-200">
+            <p className="text-xs text-emerald-400 font-medium flex items-center gap-1">
               <Check className="size-3" /> Passwords match
             </p>
           )}
           {(passwordsMismatch || errors.confirmPassword) && (
-            <p className="text-xs text-destructive font-medium flex items-center gap-1 animate-in fade-in slide-in-from-top-1 duration-200">
+            <p className="text-xs text-destructive font-medium flex items-center gap-1">
               <X className="size-3" />
               {errors.confirmPassword?.message ?? "Passwords do not match"}
             </p>
@@ -510,9 +565,7 @@ function SignupContent() {
               />
               <div
                 className={cn(
-                  "w-5 h-5 rounded-md border-2 border-input bg-card",
-                  "peer-checked:bg-primary peer-checked:border-primary",
-                  "group-hover:border-primary/50 transition-all duration-200",
+                  "w-5 h-5 rounded-md border-2 border-input bg-card peer-checked:bg-primary peer-checked:border-primary group-hover:border-primary/50 transition-all duration-200",
                   errors.agreeToTerms ? "border-destructive" : ""
                 )}
               />
@@ -550,23 +603,18 @@ function SignupContent() {
             </span>
           </label>
           {errors.agreeToTerms && (
-            <p className="text-xs text-destructive font-medium flex items-center gap-1 pl-8 animate-in fade-in slide-in-from-top-1 duration-200">
+            <p className="text-xs text-destructive font-medium flex items-center gap-1 pl-8">
               <X className="size-3" />
               {errors.agreeToTerms.message}
             </p>
           )}
         </div>
 
-        {/* Submit */}
         <button
           type="submit"
-          disabled={anyLoading}
+          disabled={anyLoading || signUpBlocked}
           className={cn(
-            "relative w-full h-12 rounded-xl font-bold text-sm mt-2 overflow-hidden",
-            "bg-primary text-primary-foreground",
-            "hover:bg-primary/90 active:scale-[0.98]",
-            "disabled:opacity-70 disabled:cursor-not-allowed disabled:scale-100",
-            "transition-all duration-200 shadow-lg shadow-primary/25"
+            "relative w-full h-12 rounded-xl font-bold text-sm mt-2 overflow-hidden bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed disabled:scale-100 transition-all duration-200 shadow-lg shadow-primary/25"
           )}
         >
           {isPending && <span className="absolute inset-0 animate-shimmer pointer-events-none" />}
@@ -576,6 +624,11 @@ function SignupContent() {
                 <Loader2 className="size-4 animate-spin" />
                 {isRedirecting ? "Almost there…" : "Creating account…"}
               </>
+            ) : signUpBlocked ? (
+              <>
+                <Clock className="size-4" />
+                Rate limited — wait before retrying
+              </>
             ) : (
               "Create Account — It's Free"
             )}
@@ -583,7 +636,6 @@ function SignupContent() {
         </button>
       </form>
 
-      {/* Sign in link */}
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
         <Link

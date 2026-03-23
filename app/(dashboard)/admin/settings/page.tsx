@@ -1,6 +1,13 @@
 "use client";
 /**
  * app/(dashboard)/admin/settings/page.tsx
+ *
+ * ADDED: "Rate Limiting" section that lets admins:
+ *   - Enable / disable auth rate limiting globally
+ *   - See what limits are configured (read-only info cards)
+ *   - Look up the rate limit state for any email address
+ *   - Reset limits for a specific email (unblock legitimate users)
+ *   - Reset the global anonymous sign-in limit
  */
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
@@ -19,13 +26,17 @@ import {
   Trash2,
   Pencil,
   X,
+  Shield,
+  ShieldOff,
+  Search,
+  RefreshCw,
+  Info,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
 // ── Types ─────────────────────────────────────────────────────
-
 interface SettingsField {
   key: string;
   label: string;
@@ -35,33 +46,29 @@ interface SettingsField {
   min?: string;
   max?: string;
 }
-
 interface SettingsToggle {
   key: string;
   label: string;
   desc: string;
 }
-
 interface SettingsSection {
   title: string;
   isAI?: boolean;
   isGeminiControl?: boolean;
+  isRateLimit?: boolean;
   fields?: SettingsField[];
   toggles?: SettingsToggle[];
 }
 
-// ── Admin personal key section ────────────────────────────────
-
+// ── Admin personal Gemini key section ────────────────────────
 function AdminGeminiKeySection() {
   const { isAuthenticated } = useConvexAuth();
   const keyStatus = useQuery(api.users.getMyGeminiKeyStatus, !isAuthenticated ? "skip" : {});
   const setKey = useMutation(api.users.setMyGeminiKey);
-
   const [editing, setEditing] = React.useState(false);
   const [keyInput, setKeyInput] = React.useState("");
   const [show, setShow] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-
   const hasKey = keyStatus?.hasKey ?? false;
 
   const handleSave = async (e: React.FormEvent) => {
@@ -73,7 +80,7 @@ function AdminGeminiKeySection() {
     setSaving(true);
     try {
       await setKey({ key: keyInput.trim() });
-      toast.success("Your Gemini API key saved ✓");
+      toast.success("Gemini API key saved ✓");
       setEditing(false);
       setKeyInput("");
     } catch (err) {
@@ -100,10 +107,6 @@ function AdminGeminiKeySection() {
     <div className="space-y-3 border-t border-violet-400/10 pt-4 mt-2">
       <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
         Your Personal API Key
-      </p>
-      <p className="text-xs text-muted-foreground">
-        Your own key takes priority over the shared env key. Useful if your env key is shared with
-        other services.
       </p>
       <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-muted/30">
         <div className="flex items-center gap-2">
@@ -143,7 +146,6 @@ function AdminGeminiKeySection() {
           </button>
         </div>
       </div>
-
       {editing && (
         <form onSubmit={handleSave} className="space-y-3">
           <div className="relative">
@@ -189,8 +191,259 @@ function AdminGeminiKeySection() {
   );
 }
 
-// ── Main Page ─────────────────────────────────────────────────
+// ── Rate Limiting Section ─────────────────────────────────────
+function RateLimitingSection({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
+  const [lookupEmail, setLookupEmail] = React.useState("");
+  const [searchEmail, setSearchEmail] = React.useState<string | null>(null);
+  const [resetting, setResetting] = React.useState<string | null>(null);
 
+  const status = useQuery(
+    api.rateLimits.getRateLimitStatusForEmail,
+    searchEmail ? { email: searchEmail } : "skip"
+  );
+  const config = useQuery(api.rateLimits.getRateLimitConfig);
+  const resetAll = useMutation(api.rateLimits.resetAllRateLimitsForEmail);
+  const resetAnon = useMutation(api.rateLimits.resetAnonymousRateLimit);
+  const resetOne = useMutation(api.rateLimits.resetRateLimitForEmail);
+
+  const handleLookup = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lookupEmail.trim()) return;
+    setSearchEmail(lookupEmail.trim().toLowerCase());
+  };
+
+  const handleResetAll = async () => {
+    if (!searchEmail) return;
+    setResetting("all");
+    try {
+      await resetAll({ email: searchEmail });
+      toast.success(`All rate limits reset for ${searchEmail}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setResetting(null);
+    }
+  };
+
+  const handleResetOne = async (limitType: "signIn" | "signUp" | "passwordReset") => {
+    if (!searchEmail) return;
+    setResetting(limitType);
+    try {
+      await resetOne({ email: searchEmail, limitType });
+      toast.success(`${limitType} limit reset for ${searchEmail}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setResetting(null);
+    }
+  };
+
+  const handleResetAnon = async () => {
+    setResetting("anonymous");
+    try {
+      await resetAnon({});
+      toast.success("Anonymous sign-in rate limit reset");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setResetting(null);
+    }
+  };
+
+  const limits = config?.limits;
+
+  return (
+    <div className="space-y-6">
+      {/* Global toggle */}
+      <div className="flex items-center justify-between gap-4 py-1">
+        <div>
+          <p className="text-sm font-medium text-foreground">Enable Auth Rate Limiting</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Globally enables/disables all auth rate limits. Turn off only for debugging — always
+            keep ON in production.
+          </p>
+        </div>
+        <button
+          onClick={onToggle}
+          className={cn(
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors shrink-0",
+            enabled
+              ? "bg-emerald-400/10 text-emerald-400 hover:bg-emerald-400/20"
+              : "bg-muted text-muted-foreground hover:bg-muted/70"
+          )}
+        >
+          {enabled ? (
+            <>
+              <ToggleRight className="size-4" /> On
+            </>
+          ) : (
+            <>
+              <ToggleLeft className="size-4" /> Off
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Configured limits info */}
+      {limits && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Configured Limits
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {Object.entries(limits).map(([name, limit]) => (
+              <div key={name} className="p-3 rounded-xl bg-muted/30 border border-border space-y-1">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-foreground capitalize">{name}</p>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-mono">
+                    {(limit as { algorithm: string }).algorithm}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">
+                    {(limit as { rate: number }).rate}
+                  </span>{" "}
+                  per{" "}
+                  <span className="font-medium text-foreground">
+                    {(limit as { period: string }).period}
+                  </span>
+                </p>
+                <p className="text-[10px] text-muted-foreground/70">
+                  {(limit as { description: string }).description}
+                </p>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-start gap-2 p-3 rounded-xl bg-blue-400/5 border border-blue-400/15">
+            <Info className="size-3.5 text-blue-400 shrink-0 mt-0.5" />
+            <p className="text-xs text-muted-foreground">
+              Limits are defined in{" "}
+              <code className="text-blue-400 font-mono">convex/rateLimits.ts</code>. To change the
+              numbers, update the config there and redeploy.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Email lookup */}
+      <div className="space-y-3 border-t border-border pt-4">
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Look Up / Reset by Email
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Use this to check if a user is currently rate limited, or to reset their limits after
+          confirming they&apos;re legitimate.
+        </p>
+        <form onSubmit={handleLookup} className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/50 pointer-events-none" />
+            <input
+              type="email"
+              value={lookupEmail}
+              onChange={(e) => setLookupEmail(e.target.value)}
+              placeholder="user@example.com"
+              className="w-full h-10 pl-9 pr-4 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!lookupEmail.trim()}
+            className="px-4 h-10 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 disabled:opacity-50 transition-colors"
+          >
+            Look up
+          </button>
+        </form>
+
+        {searchEmail && status !== undefined && (
+          <div className="rounded-xl border border-border bg-muted/20 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-border">
+              <p className="text-xs font-mono text-muted-foreground">{searchEmail}</p>
+              <button
+                onClick={handleResetAll}
+                disabled={resetting === "all"}
+                className="flex items-center gap-1.5 text-xs text-destructive hover:underline font-medium disabled:opacity-50"
+              >
+                {resetting === "all" ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3" />
+                )}
+                Reset all
+              </button>
+            </div>
+            <div className="divide-y divide-border/50">
+              {status === null ? (
+                <p className="px-4 py-3 text-xs text-muted-foreground">
+                  No rate limit data found for this email.
+                </p>
+              ) : (
+                (["signIn", "signUp", "passwordReset"] as const).map((limitType) => {
+                  const data = (status as Record<string, unknown>)[limitType] as
+                    | { value?: number; config?: { rate?: number; capacity?: number } }
+                    | null
+                    | undefined;
+                  const capacity = data?.config?.capacity ?? data?.config?.rate ?? "—";
+                  const remaining = data?.value != null ? Math.max(0, Math.floor(data.value)) : "—";
+                  return (
+                    <div
+                      key={limitType}
+                      className="flex items-center justify-between gap-3 px-4 py-3"
+                    >
+                      <div>
+                        <p className="text-xs font-medium text-foreground capitalize">
+                          {limitType}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {remaining} / {capacity} remaining
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleResetOne(limitType)}
+                        disabled={resetting === limitType}
+                        className="flex items-center gap-1 text-xs text-primary hover:underline font-medium disabled:opacity-50"
+                      >
+                        {resetting === limitType ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : (
+                          <RefreshCw className="size-3" />
+                        )}
+                        Reset
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Anonymous reset */}
+      <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
+        <div>
+          <p className="text-sm font-medium text-foreground">Anonymous Sign-in Limit</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Global limit — 10 per hour. Reset if legitimate users are blocked.
+          </p>
+        </div>
+        <button
+          onClick={handleResetAnon}
+          disabled={resetting === "anonymous"}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+        >
+          {resetting === "anonymous" ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="size-3.5" />
+          )}
+          Reset
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Main Page ─────────────────────────────────────────────────
 export default function AdminSettingsPage() {
   const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
@@ -212,8 +465,6 @@ export default function AdminSettingsPage() {
     if (settings && !form) setForm({ ...(settings as Record<string, unknown>) });
   }, [settings, form]);
 
-  // Typed accessors — JSX never receives `unknown`
-  const val = (key: string): unknown => form?.[key];
   const strVal = (key: string): string => String(form?.[key] ?? "");
   const boolVal = (key: string): boolean => Boolean(form?.[key]);
 
@@ -310,6 +561,7 @@ export default function AdminSettingsPage() {
         },
       ],
     },
+    { title: "Rate Limiting", isRateLimit: true },
     {
       title: "AI Scheduling Agent",
       isAI: true,
@@ -317,7 +569,7 @@ export default function AdminSettingsPage() {
         {
           key: "ai_scheduler_enabled",
           label: "Auto-Schedule Daily (6:00 AM EAT)",
-          desc: "When ON, the AI generates each day's schedules at 6 AM EAT. The algorithm respects driver hours and travel times before calling Gemini for notes. Turn OFF to use manual scheduling only.",
+          desc: "When ON, the AI generates each day's schedules at 6 AM EAT.",
         },
       ],
     },
@@ -329,7 +581,7 @@ export default function AdminSettingsPage() {
     },
   ];
 
-  // ── Pre-extract lastRun details as typed strings so JSX never sees `unknown` ──
+  // Pre-extract lastRun details
   const lastRunDate = lastRun
     ? new Date(lastRun.createdAt).toLocaleString("en-KE", {
         day: "numeric",
@@ -386,26 +638,41 @@ export default function AdminSettingsPage() {
         </div>
       )}
 
-      {/* Sections */}
+      {!boolVal("auth_rate_limiting_enabled") && (
+        <div className="flex items-center gap-3 p-4 rounded-2xl border border-amber-400/30 bg-amber-400/5">
+          <ShieldOff className="size-5 text-amber-400 shrink-0" />
+          <p className="text-sm font-medium text-amber-400">
+            Auth rate limiting is OFF — brute-force protection is disabled
+          </p>
+        </div>
+      )}
+
       {SECTIONS.map((section) => (
         <div
           key={section.title}
           className={cn(
             "rounded-2xl border bg-card overflow-hidden",
-            section.isAI ? "border-violet-400/20" : "border-border"
+            section.isAI || section.isRateLimit ? "border-violet-400/20" : "border-border"
           )}
         >
           <div
             className={cn(
               "px-5 py-3.5 border-b flex items-center gap-2",
-              section.isAI ? "border-violet-400/20 bg-violet-400/5" : "border-border bg-muted/20"
+              section.isAI || section.isRateLimit
+                ? "border-violet-400/20 bg-violet-400/5"
+                : "border-border bg-muted/20"
             )}
           >
-            {section.isAI && <Sparkles className="size-3.5 text-violet-400" />}
+            {(section.isAI || section.isRateLimit) &&
+              (section.isRateLimit ? (
+                <Shield className="size-3.5 text-violet-400" />
+              ) : (
+                <Sparkles className="size-3.5 text-violet-400" />
+              ))}
             <p
               className={cn(
                 "text-xs font-semibold uppercase tracking-widest",
-                section.isAI ? "text-violet-400" : "text-muted-foreground"
+                section.isAI || section.isRateLimit ? "text-violet-400" : "text-muted-foreground"
               )}
             >
               {section.title}
@@ -438,8 +705,7 @@ export default function AdminSettingsPage() {
             {/* Toggles */}
             {section.toggles?.map(({ key, label, desc }) => {
               const on = boolVal(key);
-              const isVioletToggle =
-                key.startsWith("gemini_enabled") || key === "ai_scheduler_enabled";
+              const isViolet = key.startsWith("gemini_enabled") || key === "ai_scheduler_enabled";
               return (
                 <div key={key} className="flex items-center justify-between gap-4 py-1">
                   <div>
@@ -447,11 +713,11 @@ export default function AdminSettingsPage() {
                     <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
                   </div>
                   <button
-                    onClick={() => set(key, !val(key))}
+                    onClick={() => set(key, !boolVal(key))}
                     className={cn(
                       "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors shrink-0",
                       on
-                        ? isVioletToggle
+                        ? isViolet
                           ? "bg-violet-400/10 text-violet-400 hover:bg-violet-400/20"
                           : "bg-primary/10 text-primary hover:bg-primary/20"
                         : "bg-muted text-muted-foreground hover:bg-muted/70"
@@ -471,7 +737,17 @@ export default function AdminSettingsPage() {
               );
             })}
 
-            {/* Gemini control section */}
+            {/* Rate Limiting section */}
+            {section.isRateLimit && (
+              <RateLimitingSection
+                enabled={boolVal("auth_rate_limiting_enabled")}
+                onToggle={() =>
+                  set("auth_rate_limiting_enabled", !boolVal("auth_rate_limiting_enabled"))
+                }
+              />
+            )}
+
+            {/* Gemini control */}
             {section.isGeminiControl && (
               <>
                 <div className="flex items-start gap-3 p-4 rounded-xl bg-violet-400/5 border border-violet-400/15 text-sm">
@@ -481,16 +757,14 @@ export default function AdminSettingsPage() {
                       Managed in Users → AI Access
                     </p>
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                      Per-role mode (Off / All / Allowlist) and per-user grants are controlled in
-                      the{" "}
+                      Per-role mode and per-user grants are controlled in the{" "}
                       <a
                         href="/admin/users"
                         className="text-violet-400 hover:underline font-medium"
                       >
                         User Management → AI Access tab
                       </a>
-                      . You can grant specific users access there, or switch an entire role to
-                      &quot;All&quot;.
+                      .
                     </p>
                   </div>
                 </div>
@@ -559,7 +833,6 @@ export default function AdminSettingsPage() {
         </div>
       ))}
 
-      {/* Bottom save */}
       {dirty && (
         <div className="flex justify-end">
           <button

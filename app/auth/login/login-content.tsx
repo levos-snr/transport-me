@@ -1,9 +1,11 @@
 /**
  * app/auth/login/login-content.tsx
  *
- * FIX: twoFactorRedirect is not in the TypeScript type for signIn.email()
- * response but exists at runtime when the twoFactor plugin is active.
- * Cast result.data through unknown to access it without TS error.
+ * ADDED:
+ *  - checkSignInRateLimit mutation called before sign-in attempt
+ *  - checkAnonymousRateLimit mutation called before guest sign-in
+ *  - RateLimitBanner component: shows countdown when user is rate limited
+ *  - Countdown timer hook: counts down retryAfter ms in real-time
  */
 "use client";
 
@@ -14,10 +16,13 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginFormValues } from "@/lib/validations";
 import { authClient } from "@/lib/auth-client";
-import { Eye, EyeOff, Loader2, UserX } from "lucide-react";
+import { useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { Eye, EyeOff, Loader2, UserX, Clock, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
+// ── Google icon ───────────────────────────────────────────────────────────
 function GoogleIcon() {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 256 262">
@@ -41,6 +46,63 @@ function GoogleIcon() {
   );
 }
 
+// ── Countdown hook ────────────────────────────────────────────────────────
+/**
+ * Counts down from `initialMs` milliseconds to 0.
+ * Returns the remaining seconds as a formatted string (e.g. "14:32") and
+ * a boolean indicating whether the countdown is still active.
+ */
+function useCountdown(initialMs: number | null) {
+  const [remaining, setRemaining] = React.useState<number>(initialMs ?? 0);
+
+  React.useEffect(() => {
+    if (!initialMs) {
+      setRemaining(0);
+      return;
+    }
+    setRemaining(initialMs);
+    const end = Date.now() + initialMs;
+    const interval = setInterval(() => {
+      const left = end - Date.now();
+      if (left <= 0) {
+        setRemaining(0);
+        clearInterval(interval);
+      } else setRemaining(left);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [initialMs]);
+
+  const active = remaining > 0;
+  const minutes = Math.floor(remaining / 60000);
+  const seconds = Math.floor((remaining % 60000) / 1000);
+  const formatted = `${minutes}:${String(seconds).padStart(2, "0")}`;
+
+  return { active, formatted, remaining };
+}
+
+// ── Rate limit banner ─────────────────────────────────────────────────────
+function RateLimitBanner({ retryAfterMs, context }: { retryAfterMs: number; context: string }) {
+  const { active, formatted } = useCountdown(retryAfterMs);
+  if (!active) return null;
+  return (
+    <div className="flex items-start gap-3 p-4 rounded-2xl border border-amber-400/30 bg-amber-400/5 animate-in fade-in duration-300">
+      <ShieldAlert className="size-4 text-amber-400 shrink-0 mt-0.5" />
+      <div>
+        <p className="text-sm font-semibold text-amber-400">Too many attempts</p>
+        <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+          {context} blocked for security. Try again in{" "}
+          <span className="font-mono font-bold text-amber-400">{formatted}</span>.
+        </p>
+      </div>
+      <div className="ml-auto flex items-center gap-1 shrink-0">
+        <Clock className="size-3 text-amber-400" />
+        <span className="text-xs font-mono font-bold text-amber-400">{formatted}</span>
+      </div>
+    </div>
+  );
+}
+
+// ── Main component ────────────────────────────────────────────────────────
 export function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -51,18 +113,44 @@ export function LoginContent() {
   const [googleLoading, setGoogleLoading] = React.useState(false);
   const [guestLoading, setGuestLoading] = React.useState(false);
 
+  // Rate limit state — null means not rate limited
+  const [signInRetryAfter, setSignInRetryAfter] = React.useState<number | null>(null);
+  const [guestRetryAfter, setGuestRetryAfter] = React.useState<number | null>(null);
+
+  // Convex rate limit mutations
+  const checkSignIn = useMutation(api.rateLimits.checkSignInRateLimit);
+  const checkAnonymous = useMutation(api.rateLimits.checkAnonymousRateLimit);
+
+  const { active: signInBlocked } = useCountdown(signInRetryAfter);
+  const { active: guestBlocked } = useCountdown(guestRetryAfter);
+
   const {
     register,
     handleSubmit,
     setError,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "", rememberMe: false },
   });
 
+  const email = watch("email");
+
   // ── Email / Password sign-in ─────────────────────────────────────────
   const onSubmit = async (data: LoginFormValues) => {
+    // 1. Check rate limit before attempting sign-in
+    try {
+      const rl = await checkSignIn({ email: data.email });
+      if (!rl.ok && rl.retryAfter) {
+        setSignInRetryAfter(rl.retryAfter);
+        return;
+      }
+    } catch {
+      // Rate limit check failed — proceed anyway (fail open for UX)
+    }
+
+    // 2. Attempt sign-in
     try {
       const result = await authClient.signIn.email({
         email: data.email,
@@ -81,6 +169,8 @@ export function LoginContent() {
             duration: 8000,
           });
         } else if (msg.includes("rate") || result.error.status === 429) {
+          // Server-side rate limit hit (Better Auth's own limiter)
+          setSignInRetryAfter(60000);
           toast.warning("Too many attempts", {
             description: "Please wait a minute and try again.",
           });
@@ -92,10 +182,6 @@ export function LoginContent() {
         return;
       }
 
-      // ── 2FA check ────────────────────────────────────────────────────
-      // twoFactorRedirect is injected at runtime by the twoFactor plugin
-      // but is not included in the TypeScript type definition.
-      // Cast through unknown to access it safely.
       const resultData = result.data as
         | (typeof result.data & { twoFactorRedirect?: boolean })
         | null;
@@ -132,6 +218,20 @@ export function LoginContent() {
 
   // ── Anonymous / Guest sign-in ────────────────────────────────────────
   const handleGuestSignIn = async () => {
+    // Check anonymous rate limit before proceeding
+    try {
+      const rl = await checkAnonymous({});
+      if (!rl.ok && rl.retryAfter) {
+        setGuestRetryAfter(rl.retryAfter);
+        toast.warning("Guest sign-in limit reached", {
+          description: "Too many anonymous accounts created. Try again later.",
+        });
+        return;
+      }
+    } catch {
+      // Fail open
+    }
+
     setGuestLoading(true);
     try {
       const result = await authClient.signIn.anonymous();
@@ -170,7 +270,15 @@ export function LoginContent() {
         </p>
       </div>
 
-      {/* ── Google ──────────────────────────────────────────────────────── */}
+      {/* Rate limit banners */}
+      {signInBlocked && signInRetryAfter && (
+        <RateLimitBanner retryAfterMs={signInRetryAfter} context="Sign-in" />
+      )}
+      {guestBlocked && guestRetryAfter && (
+        <RateLimitBanner retryAfterMs={guestRetryAfter} context="Guest sign-in" />
+      )}
+
+      {/* Google */}
       <button
         type="button"
         onClick={handleGoogleSignIn}
@@ -187,11 +295,11 @@ export function LoginContent() {
         {googleLoading ? "Redirecting to Google…" : "Continue with Google"}
       </button>
 
-      {/* ── Guest ───────────────────────────────────────────────────────── */}
+      {/* Guest */}
       <button
         type="button"
         onClick={handleGuestSignIn}
-        disabled={anyLoading}
+        disabled={anyLoading || guestBlocked}
         className={cn(
           "w-full h-12 rounded-xl border-2 border-dashed border-border bg-transparent",
           "flex items-center justify-center gap-3",
@@ -213,7 +321,7 @@ export function LoginContent() {
         <div className="flex-1 h-px bg-border" />
       </div>
 
-      {/* ── Email / Password form ──────────────────────────────────────── */}
+      {/* Email / Password form */}
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="space-y-1.5">
           <label
@@ -241,7 +349,7 @@ export function LoginContent() {
             )}
           />
           {errors.email?.message?.trim() && (
-            <p className="text-xs text-destructive font-medium animate-in fade-in slide-in-from-top-1 duration-200">
+            <p className="text-xs text-destructive font-medium animate-in fade-in duration-200">
               {errors.email.message}
             </p>
           )}
@@ -292,7 +400,7 @@ export function LoginContent() {
             </button>
           </div>
           {errors.password?.message?.trim() && (
-            <p className="text-xs text-destructive font-medium animate-in fade-in slide-in-from-top-1 duration-200">
+            <p className="text-xs text-destructive font-medium animate-in fade-in duration-200">
               {errors.password.message}
             </p>
           )}
@@ -335,7 +443,7 @@ export function LoginContent() {
 
         <button
           type="submit"
-          disabled={anyLoading}
+          disabled={anyLoading || signInBlocked}
           className={cn(
             "relative w-full h-12 rounded-xl font-bold text-sm overflow-hidden",
             "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98]",
@@ -350,6 +458,11 @@ export function LoginContent() {
                 <Loader2 className="size-4 animate-spin" />
                 {isRedirecting ? "Redirecting…" : "Signing in…"}
               </>
+            ) : signInBlocked ? (
+              <>
+                <Clock className="size-4" />
+                Rate limited — wait before retrying
+              </>
             ) : (
               "Sign In with Email"
             )}
@@ -357,7 +470,6 @@ export function LoginContent() {
         </button>
       </form>
 
-      {/* Sign up link */}
       <div className="relative flex items-center gap-4">
         <div className="flex-1 h-px bg-border" />
         <span className="text-xs text-muted-foreground font-mono">NEW HERE?</span>
