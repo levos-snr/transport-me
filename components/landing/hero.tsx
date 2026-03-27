@@ -1,22 +1,5 @@
 "use client";
 
-/**
- * components/landing/hero.tsx
- *
- * Layout mirrors the screenshot structure exactly:
- *
- *  LEFT  (text):  badge pill · 2-line headline · sub-copy · 2 CTAs
- *  RIGHT (mosaic):
- *    Left col  → tall card (Nairobi) stacked over wide-short card (Mwingi)
- *    Right col → offset ~75px down: small landscape (Mombasa) over taller card (Garissa)
- *    Decorations:
- *      • Arc 1  – gentle curve over gap,  plane icon at right end
- *      • Arc 2  – swoops down-left from right col, ends in location pin
- *      • Amber play-button circle – top-right, above right col
- *      • Pink plane icon – on arc 1 right end
- *      • Blue pin – bottom of arc 2
- */
-
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Bus, MapPin, Play, Users, Zap } from "lucide-react";
@@ -84,9 +67,6 @@ export function HeroSection() {
       {/* ── Page content ──────────────────────────────────── */}
       <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-16 sm:py-20 lg:py-24">
         <div className="grid lg:grid-cols-[1fr_1.15fr] gap-10 xl:gap-14 2xl:gap-20 items-center">
-          {/* ════════════════════════════════════════════════
-              LEFT — text block
-          ════════════════════════════════════════════════ */}
           <div className="space-y-6 sm:space-y-7 max-w-xl mx-auto lg:mx-0">
             {/* Badge pill — "Explore the world" equivalent */}
             <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-[10px] sm:text-xs font-mono uppercase tracking-widest animate-in fade-in duration-500">
@@ -182,30 +162,6 @@ export function HeroSection() {
               ))}
             </div>
           </div>
-
-          {/* ════════════════════════════════════════════════
-              RIGHT — mosaic (desktop lg+)
-              Exact structure from screenshot:
-
-              x:   0        ~165px      ~195px      ~365px
-                   ┌──────────────┐     ┌──────────────┐  ← y: 0 / 75px
-                   │              │     │ small        │
-                   │  tall        │     │ landscape    │
-                   │  (Nairobi)   │     │ (Mombasa)    │
-                   │              │     └──────────────┘
-                   └──────────────┘
-                   ┌─────────────────┐  ┌──────────────┐
-                   │  wide short     │  │  taller      │
-                   │  (Mwingi)       │  │  (Garissa)   │
-                   └─────────────────┘  └──────────────┘
-
-              Arc 1: top-left of mosaic → curves UP → right side (plane at right end)
-              Arc 2: right-mid → curves DOWN-LEFT → bottom-center (location pin)
-              Icons:
-                • Amber play circle  — top of right col
-                • Pink/primary plane — right end of arc 1
-                • Blue pin           — bottom of arc 2
-          ════════════════════════════════════════════════ */}
           <div
             className="hidden lg:block relative animate-in fade-in slide-in-from-right-4 duration-700"
             style={{ animationDelay: "220ms", height: "460px" }}
@@ -237,19 +193,6 @@ export function HeroSection() {
               dest={DESTINATIONS[3]}
               style={{ position: "absolute", bottom: 0, right: 0, width: 195, height: 218 }}
             />
-
-            {/* ── SVG arcs ─────────────────────────────
-             * viewBox 420×460 matches container exactly.
-             *
-             * Arc 1: starts near top-left of mosaic (~30,30),
-             *        curves UP to peak (~210,-30),
-             *        ends at right col top (~390,75)
-             *        → plane icon sits near the right end
-             *
-             * Arc 2: starts mid-right (~390,215),
-             *        curves DOWN and LEFT to bottom-center (~210,458)
-             *        → location pin sits at the bottom end
-             */}
             <svg
               className="absolute inset-0 w-full h-full pointer-events-none z-10"
               viewBox="0 0 420 460"
@@ -282,10 +225,6 @@ export function HeroSection() {
                 }}
               />
             </svg>
-
-            {/* ── Floating icons ───────────────────────── */}
-
-            {/* Amber play circle — top-right above right col (matches screenshot) */}
             <div
               className="absolute z-30"
               style={{
@@ -356,10 +295,6 @@ export function HeroSection() {
                 <Zap className="size-3 text-primary" />
               </div>
             </div>
-
-            {/* ── Floating info badges ─────────────────── */}
-
-            {/* Price badge — gap between the two columns */}
             <div
               className="absolute z-30 bg-card border border-border rounded-xl px-3 py-2 shadow-xl"
               style={{
@@ -380,10 +315,6 @@ export function HeroSection() {
               <p className="text-[9px] text-muted-foreground mt-0.5">per seat</p>
             </div>
           </div>
-
-          {/* ════════════════════════════════════════════════
-              RIGHT — mobile/tablet card strip (< lg)
-          ════════════════════════════════════════════════ */}
           <div className="lg:hidden">
             {/* 2×2 grid — left col taller, right col shorter on top */}
             <div className="grid gap-3 max-w-md mx-auto" style={{ gridTemplateColumns: "1fr 1fr" }}>

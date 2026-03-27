@@ -1,9 +1,3 @@
-/**
- * hooks/use-profile.ts
- *
- * Skips the Convex query until better-auth has finished its session check,
- * preventing the ConvexError: Unauthenticated race on first render.
- */
 "use client";
 
 import { useQuery } from "convex/react";

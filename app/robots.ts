@@ -1,4 +1,3 @@
-// FILE PATH: app/robots.ts
 import type { MetadataRoute } from "next";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://kuittravellers.co.ke";
@@ -12,7 +11,7 @@ export default function robots(): MetadataRoute.Robots {
           "/",
           "/routes",
           "/destinations",
-          "/destinations/*", // ← all destination detail pages indexed
+          "/destinations/*",
           "/about",
           "/contact",
           "/terms",

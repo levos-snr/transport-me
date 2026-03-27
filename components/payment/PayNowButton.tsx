@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * components/payment/PayNowButton.tsx
- *
- * Drop-in "Pay Now" button that opens the PaymentModal.
- * Use anywhere a booking needs a payment trigger.
- */
-
 import React from "react";
 import { CreditCard } from "lucide-react";
 import { Id } from "@/convex/_generated/dataModel";

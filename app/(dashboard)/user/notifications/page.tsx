@@ -1,10 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/user/notifications/page.tsx
- * Kitui Travellers — Notifications
- * Trip reminder/started/completed notifications from the driver agent
- * now appear here automatically.
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

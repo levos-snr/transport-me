@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/driver/passengers/page.tsx
- * Kitui Travellers — Passenger Manifest
- * Enhanced: drivers can check in passengers (feeds the agent's early-arrival logic).
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

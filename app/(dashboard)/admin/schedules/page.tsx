@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/schedules/page.tsx
- * Kitui Travellers — Admin Schedules Page
- * Updated: shows agent-controlled status badge on each row.
- */
+
 import React from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";

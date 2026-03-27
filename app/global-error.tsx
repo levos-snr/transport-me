@@ -1,11 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/global-error.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// NOTE:      MUST include its own <html> and <body> — it replaces root layout
-//            on catastrophic (root-level) errors. Do not use Tailwind classes
-//            here — CSS may not load. Use inline styles only.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 "use client";
 
 import { useEffect } from "react";

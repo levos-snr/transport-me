@@ -1,29 +1,3 @@
-/**
- * convex/vehicles.ts
- *
- * BEST-PRACTICE FIXES applied:
- *  1. getMyVehicle: uses new by_assignedDriverId index instead of collect+find.
- *  2. assignDriver / assignVehicleToDriver: use by_assignedDriverId index to
- *     clear previous assignments instead of collecting all vehicles.
- *  3. deleteVehicle: uses new by_vehicleId index on schedules instead of
- *     collecting all schedules and filtering in code.
- *  4. Added table names to all ctx.db.get/patch/delete calls.
- */
-
-/**
- * convex/vehicles.ts — Kitui Travellers Fleet / Vehicle Management
- *
- * FIX: getMyVehicle (and other driver-facing queries) now return null
- * gracefully when the user is not yet authenticated, instead of throwing
- * "Not authenticated". This prevents the Convex error log spam that occurs
- * during the brief window between page load and token resolution.
- *
- * The pattern used everywhere:
- *   - Queries that the client might call before auth resolves → return null/[]
- *   - Mutations (write operations) → still throw, because a mutation called
- *     without auth is always a bug, not a race condition.
- */
-
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 

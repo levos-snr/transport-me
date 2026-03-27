@@ -1,8 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/(dashboard)/layout.tsx
-// REPLACES:  existing app/(dashboard)/layout.tsx
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 "use client";
 
 import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";

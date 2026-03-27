@@ -1,10 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/api/mpesa/callback/route.ts
-// REPLACES:  existing app/api/mpesa/callback/route.ts
-// CRITICAL:  This endpoint MUST always return HTTP 200 to Daraja.
-//            Any non-200 causes Daraja to retry → duplicate payment records.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 import { NextRequest, NextResponse } from "next/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";

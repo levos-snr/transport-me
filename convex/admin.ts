@@ -1,11 +1,5 @@
-/**
- * convex/admin.ts
- */
-
 import { mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
-
-// ── Auth helpers ──────────────────────────────────────────────
 
 /** Hard check for mutations — throws on failure */
 async function requireAdmin(ctx: any) {

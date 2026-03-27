@@ -1,8 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/driver/routes/page.tsx
- * Drivers can browse routes inside their dashboard shell.
- */
+
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import RoutesClient from "@/app/(public)/routes/RoutesClient";

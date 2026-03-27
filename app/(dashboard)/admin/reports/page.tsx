@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/reports/page.tsx
- * Kitui Travellers — Revenue & Commission Reports
- * All data from Convex. Admin-only.
- */
+
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/drivers/page.tsx
- * Kitui Travellers — Driver Management
- * Verify drivers, assign vehicles, view per-driver earnings, manage accounts.
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

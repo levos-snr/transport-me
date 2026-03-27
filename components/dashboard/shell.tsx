@@ -1,10 +1,4 @@
 "use client";
-/**
- * components/dashboard/shell.tsx
- *
- * UPDATE: Added "Settings" to USER_NAV so users can reach the 2FA/password page.
- * All other code is unchanged from the original.
- */
 
 import Link from "next/link";
 import Image from "next/image";

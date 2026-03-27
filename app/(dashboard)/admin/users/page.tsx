@@ -1,7 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/users/page.tsx
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

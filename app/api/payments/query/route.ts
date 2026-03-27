@@ -1,10 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/api/payments/query/route.ts
-// REPLACES:  existing app/api/payments/query/route.ts
-// IMPORTANT: Call this endpoint every 10s (not 5s) to avoid Daraja's
-//            5-req/min SpikeArrestViolation. First call should be after 8s.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 import { NextRequest, NextResponse } from "next/server";
 import { Mpesa } from "pesafy";
 import { ConvexHttpClient } from "convex/browser";

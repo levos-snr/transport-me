@@ -1,10 +1,3 @@
-/**
- * convex/reviews.ts
- *
- * BEST-PRACTICE FIXES applied:
- *  - getAllReviews / getMyRouteReviews: use by_routeId index when routeId filter provided.
- *  - Added table names to all ctx.db.get/patch/delete calls.
- */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -25,8 +18,6 @@ async function requireAdmin(ctx: any) {
     throw new Error("Forbidden: admin access required");
   return { identity, profile };
 }
-
-// ── Queries ───────────────────────────────────────────────────
 
 /** Public: verified reviews for a route */
 export const getRouteReviews = query({

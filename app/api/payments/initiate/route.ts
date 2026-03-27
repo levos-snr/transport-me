@@ -1,9 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/api/payments/initiate/route.ts
-// FIX:       Normalize phone to 254XXXXXXXXX before validation so that
-//            both "0706..." and "254706..." formats are accepted.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 import { NextRequest, NextResponse } from "next/server";
 import { Mpesa } from "pesafy";
 import { ConvexHttpClient } from "convex/browser";
@@ -19,15 +13,6 @@ interface InitiateBody {
   bookingCode: string;
 }
 
-/**
- * Normalize any Kenyan phone number to the 254XXXXXXXXX format Daraja requires.
- * Handles:
- *   "0706 123 456"   → "254706123456"
- *   "07061234567"    → "254706123456"  (strips extra digit if 11-digit local)
- *   "254706123456"   → "254706123456"
- *   "+254706123456"  → "254706123456"
- *   "706123456"      → "254706123456"  (9-digit without leading 0)
- */
 function toApiPhone(raw: string): string {
   // Strip everything except digits
   const d = raw.replace(/\D/g, "");
@@ -38,16 +23,6 @@ function toApiPhone(raw: string): string {
   return d; // return as-is; validation below will catch anything else
 }
 
-/**
- * Accept all valid Kenyan mobile numbers from any operator:
- *   Safaricom : 2547[0-9]XXXXXXX
- *   Airtel    : 2541[0-9]XXXXXXX
- *   Telkom    : 2577[0-9]XXXXXXX
- *
- * Note: M-Pesa STK Push only works on Safaricom lines.
- * We keep the validation broad and let Daraja return a meaningful error
- * for non-Safaricom numbers rather than blocking at our layer.
- */
 function isValidKenyanPhone(normalized: string): boolean {
   return /^254(7|1)\d{8}$/.test(normalized);
 }

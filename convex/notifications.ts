@@ -1,16 +1,3 @@
-/**
- * convex/notifications.ts
- *
- * CHANGES in this version:
- *  - createNotification: added missing "promo" and "review_request" types from schema
- *  - notifyDriver: new mutation — send a notification to a specific driver
- *  - notifyAdmins: new mutation — broadcast a notification to ALL admin accounts
- *  - getDriverNotifications: driver-scoped query (same table, but returns role context)
- *  - getAdminNotifications: admin-scoped query (same table, but returns role context)
- *  - getUnreadCountByRole: returns unread count, works for every role
- *  - markAllAsRead: uses by_userId_unread compound index (existing optimisation kept)
- *  - All ctx.db.get/patch/delete calls include table names
- */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 

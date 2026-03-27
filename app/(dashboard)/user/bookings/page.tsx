@@ -1,12 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/user/bookings/page.tsx — REPLACE EXISTING
- *
- * CHANGES:
- *  - Each booking card links to /user/bookings/[bookingId] for full detail
- *  - "Browse Routes" link corrected: /routes → /user/routes (stays in dashboard)
- *  - Clicking a booking row navigates to its detail page instead of inline expand
- */
+
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

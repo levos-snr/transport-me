@@ -1,28 +1,7 @@
-/**
- * convex/seed.ts
- *
- * Kitui Travellers — Complete Data Seeder
- *
- * Seeds routes, verified drivers, and vehicles in one go.
- * All data is realistic and matched — vehicle types align with routes,
- * drivers match vehicle types, vehicles are assigned to drivers.
- *
- * Commands:
- *   bunx --bun convex run seed:seedAll          ← seed everything (idempotent)
- *   bunx --bun convex run seed:seedRoutes       ← routes only
- *   bunx --bun convex run seed:seedDrivers      ← drivers only
- *   bunx --bun convex run seed:seedVehicles     ← vehicles only (requires drivers)
- *   bunx --bun convex run seed:clearAllSeedData ← wipe all seeded data
- *   bunx --bun convex run seed:reseedAll        ← wipe + re-seed
- */
-
 import { mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 
-// ── Route data ────────────────────────────────────────────────
-
 const ROUTES = [
-  // Long-haul coach routes (durationMinutes > 300)
   {
     name: "Kitui Coastal Link",
     origin: "Kitui",

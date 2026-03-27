@@ -1,11 +1,5 @@
 "use client";
-/**
- * app/(public)/routes/RoutesClient.tsx
- *
- * CHANGE: reads `from` and `to` URL search params on mount so that
- * navigating to /routes?from=Kitui&to=Nairobi pre-filters the results.
- * This is what makes the hero search bar actually work end-to-end.
- */
+
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

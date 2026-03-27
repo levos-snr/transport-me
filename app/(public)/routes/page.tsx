@@ -1,5 +1,3 @@
-// FILE PATH: app/(public)/routes/page.tsx
-
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Navbar } from "@/components/landing/navbar";

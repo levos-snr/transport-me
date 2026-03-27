@@ -1,10 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/(public)/routes/error.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// PURPOSE:   Error boundary for the public routes page.
-//            MUST be "use client" — error boundaries are always client components.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 "use client";
 
 import { useEffect } from "react";

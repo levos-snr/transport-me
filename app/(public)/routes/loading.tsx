@@ -1,10 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/(public)/routes/loading.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// PURPOSE:   Skeleton shown while route cards are loading.
-//            Next.js automatically uses this during Suspense resolution.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 export default function RoutesLoading() {
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">

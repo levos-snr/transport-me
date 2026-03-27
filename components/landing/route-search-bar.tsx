@@ -1,18 +1,5 @@
 "use client";
 
-/**
- * components/landing/route-search-bar.tsx
- *
- * DROPDOWN CLIPPING FIX:
- * The hero <section> has overflow-hidden which clips any absolute-
- * positioned dropdown regardless of z-index.
- *
- * Solution: render dropdowns via ReactDOM.createPortal() so they
- * mount as children of <body> — completely outside the clipped
- * stacking context — then use getBoundingClientRect() to position
- * them precisely below the trigger input.
- */
-
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import { useQuery } from "convex/react";
@@ -37,12 +24,6 @@ function useDebouncedValue<T>(value: T, delay = 300): [T, boolean] {
   return [debounced, pending];
 }
 
-// ── Portal dropdown ───────────────────────────────────────────
-/**
- * Renders children into document.body so they are never clipped by
- * an ancestor's overflow-hidden or z-index stacking context.
- * Position is derived from the trigger element's bounding rect.
- */
 function PortalDropdown({
   anchorRef,
   open,

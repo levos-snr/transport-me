@@ -1,8 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/driver/schedule/page.tsx
- * Kitui Travellers — Driver Schedule
- */
+
 import React from "react";
 import { useQuery, useMutation, useAction, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

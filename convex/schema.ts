@@ -1,29 +1,3 @@
-/**
- * convex/schema.ts — Kitui Travellers Online Booking Management System
- *
- * CHANGES from previous version:
- *  - walletTransactions: added index by_bookingId (needed by payments.ts idempotency check)
- *  - reviews: added updatedAt field
- *  - Added driverEarnings table (fake B2C — TODO: replace with real M-Pesa B2C)
- *  - Added systemSettings table (admin-controlled feature flags & config)
- *  - Added passengerManifest table (driver's passenger list per schedule)
- *
- * PATCH (this version):
- *  - userProfiles: fullName + email already present; added emergencyContact, dateOfBirth,
- *    nationalId, preferredPaymentMethod, walletBalance, totalTrips, loyaltyPoints
- *  - routes: added imageUrl, tags, peakHourSurcharge, returnRouteId
- *  - schedules: added price (per-schedule override), notes, recurrenceRule, date
- *  - bookings: added boardingPoint, alightingPoint, tripDate, ticketUrl, checkedIn,
- *    checkedInAt, refundAmount, refundedAt
- *  - payments: added transactionType (STK vs manual), initiatedBy, rawCallback
- *  - Added passengerManifest table (was in changelog but missing from schema)
- *  - Added supportTickets table
- *  - Added waitlist table
- *  - driverEarnings: added disbursedAt, notes
- *  - systemSettings: no changes needed
- *  - vehicles: added insuranceExpiry, inspectionExpiry, photoUrl, fuelType, color
- */
-
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
@@ -41,7 +15,7 @@ export default defineSchema({
     email: v.optional(v.string()),
 
     // Extended profile
-    dateOfBirth: v.optional(v.number()), // epoch ms
+    dateOfBirth: v.optional(v.number()),
     nationalId: v.optional(v.string()),
     emergencyContact: v.optional(
       v.object({
@@ -50,9 +24,9 @@ export default defineSchema({
         relationship: v.optional(v.string()),
       })
     ),
-    preferredPaymentMethod: v.optional(v.string()), // e.g. "mpesa"
-    walletBalance: v.optional(v.number()), // KES — if you add a wallet feature
-    totalTrips: v.optional(v.number()), // denormalised counter
+    preferredPaymentMethod: v.optional(v.string()),
+    walletBalance: v.optional(v.number()),
+    totalTrips: v.optional(v.number()),
     loyaltyPoints: v.optional(v.number()),
 
     // Ban management (admin-controlled)
@@ -62,17 +36,16 @@ export default defineSchema({
 
     // Driver-specific
     licenseNumber: v.optional(v.string()),
-    licenseExpiry: v.optional(v.number()), // epoch ms — NEW
+    licenseExpiry: v.optional(v.number()),
     vehicleType: v.optional(
       v.union(v.literal("bus"), v.literal("minibus"), v.literal("matatu"), v.literal("coach"))
     ),
     vehicleNumber: v.optional(v.string()),
     vehicleCapacity: v.optional(v.number()),
     isVerifiedDriver: v.optional(v.boolean()),
-    driverRating: v.optional(v.number()), // rolling average — NEW
-    totalRatings: v.optional(v.number()), // count — NEW
+    driverRating: v.optional(v.number()),
+    totalRatings: v.optional(v.number()),
 
-    // Personal Gemini API key (stored server-side only, never returned to client)
     // Used by AI chat agent: own key → default key (if admin-enabled) → no AI
     geminiApiKey: v.optional(v.string()),
 
@@ -98,10 +71,10 @@ export default defineSchema({
     createdBy: v.string(),
 
     // NEW fields
-    imageUrl: v.optional(v.string()), // route hero image
-    tags: v.optional(v.array(v.string())), // e.g. ["express", "overnight"]
-    peakHourSurcharge: v.optional(v.number()), // percentage, e.g. 0.2 = 20%
-    returnRouteId: v.optional(v.id("routes")), // linked return route
+    imageUrl: v.optional(v.string()),
+    tags: v.optional(v.array(v.string())),
+    peakHourSurcharge: v.optional(v.number()),
+    returnRouteId: v.optional(v.id("routes")),
 
     createdAt: v.number(),
     updatedAt: v.number(),

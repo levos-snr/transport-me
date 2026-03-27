@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/user/bookings/[bookingId]/page.tsx
- * Kitui Travellers — Single Booking Detail
- * FIX 4: Deep-link from notifications → booking detail
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

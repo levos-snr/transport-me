@@ -1,7 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/user/spending/page.tsx
- */
+
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

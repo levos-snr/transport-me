@@ -1,12 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/notifications/page.tsx
- * Kitui Travellers — Admin Notifications
- *
- * Uses api.notifications.getAdminNotifications (role-scoped).
- * Supports all 10 notification types.
- * Shows category breakdown pills + admin-contextual deep-links.
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

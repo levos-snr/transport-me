@@ -1,9 +1,3 @@
-/**
- * convex/systemSettings.ts
- *
- * BEST-PRACTICE FIXES applied:
- *  - Added table names to all ctx.db.patch calls.
- */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 

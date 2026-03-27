@@ -1,10 +1,5 @@
 "use client";
-/**
- * app/auth/forgot-password/page.tsx
- *
- * ADDED: checkPasswordResetRateLimit called before sending reset email.
- * Shows countdown banner when rate limited (prevents email flooding).
- */
+
 import React, { Suspense } from "react";
 import Link from "next/link";
 import { authClient } from "@/lib/auth-client";

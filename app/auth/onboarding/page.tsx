@@ -1,27 +1,5 @@
 "use client";
 
-/**
- * app/auth/onboarding/page.tsx
- *
- * FIX for the redirect loop:
- *
- * The old version called router.push("/dashboard") immediately after the
- * completeOnboarding mutation resolved. But the /dashboard server page calls
- * fetchAuthQuery(getMyProfile), which is a snapshot fetch — it can return a
- * stale null/incomplete row before Convex propagates the mutation write.
- * That sent the user back to /auth/onboarding → loop.
- *
- * New approach:
- *  1. Submit the form → call completeOnboarding mutation
- *  2. Set a "submitted" flag locally
- *  3. useQuery(getMyProfile) is a live Convex subscription — it will update
- *     automatically when the mutation write is reflected in the DB
- *  4. A useEffect watches for profile.isOnboarded === true, THEN redirects
- *
- * This guarantees we only navigate to /dashboard AFTER Convex confirms
- * the profile is onboarded, preventing the stale-read loop.
- */
-
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";

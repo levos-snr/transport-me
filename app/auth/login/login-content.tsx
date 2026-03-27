@@ -1,12 +1,3 @@
-/**
- * app/auth/login/login-content.tsx
- *
- * ADDED:
- *  - checkSignInRateLimit mutation called before sign-in attempt
- *  - checkAnonymousRateLimit mutation called before guest sign-in
- *  - RateLimitBanner component: shows countdown when user is rate limited
- *  - Countdown timer hook: counts down retryAfter ms in real-time
- */
 "use client";
 
 import React from "react";

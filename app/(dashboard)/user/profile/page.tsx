@@ -1,10 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/user/profile/page.tsx
- *
- * Added: AI Settings section — user can save/remove their personal Gemini API key.
- * The key is stored server-side only; the client only ever sees a boolean (hasKey).
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

@@ -1,9 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/(dashboard)/driver/dashboard/loading.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// PURPOSE:   Skeleton shown while the driver dashboard data loads
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 export default function DriverDashboardLoading() {
   return (
     <div className="p-5 lg:p-8 max-w-3xl mx-auto space-y-5 animate-pulse">

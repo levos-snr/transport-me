@@ -1,16 +1,6 @@
-/**
- * convex/schedules.ts
- *
- * BEST-PRACTICE FIXES applied:
- *  - getAllSchedules: uses by_routeId or by_driverId index when single filter provided.
- *  - deleteSchedule: uses .first() instead of .collect() to check for active bookings.
- *  - Added table names to all ctx.db.get/patch/delete calls.
- */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
-
-// ── Auth helpers ──────────────────────────────────────────────
 
 /** Hard check for mutations — always throws on failure */
 async function requireAdmin(ctx: any) {
@@ -49,8 +39,6 @@ async function requireAdminOrDriver(ctx: any) {
   return { identity, profile };
 }
 
-// ── Queries ───────────────────────────────────────────────────
-
 /** Public: bookable schedules for a route */
 export const getSchedulesByRoute = query({
   args: { routeId: v.id("routes") },
@@ -75,11 +63,6 @@ export const getSchedule = query({
   },
 });
 
-/**
- * Admin: all schedules with optional filters, enriched with route info.
- * Uses soft auth — returns [] during the token-resolving window instead
- * of throwing "Not authenticated" errors into the logs.
- */
 export const getAllSchedules = query({
   args: {
     routeId: v.optional(v.id("routes")),
@@ -180,7 +163,7 @@ export const createSchedule = mutation({
 export const updateSchedule = mutation({
   args: {
     scheduleId: v.id("schedules"),
-    routeId: v.optional(v.id("routes")), // accepted but not patched
+    routeId: v.optional(v.id("routes")),
     driverId: v.optional(v.string()),
     vehicleId: v.optional(v.id("vehicles")),
     departureTime: v.optional(v.string()),

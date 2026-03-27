@@ -1,16 +1,7 @@
-/**
- * components/landing/destinations-section.tsx
- *
- * All images are real Unsplash photos — verified working URLs.
- * To swap for your own photos later, just update the `image` field.
- * `images.unsplash.com` is already in next.config.ts remotePatterns.
- */
-
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, ChevronRight, MapPin, Star, TreePine } from "lucide-react";
 
-// ── Destination data ──────────────────────────────────────────
 export const ALL_DESTINATIONS = [
   {
     id: 1,
@@ -19,7 +10,6 @@ export const ALL_DESTINATIONS = [
     location: "Kitui",
     tag: "Landmark",
     accent: "#F97316",
-    // Semi-arid rocky Kenya landscape — Unsplash, verified working
     image:
       "https://images.unsplash.com/photo-1489749798305-4fea3ae63d43?w=800&q=80&auto=format&fit=crop",
     rating: 4.8,
@@ -44,7 +34,6 @@ export const ALL_DESTINATIONS = [
     location: "Mwingi",
     tag: "Wildlife",
     accent: "#34d399",
-    // Kenya elephants in wild — Unsplash, verified working
     image:
       "https://images.unsplash.com/photo-1564760055775-d63b17a55c44?w=800&q=80&auto=format&fit=crop",
     rating: 4.7,
@@ -68,7 +57,6 @@ export const ALL_DESTINATIONS = [
     location: "Kitui",
     tag: "Hiking",
     accent: "#60a5fa",
-    // Kenya hills landscape, semi-arid — Unsplash, verified working
     image:
       "https://images.unsplash.com/photo-1547471080-7cc2caa01a7e?w=800&q=80&auto=format&fit=crop",
     rating: 4.6,
@@ -93,7 +81,6 @@ export const ALL_DESTINATIONS = [
     location: "Kitui Town",
     tag: "Culture",
     accent: "#fb923c",
-    // African market scene — Unsplash, verified working
     image:
       "https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?w=800&q=80&auto=format&fit=crop",
     rating: 4.5,
@@ -117,7 +104,6 @@ export const ALL_DESTINATIONS = [
     location: "Kitui",
     tag: "Birdwatching",
     accent: "#2dd4bf",
-    // Kenya hills nature birdwatching — Unsplash, verified working
     image:
       "https://images.unsplash.com/photo-1551085254-e96b210db58a?w=800&q=80&auto=format&fit=crop",
     rating: 4.6,
@@ -142,7 +128,6 @@ export const ALL_DESTINATIONS = [
     location: "South Kitui",
     tag: "Wildlife",
     accent: "#34d399",
-    // Acacia tree African savanna — Unsplash (replaces broken URL photo-1547948049-b2fdc88a0c85)
     image:
       "https://images.unsplash.com/photo-1504208434309-cb69f4fe52b0?w=800&q=80&auto=format&fit=crop",
     rating: 4.5,
@@ -166,7 +151,6 @@ export const ALL_DESTINATIONS = [
     location: "Kyuso",
     tag: "Landmark",
     accent: "#fbbf24",
-    // Desert rock formation — Unsplash, verified working
     image:
       "https://images.unsplash.com/photo-1440342359743-84fcb8c21f21?w=800&q=80&auto=format&fit=crop",
     rating: 4.4,
@@ -190,7 +174,6 @@ export const ALL_DESTINATIONS = [
     location: "Mutomo",
     tag: "Hiking",
     accent: "#818cf8",
-    // Aerial hills landscape — Unsplash, verified working
     image:
       "https://images.unsplash.com/photo-1501854140801-50d01698950b?w=800&q=80&auto=format&fit=crop",
     rating: 4.5,

@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/promos/page.tsx
- * Kitui Travellers — Promo Codes Management
- * Full CRUD from Convex. Admin-only.
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

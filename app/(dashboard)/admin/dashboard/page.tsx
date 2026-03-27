@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/dashboard/page.tsx
- * Kitui Travellers — Admin Dashboard
- * Updated: shows driver status agent status.
- */
+
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

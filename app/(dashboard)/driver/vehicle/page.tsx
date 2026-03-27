@@ -1,8 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/driver/vehicle/page.tsx
- * Kitui Travellers — Driver's Assigned Vehicle
- */
+
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

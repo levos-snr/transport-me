@@ -1,13 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: components/landing/navbar.tsx
-// REPLACES:  existing components/landing/navbar.tsx
-// KEY CHANGES:
-//   1. Active link highlighting — bolds the current page link
-//   2. useEffect closes mobile menu on route change (prevented stuck-open menu)
-//   3. aria-expanded on hamburger button (accessibility)
-//   4. aria-label on icon-only buttons
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 "use client";
 
 import Link from "next/link";

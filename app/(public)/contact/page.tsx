@@ -1,5 +1,3 @@
-// FILE PATH: app/(public)/contact/page.tsx
-
 import { Navbar } from "@/components/landing/navbar";
 import Footer from "@/components/landing/footer";
 import Link from "next/link";

@@ -1,9 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/(dashboard)/admin/dashboard/loading.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// PURPOSE:   Skeleton shown while the admin dashboard data loads
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 export default function AdminDashboardLoading() {
   return (
     <div className="p-5 lg:p-8 max-w-6xl mx-auto space-y-6 animate-pulse">

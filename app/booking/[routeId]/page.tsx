@@ -1,17 +1,5 @@
 "use client";
 
-/**
- * app/booking/[routeId]/page.tsx
- *
- * FIX A: First passenger name pre-populated from authenticated user's profile.
- *        Shows a "booking for someone else?" toggle to clear and re-enter names.
- *
- * FIX B: pendingAmount is now set from result.amount returned by preparePayment
- *        (which reads booking.totalAmount — the post-discount amount) instead of
- *        route.basePrice * passengerCount. This ensures the STK Push fires the
- *        correct discounted amount when a promo code is used.
- */
-
 import React, { Suspense } from "react";
 import {
   ArrowLeft,

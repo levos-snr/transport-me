@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/vehicles/page.tsx
- * Kitui Travellers — Fleet Management
- * All data from Convex. Full CRUD. Admin-only.
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

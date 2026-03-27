@@ -1,14 +1,3 @@
-/**
- * convex/auth.ts
- *
- * ADDED: anonymous() plugin for guest sign-in.
- * Anonymous users get a real session and can use the app immediately.
- * They can later convert to a full account via account linking.
- *
- * SITE_URL must be comma-separated in Convex dashboard:
- *   "http://localhost:3000,https://transport-me.vercel.app"
- */
-
 import { createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex, crossDomain } from "@convex-dev/better-auth/plugins";
 import { betterAuth } from "better-auth/minimal";
@@ -25,9 +14,6 @@ const siteUrls = (process.env.SITE_URL ?? "http://localhost:3000")
   .map((u) => u.trim())
   .filter(Boolean);
 
-// ── Auto-detect runtime environment ──────────────────────────────────────
-// CONVEX_CLOUD_URL is only present inside Convex cloud deployments.
-// It is undefined during local `npx convex dev`.
 const isProduction = Boolean(process.env.CONVEX_CLOUD_URL);
 
 const devUrl = siteUrls.find((u) => u.includes("localhost") || u.includes("127.0.0.1"));
@@ -48,8 +34,6 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     database: authComponent.adapter(ctx),
     appName: "Kitui Travellers",
 
-    // ── Account linking ──────────────────────────────────────────────────
-    // Allows anonymous users to link to email/password or Google accounts.
     account: {
       accountLinking: {
         enabled: true,
@@ -120,8 +104,6 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
       // crossDomain MUST be first — fixes OAuth state across domains
       crossDomain({ siteUrl: primarySiteUrl }),
 
-      // Anonymous sign-in — lets users explore without creating an account.
-      // They get a real session and can upgrade to a full account later.
       anonymous(),
 
       // Two-factor authentication (TOTP + backup codes)

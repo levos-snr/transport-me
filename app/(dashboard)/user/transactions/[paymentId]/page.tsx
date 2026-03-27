@@ -1,8 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/user/transactions/[paymentId]/page.tsx
- * FIX 4: Single transaction/payment detail
- */
+
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

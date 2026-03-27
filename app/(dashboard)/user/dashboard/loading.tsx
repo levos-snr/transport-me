@@ -1,9 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/(dashboard)/user/dashboard/loading.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// PURPOSE:   Skeleton shown while user dashboard data loads
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 export default function UserDashboardLoading() {
   return (
     <div className="p-5 lg:p-8 max-w-4xl mx-auto space-y-6 animate-pulse">

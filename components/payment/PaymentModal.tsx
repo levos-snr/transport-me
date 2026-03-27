@@ -1,16 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: components/payment/PaymentModal.tsx
-// REPLACES:  existing components/payment/PaymentModal.tsx
-// KEY CHANGES:
-//   1. Imports fmtKES / formatPhoneDisplay / isValidKenyanPhone from lib/utils
-//      (removes the duplicated inline helpers)
-//   2. "Resend" button appears after 45s if the user missed the STK prompt
-//   3. Countdown shows elapsed + remaining time
-//   4. aria-modal + aria-label for screen reader support
-//   5. active:scale-[0.98] on the submit button for tactile feedback on mobile
-//   6. ResultCode 1032 (cancelled) gets a clear friendly message
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 "use client";
 
 import React from "react";

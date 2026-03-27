@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/reviews/page.tsx
- * Kitui Travellers — Reviews Management
- * All data from Convex. Admin can verify, delete, respond.
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

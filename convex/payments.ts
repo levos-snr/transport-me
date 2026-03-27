@@ -1,16 +1,6 @@
-/**
- * convex/payments.ts
- *
- * BEST-PRACTICE FIXES applied:
- *  - Added table names to all ctx.db.get/patch calls.
- */
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { authComponent } from "./auth";
-
-// ─────────────────────────────────────────────────────────────
-// Queries
-// ─────────────────────────────────────────────────────────────
 
 export const getPayment = query({
   args: { paymentId: v.id("payments") },

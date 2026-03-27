@@ -1,10 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/(dashboard)/user/dashboard/error.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// PURPOSE:   Error boundary for the user dashboard page.
-//            Copy this pattern to any other dashboard page that needs one.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 "use client";
 
 import { useEffect } from "react";

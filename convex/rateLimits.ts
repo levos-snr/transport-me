@@ -1,64 +1,17 @@
-/**
- * convex/rateLimits.ts
- *
- * Persistent, transactional auth rate limiting using @convex-dev/rate-limiter.
- *
- * Unlike Better Auth's built-in in-memory rate limiter, this:
- *   - Survives Convex cold starts and redeployments
- *   - Is transactional (rolls back if the containing function fails)
- *   - Is type-safe and named
- *   - Can be inspected and reset by admins
- *
- * LIMITS DEFINED:
- *   signIn        — 5 attempts per 15 min per email (token bucket, allows small burst)
- *   signUp        — 3 attempts per hour per email   (fixed window, prevents spam)
- *   passwordReset — 3 requests per hour per email   (fixed window, prevents email flood)
- *   anonymous     — 10 per hour global              (token bucket, prevents guest abuse)
- *
- * FLOW:
- *   1. Client calls checkXxxRateLimit mutation BEFORE the auth action
- *   2. If ok:true  → proceed with auth
- *   3. If ok:false → show countdown, block the UI button
- *   4. Admin can reset limits via resetRateLimitForEmail
- *   5. Admin can disable all rate limiting via auth_rate_limiting_enabled setting
- */
-
 import { RateLimiter, MINUTE, HOUR } from "@convex-dev/rate-limiter";
 import { components } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 
-// ── Rate limiter instance ─────────────────────────────────────────────────
-
 export const authRateLimiter = new RateLimiter(components.rateLimiter, {
-  /**
-   * signIn: token bucket — 5 per 15 minutes per email address.
-   * capacity:5 means the first 5 attempts in quick succession are allowed,
-   * then new tokens refill at 1 per 3 minutes. Prevents brute-force while
-   * not punishing users who mistype once.
-   */
   signIn: { kind: "token bucket", rate: 5, period: 15 * MINUTE, capacity: 5 },
 
-  /**
-   * signUp: fixed window — 3 per hour per email address.
-   * Prevents a single actor from creating many accounts rapidly.
-   */
   signUp: { kind: "fixed window", rate: 3, period: HOUR },
 
-  /**
-   * passwordReset: fixed window — 3 per hour per email address.
-   * Prevents flooding a target's inbox with reset emails.
-   */
   passwordReset: { kind: "fixed window", rate: 3, period: HOUR },
 
-  /**
-   * anonymous: token bucket — 10 per hour, global.
-   * Prevents mass anonymous account creation.
-   */
   anonymous: { kind: "token bucket", rate: 10, period: HOUR, capacity: 3 },
 });
-
-// ── Internal helpers ──────────────────────────────────────────────────────
 
 /** Returns true if auth rate limiting is enabled in system settings (default: true). */
 async function isEnabled(ctx: { db: { query: Function } }): Promise<boolean> {
@@ -81,10 +34,6 @@ async function requireAdmin(ctx: { auth: { getUserIdentity: Function }; db: { qu
     throw new ConvexError({ code: "forbidden", message: "Admin access required" });
   return { identity, profile };
 }
-
-// ── Client-callable mutations ─────────────────────────────────────────────
-// Call these BEFORE the corresponding auth action to check the rate limit.
-// If ok:false, show a countdown UI and block the form.
 
 export const checkSignInRateLimit = mutation({
   args: { email: v.string() },
@@ -137,12 +86,6 @@ export const checkAnonymousRateLimit = mutation({
   },
 });
 
-// ── Admin queries ─────────────────────────────────────────────────────────
-
-/**
- * Admin: look up the current rate limit state for a specific email address.
- * Shows remaining capacity and when it refills for each limit type.
- */
 export const getRateLimitStatusForEmail = query({
   args: { email: v.string() },
   handler: async (ctx, args) => {
@@ -166,9 +109,6 @@ export const getRateLimitStatusForEmail = query({
   },
 });
 
-/**
- * Admin: get rate limiting settings summary (for the settings page display).
- */
 export const getRateLimitConfig = query({
   args: {},
   handler: async (ctx) => {
@@ -223,12 +163,6 @@ export const getRateLimitConfig = query({
   },
 });
 
-// ── Admin mutations ───────────────────────────────────────────────────────
-
-/**
- * Admin: reset the rate limit for a specific email and limit type.
- * Use this to unblock a legitimate user who hit the limit.
- */
 export const resetRateLimitForEmail = mutation({
   args: {
     email: v.string(),
@@ -249,9 +183,6 @@ export const resetRateLimitForEmail = mutation({
   },
 });
 
-/**
- * Admin: reset all rate limits for a specific email address.
- */
 export const resetAllRateLimitsForEmail = mutation({
   args: { email: v.string() },
   handler: async (ctx, args) => {
@@ -273,9 +204,6 @@ export const resetAllRateLimitsForEmail = mutation({
   },
 });
 
-/**
- * Admin: reset the global anonymous sign-in rate limit.
- */
 export const resetAnonymousRateLimit = mutation({
   args: {},
   handler: async (ctx) => {

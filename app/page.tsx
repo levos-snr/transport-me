@@ -17,8 +17,6 @@ import Footer from "@/components/landing/footer";
 import { HeroSection } from "@/components/landing/hero";
 import { DestinationsSection } from "@/components/landing/destinations-section";
 
-// ── Static data ───────────────────────────────────────────────
-
 const FEATURES = [
   {
     icon: Zap,

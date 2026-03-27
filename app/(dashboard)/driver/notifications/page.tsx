@@ -1,12 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/driver/notifications/page.tsx
- * Kitui Travellers — Driver Notifications
- *
- * Uses api.notifications.getDriverNotifications (role-scoped).
- * Supports all 10 notification types defined in schema.
- * Deep-links are driver-contextual.
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

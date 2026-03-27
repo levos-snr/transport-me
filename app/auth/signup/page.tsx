@@ -1,10 +1,5 @@
 "use client";
-/**
- * app/auth/signup/page.tsx
- *
- * ADDED: checkSignUpRateLimit called before registration attempt.
- * Shows countdown banner when rate limited.
- */
+
 import React, { Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

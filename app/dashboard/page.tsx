@@ -1,21 +1,4 @@
 "use client";
-/**
- * app/dashboard/page.tsx — routing hub
- *
- * FIXES:
- *  1. Removed the router.replace("/auth/login") from this component.
- *     proxy.ts + app/(dashboard)/layout.tsx handle unauthenticated users.
- *     Redirecting here as well caused a race with the OTT exchange:
- *       - User lands on /dashboard?ott=...
- *       - isAuthenticated = false (OTT not yet verified)
- *       - Old code: redirect to /auth/login immediately
- *       - Correct: show spinner, let OTT verify client-side, then proceed
- *
- *  2. syncMyProfile fires in background — we never await/block on it.
- *     New Google users have profile=null; we redirect to onboarding
- *     immediately without waiting for syncMyProfile to create the row.
- *     completeOnboarding handles the full upsert.
- */
 
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";

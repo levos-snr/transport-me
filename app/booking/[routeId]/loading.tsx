@@ -1,9 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/booking/[routeId]/loading.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// PURPOSE:   Full-page loader while the booking page initialises
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 import { Loader2 } from "lucide-react";
 
 export default function BookingPageLoading() {

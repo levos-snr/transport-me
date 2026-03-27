@@ -1,8 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/routes/[routeId]/page.tsx
- * Handles both /admin/routes/new AND /admin/routes/[id]
- */
+
 import React from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation } from "convex/react";

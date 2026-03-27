@@ -1,9 +1,3 @@
-/**
- * hooks/use-routes.ts
- *
- * Hook for public route browsing.
- * getActiveRoutes is unauthenticated — no session guard needed.
- */
 "use client";
 
 import { useQuery } from "convex/react";

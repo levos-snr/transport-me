@@ -1,12 +1,5 @@
 "use client";
-/**
- * app/auth/verify-2fa/page.tsx
- *
- * Reached when login-content.tsx detects twoFactorRedirect=true.
- * Supports:
- *   - TOTP (Google Authenticator, Authy, etc.)
- *   - Backup codes
- */
+
 import React, { Suspense } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";

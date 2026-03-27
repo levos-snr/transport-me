@@ -1,5 +1,3 @@
-// FILE PATH: app/(public)/about/page.tsx
-
 import { Navbar } from "@/components/landing/navbar";
 import Footer from "@/components/landing/footer";
 import { MapPin, Phone, Mail, Shield, Users, Star, Bus, ArrowRight } from "lucide-react";

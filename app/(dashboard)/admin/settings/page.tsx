@@ -1,14 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/settings/page.tsx
- *
- * ADDED: "Rate Limiting" section that lets admins:
- *   - Enable / disable auth rate limiting globally
- *   - See what limits are configured (read-only info cards)
- *   - Look up the rate limit state for any email address
- *   - Reset limits for a specific email (unblock legitimate users)
- *   - Reset the global anonymous sign-in limit
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

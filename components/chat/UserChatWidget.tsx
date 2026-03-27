@@ -1,23 +1,4 @@
 "use client";
-/**
- * components/chat/UserChatWidget.tsx
- *
- * Floating AI chat widget — bottom-right, z-[35], never blocks sidebar or content.
- *
- * ALL user requirements:
- *  ✅ Book a trip (full flow: routes → schedules → confirm → createBooking → PaymentModal)
- *  ✅ Check all available routes
- *  ✅ Check all user bookings
- *  ✅ Check and advise on spending
- *  ✅ Check notifications (unread)
- *  ✅ Check and UPDATE profile details (name, phone)
- *  ✅ General travel advice
- *  ✅ Review reminders (after completed trips)
- *  ✅ PaymentModal auto-opens when createBooking succeeds
- *  ✅ Only visible to accountType="user" (invisible to drivers/admins)
- *  ✅ Accessible on every user tab (mounted in DashboardShell)
- *  ✅ Does not block or overlap any dashboard content
- */
 
 import React from "react";
 import { useAction, useQuery, useConvexAuth } from "convex/react";

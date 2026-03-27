@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/admin/bookings/page.tsx
- * Kitui Travellers — Booking Management
- * Real Convex data. Bulk cancel, complete, CSV export. Admin-only.
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

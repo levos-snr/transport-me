@@ -1,5 +1,3 @@
-// FILE PATH: app/layout.tsx
-
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Syne } from "next/font/google";
 import "./globals.css";

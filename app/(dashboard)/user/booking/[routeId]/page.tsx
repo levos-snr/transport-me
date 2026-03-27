@@ -1,15 +1,4 @@
 "use client";
-/**
- * app/(dashboard)/user/booking/[routeId]/page.tsx
- *
- * Booking page lives HERE directly — no re-export.
- * Re-exporting from app/booking/ breaks with cacheComponents because
- * Next.js follows the import chain and finds generateMetadata depending
- * on request data in an otherwise static route.
- *
- * app/booking/[routeId]/page.tsx can now either be deleted or kept as
- * a simple redirect to /user/booking/[routeId].
- */
 
 import React, { Suspense } from "react";
 import {

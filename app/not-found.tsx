@@ -1,9 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/not-found.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// RESULT:    Replaces Next.js default blank 404 with a branded page
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 import Link from "next/link";
 import { Bus, ArrowLeft, MapPin } from "lucide-react";
 import type { Metadata } from "next";

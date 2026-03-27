@@ -1,47 +1,7 @@
-/**
- * convex/schedulerAgent.ts
- *
- * BEST-PRACTICE FIXES applied:
- *  1. runMidnightCleanup: removed pointless internalAction wrapper that was
- *     just calling cleanupPastSchedulesMutation — now calls mutation directly.
- *  2. runSchedulerAgentCron cleanup path: same fix.
- *  3. chatGetMyBookings: replaced N+1 query pattern (one DB query per completed
- *     booking to check reviews) with a single bulk query on reviews.by_userId,
- *     then filters in code using a Set — O(1) lookups.
- */
-/**
- * convex/schedulerAgent.ts
- *
- * Kitui Travellers — AI Schedule Agent + Driver Status Agent + User Chat Agent
- *
- * ─── SCHEDULE AGENT ─────────────────────────────────────────────────────────
- *  1. TypeScript computes the FULL schedule plan with real Convex IDs
- *  2. Gemini receives ONLY planIndex + human-readable names (never routeId)
- *  3. Schedules are inserted from the TS plan using real IDs
- *
- * ─── USER CHAT AGENT TOOLS ──────────────────────────────────────────────────
- *  searchRoutes       — list / filter active routes
- *  getSchedules       — departures for a route (times, seats, price)
- *  createBooking      — full booking after explicit user confirmation
- *  getMyBookings      — history + review-needed flags
- *  getNotifications   — unread count + recent list
- *  getSpendingSummary — M-Pesa analytics with monthly breakdown
- *  getProfile         — current profile (name, phone, trips, ban)
- *  updateProfile      — update fullName and/or phone via chat
- *
- *  When createBooking succeeds the action returns:
- *  { action: { type:"open_payment", bookingId, bookingCode, amount } }
- *  → PaymentModal opens automatically in the chat widget.
- */
-
 import { action, internalAction, internalQuery, internalMutation } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { v } from "convex/values";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-
-// ════════════════════════════════════════════════════════════════════
-// SCHEDULE AGENT — TYPES
-// ════════════════════════════════════════════════════════════════════
 
 interface ScheduleAssignment {
   route: {
@@ -78,10 +38,6 @@ interface GeminiResponse {
   warnings: string[];
 }
 
-// ════════════════════════════════════════════════════════════════════
-// DATE / TIME HELPERS
-// ════════════════════════════════════════════════════════════════════
-
 function buildTodayDate(): string {
   return new Date().toISOString().split("T")[0];
 }
@@ -100,10 +56,6 @@ function minutesToTime(mins: number): string {
 function addMins(t: string, add: number): string {
   return minutesToTime(timeToMinutes(t) + add);
 }
-
-// ════════════════════════════════════════════════════════════════════
-// SCHEDULING ALGORITHM
-// ════════════════════════════════════════════════════════════════════
 
 const SHIFT_START = 5 * 60 + 30,
   SHIFT_END = 21 * 60,
@@ -274,10 +226,6 @@ function computePlan(routes: any[], drivers: any[], vehicles: any[]): SchedulePl
   };
 }
 
-// ════════════════════════════════════════════════════════════════════
-// SCHEDULE AGENT — GEMINI PROMPTS
-// ════════════════════════════════════════════════════════════════════
-
 function schedulerSystemPrompt(co: string): string {
   return `You write brief scheduling notes for ${co}.\nA TypeScript algorithm computed the schedule. Only add human-friendly notes.\nReturn ONLY planIndex+notes in "schedules". No routeId/driverId. Valid JSON only.\nFORMAT:\n{"schedules":[{"planIndex":0,"notes":"Brief note."}],"reasoning":"Summary.","warnings":[]}`;
 }
@@ -295,10 +243,6 @@ function schedulerUserPrompt(plan: SchedulePlan, date: string, driverCount: numb
   }));
   return `Write notes for schedule ${date} (${plan.assignments.length} trips, ${driverCount} drivers).\n${JSON.stringify(view, null, 2)}\nUnassigned: ${plan.unassignableRoutes.length > 0 ? plan.unassignableRoutes.join(", ") : "none"}\nReturn only the JSON format shown in system prompt.`;
 }
-
-// ════════════════════════════════════════════════════════════════════
-// SCHEDULE AGENT — INTERNAL MUTATIONS
-// ════════════════════════════════════════════════════════════════════
 
 export const cleanupPastSchedulesMutation = internalMutation({
   args: {},
@@ -397,10 +341,6 @@ export const logAgentRun = internalMutation({
   },
 });
 
-// ════════════════════════════════════════════════════════════════════
-// SCHEDULE AGENT — INTERNAL QUERIES
-// ════════════════════════════════════════════════════════════════════
-
 export const getProfileForAgent = internalQuery({
   args: { userId: v.string() },
   handler: async (ctx, args) =>
@@ -457,10 +397,6 @@ export const getAgentSettings = internalQuery({
   },
 });
 
-// ════════════════════════════════════════════════════════════════════
-// SCHEDULE AGENT — INTERNAL ACTIONS + PUBLIC ACTION + CRONS
-// ════════════════════════════════════════════════════════════════════
-
 export const cleanupPastSchedules = internalAction({
   args: {},
   handler: async (ctx): Promise<{ deleted: number; completed: number }> => {
@@ -470,7 +406,6 @@ export const cleanupPastSchedules = internalAction({
   },
 });
 
-// FIX: removed runAction wrapper — cleanupPastSchedules was just calling
 // cleanupPastSchedulesMutation, adding billing/overhead for no reason.
 export const runMidnightCleanup = internalAction({
   args: {},

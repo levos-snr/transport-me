@@ -1,11 +1,3 @@
-/**
- * app/(public)/destinations/[slug]/page.tsx
- *
- * Dynamic destination detail page.
- * generateStaticParams pre-renders all slugs at build time → no 404s.
- * generateMetadata provides per-page SEO.
- */
-
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";

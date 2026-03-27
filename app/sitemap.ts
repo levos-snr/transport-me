@@ -1,4 +1,3 @@
-// FILE PATH: app/sitemap.ts
 import type { MetadataRoute } from "next";
 import { ALL_DESTINATIONS } from "@/components/landing/destinations-section";
 

@@ -1,9 +1,3 @@
-/**
- * hooks/use-bookings.ts
- *
- * Skips the Convex query until better-auth session is confirmed,
- * preventing ConvexError: Unauthenticated on first render.
- */
 "use client";
 
 import { useQuery, useMutation } from "convex/react";

@@ -1,17 +1,7 @@
-/**
- * convex/driverEarnings.ts
- *
- * BEST-PRACTICE FIXES applied:
- *  - getAllEarnings: uses by_driverId index when driverId filter provided.
- *  - bulkDisburseDriver: uses by_driverId index instead of full collect+filter.
- *  - Added table names to all ctx.db.get/patch/delete calls.
- */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 const COMMISSION_RATE = 0.15;
-
-// ── Auth helpers ──────────────────────────────────────────────
 
 /** Hard check — throws. Use in mutations only. */
 async function requireAdmin(ctx: any) {

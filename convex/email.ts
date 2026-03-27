@@ -1,20 +1,3 @@
-/**
- * convex/email.ts — Kitui Travellers Email Notifications
- *
- * Uses Resend (resend.com) to send transactional emails.
- *
- * SETUP:
- *  1. Sign up at resend.com (free tier: 3,000 emails/month)
- *  2. Verify your domain or use onboarding@resend.dev for testing
- *  3. Run: npx convex env set RESEND_API_KEY re_xxxxxxxxxxxx
- *  4. Run: npx convex env set EMAIL_FROM "Kitui Travellers <noreply@kuittravellers.co.ke>"
- *
- * Called from:
- *  - payments.ts:handleMpesaCallback (on payment success)
- *  - bookings.ts:cancelBooking
- *  - schedules.ts:updateMyScheduleStatus (on "arrived")
- */
-
 import { action } from "./_generated/server";
 import { v } from "convex/values";
 

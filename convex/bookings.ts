@@ -1,16 +1,5 @@
-/**
- * convex/bookings.ts
- *
- * CHANGES in this version:
- *  - createBooking: notifies the schedule's driver when a new booking is made
- *  - cancelBooking: notifies the driver when a passenger cancels from their schedule
- *  - notifyAdmins call replaced with inline admin fan-out (no circular dependency)
- *  - All ctx.db.get/patch calls include table names
- */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-
-// ── Helpers ───────────────────────────────────────────────────
 
 function generateBookingCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

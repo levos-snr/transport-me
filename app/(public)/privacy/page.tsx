@@ -1,5 +1,3 @@
-// FILE PATH: app/(public)/privacy/page.tsx
-
 import { Navbar } from "@/components/landing/navbar";
 import Footer from "@/components/landing/footer";
 import { Shield } from "lucide-react";

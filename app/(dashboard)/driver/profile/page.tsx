@@ -1,9 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/driver/profile/page.tsx
- *
- * Added: AI Settings section — driver can save/remove their personal Gemini API key.
- */
+
 import React from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

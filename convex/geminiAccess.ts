@@ -1,26 +1,5 @@
-/**
- * convex/geminiAccess.ts
- *
- * Selective Gemini shared-key access control.
- *
- * MODES (per role, stored in systemSettings):
- *   "off"       — nobody in this role can use the shared key; must have own key
- *   "all"       — every user of this role may use the shared key (subject to device check)
- *   "allowlist" — only users explicitly granted by admin may use the shared key
- *
- * DEVICE FINGERPRINTING:
- *   Each chat request includes a browser fingerprint (32-char hex hash computed
- *   client-side from canvas, screen, timezone, hardware, etc.).
- *   The server maps fingerprint → userId.
- *   If the SAME fingerprint is presented by a DIFFERENT userId, the shared key is
- *   denied — preventing one person creating multiple emails to abuse the free quota.
- *   Users with their OWN personal Gemini key are NEVER fingerprint-checked.
- */
-
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-
-// ── Auth helpers ──────────────────────────────────────────────
 
 async function requireAdmin(ctx: any) {
   const identity = await ctx.auth.getUserIdentity();
@@ -196,7 +175,7 @@ export const getGeminiAllowlist = query({
     const auth = await getAdminIdentity(ctx);
     if (!auth) return [];
 
-    let entries = args.accountType
+    const entries = args.accountType
       ? await ctx.db
           .query("geminiAllowlist")
           .withIndex("by_accountType", (q: any) => q.eq("accountType", args.accountType!))

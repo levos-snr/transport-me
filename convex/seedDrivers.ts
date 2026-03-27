@@ -1,31 +1,3 @@
-/**
- * convex/seedDrivers.ts
- *
- * Kitui Travellers — Driver Seeder
- *
- * Creates realistic verified driver profiles that cover all vehicle types
- * used in your routes (matatu, minibus, bus, coach) so the AI scheduler
- * has enough drivers to cover all routes without conflicts.
- *
- * Driver count by vehicle type:
- *   - matatu  × 5  (covers short local routes: Mwingi, Mutomo, Kabati, Zombe, Mulango)
- *   - minibus × 4  (covers medium routes: Ikutha, Kyuso, Migwani, Embu)
- *   - bus     × 6  (covers long routes: Nairobi, Mombasa, Garissa, Thika, Meru, Nyeri)
- *   - coach   × 3  (covers VIP long-haul: Eldoret, Kisumu, Nakuru)
- *
- * Total: 18 verified drivers
- *
- * Run with:
- *   bunx --bun convex run seedDrivers:seedDrivers
- *
- * Clear seed data with:
- *   bunx --bun convex run seedDrivers:clearSeededDrivers
- *
- * IMPORTANT: These are userProfile rows only — they don't have Better Auth
- * accounts (no email/password). They are scheduling placeholders only.
- * In production, replace with real driver accounts registered through the app.
- */
-
 import { internalMutation, mutation } from "./_generated/server";
 import { v } from "convex/values";
 

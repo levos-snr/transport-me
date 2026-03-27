@@ -1,14 +1,5 @@
-/**
- * convex/routes.ts
- *
- * BEST-PRACTICE FIXES applied:
- *  - deleteRoute: uses by_routeId index + .first() instead of collect+filter to check active schedules.
- *  - Added table names to all ctx.db.get/patch/delete calls.
- */
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-
-// ── Queries ───────────────────────────────────────────────────
 
 /** Get all active routes (public — no auth required) */
 export const getActiveRoutes = query({

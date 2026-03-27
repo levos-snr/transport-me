@@ -1,11 +1,5 @@
 "use client";
-/**
- * app/auth/reset-password/page.tsx
- *
- * Handles the password reset link sent by email.
- * Better Auth appends ?token=... to the URL specified in
- * forgot-password/page.tsx as redirectTo.
- */
+
 import React, { Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";

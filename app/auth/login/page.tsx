@@ -1,11 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/auth/login/page.tsx
-// REPLACES:  existing app/auth/login/page.tsx
-// WHY:       Adds metadata (title, robots: noindex) — impossible if the file
-//            had "use client". The actual form lives in login-content.tsx
-//            which you DO NOT need to change.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";

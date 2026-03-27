@@ -1,8 +1,5 @@
 "use client";
-/**
- * app/(dashboard)/user/routes/[routeId]/page.tsx
- * Kitui Travellers — Single Route Detail (inside dashboard)
- */
+
 import React from "react";
 import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";

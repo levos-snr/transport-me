@@ -1,11 +1,3 @@
-/**
- * convex/agentSettings.ts
- *
- * BEST-PRACTICE FIX:
- *  getLastAgentRun: replaced .collect() + JS sort with .order("desc").first()
- *  so we read at most one row from the index instead of loading every AI
- *  audit log entry and sorting in memory.
- */
 import { query } from "./_generated/server";
 
 export const getAISchedulerEnabled = query({

@@ -1,12 +1,3 @@
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// FILE PATH: app/auth/auth-shell.tsx
-// ACTION:    CREATE NEW — this file does not exist yet
-// PURPOSE:   Client component that renders the two-column auth layout
-//            (left: form, right: animated brand panel).
-//            Extracted from layout.tsx so layout.tsx can stay as a server
-//            component and export metadata.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 "use client";
 
 import Link from "next/link";

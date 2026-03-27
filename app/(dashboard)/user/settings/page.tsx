@@ -1,15 +1,4 @@
 "use client";
-/**
- * app/(dashboard)/user/settings/page.tsx
- *
- * FIXES:
- *  1. TypeScript error: twoFactorEnabled is on the Better Auth `user` table,
- *     not on `userProfiles`. Read it via api.auth.getCurrentUser which calls
- *     authComponent.getAuthUser() and returns the Better Auth user row.
- *
- *  2. Anonymous sign-in users have no password — hide Change Password section
- *     and show a note instead of breaking.
- */
 
 import React from "react";
 import { authClient } from "@/lib/auth-client";
